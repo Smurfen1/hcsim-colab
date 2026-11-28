@@ -354,6 +354,14 @@ pub enum VfaraKalib {
     SfBredStdUtf,
     /// Alt 2442 SF_Bred_FaroUtf: sinnesbaserad farokritiker på bred negativ chock, farokänslig utforskning (`q(a) <= tau_ind`).
     SfBredFaroUtf,
+    /// Alt 2474 SF_Z196_K2: SF_Bett_FaroUtf med dödzon `1.96·σ` och straffstyrka `κ=2.0, T_max=2.0`.
+    SfZ196K2,
+    /// Alt 2474 SF_Z196_K3: SF_Bett_FaroUtf med dödzon `1.96·σ` och straffstyrka `κ=3.0, T_max=3.0`.
+    SfZ196K3,
+    /// Alt 2474 SF_Z165_K2: SF_Bett_FaroUtf med dödzon `1.65·σ` och straffstyrka `κ=2.0, T_max=2.0`.
+    SfZ165K2,
+    /// Alt 2474 SF_Z165_K3: SF_Bett_FaroUtf med dödzon `1.65·σ` och straffstyrka `κ=3.0, T_max=3.0`.
+    SfZ165K3,
 }
 
 impl VfaraKalib {
@@ -370,6 +378,10 @@ impl VfaraKalib {
             VfaraKalib::SfBettFaroUtf => "SF_Bett_FaroUtf",
             VfaraKalib::SfBredStdUtf => "SF_Bred_StdUtf",
             VfaraKalib::SfBredFaroUtf => "SF_Bred_FaroUtf",
+            VfaraKalib::SfZ196K2 => "SF_Z196_K2",
+            VfaraKalib::SfZ196K3 => "SF_Z196_K3",
+            VfaraKalib::SfZ165K2 => "SF_Z165_K2",
+            VfaraKalib::SfZ165K3 => "SF_Z165_K3",
         }
     }
 
@@ -381,17 +393,64 @@ impl VfaraKalib {
                 | VfaraKalib::SfBettFaroUtf
                 | VfaraKalib::SfBredStdUtf
                 | VfaraKalib::SfBredFaroUtf
+                | VfaraKalib::SfZ196K2
+                | VfaraKalib::SfZ196K3
+                | VfaraKalib::SfZ165K2
+                | VfaraKalib::SfZ165K3
         )
     }
 
     #[inline]
     pub fn sf_bara_bett(&self) -> bool {
-        matches!(self, VfaraKalib::SfBettStdUtf | VfaraKalib::SfBettFaroUtf)
+        matches!(
+            self,
+            VfaraKalib::SfBettStdUtf
+                | VfaraKalib::SfBettFaroUtf
+                | VfaraKalib::SfZ196K2
+                | VfaraKalib::SfZ196K3
+                | VfaraKalib::SfZ165K2
+                | VfaraKalib::SfZ165K3
+        )
     }
 
     #[inline]
     pub fn sf_faro_utforsk(&self) -> bool {
-        matches!(self, VfaraKalib::SfBettFaroUtf | VfaraKalib::SfBredFaroUtf)
+        matches!(
+            self,
+            VfaraKalib::SfBettFaroUtf
+                | VfaraKalib::SfBredFaroUtf
+                | VfaraKalib::SfZ196K2
+                | VfaraKalib::SfZ196K3
+                | VfaraKalib::SfZ165K2
+                | VfaraKalib::SfZ165K3
+        )
+    }
+
+    #[inline]
+    pub fn sf_z_tau(&self) -> f64 {
+        match self {
+            VfaraKalib::SfZ196K2 | VfaraKalib::SfZ196K3 => 1.96,
+            VfaraKalib::SfZ165K2 | VfaraKalib::SfZ165K3 => 1.65,
+            _ => 2.33,
+        }
+    }
+
+    #[inline]
+    pub fn sf_kappa(&self) -> f64 {
+        match self {
+            VfaraKalib::SfZ196K2 | VfaraKalib::SfZ165K2 => 2.0,
+            VfaraKalib::SfZ196K3 | VfaraKalib::SfZ165K3 => 3.0,
+            _ => SF_KAPPA,
+        }
+    }
+
+    #[inline]
+    pub fn sf_t_max(&self) -> f64 {
+        match self {
+            VfaraKalib::SfZ196K2 | VfaraKalib::SfZ165K2 => 2.0,
+            VfaraKalib::SfZ196K3 | VfaraKalib::SfZ165K3 => 3.0,
+            _ => SF_T_MAX,
+        }
     }
 
     #[inline]
@@ -404,7 +463,11 @@ impl VfaraKalib {
             VfaraKalib::SfBettStdUtf
             | VfaraKalib::SfBettFaroUtf
             | VfaraKalib::SfBredStdUtf
-            | VfaraKalib::SfBredFaroUtf => -(SF_KAPPA * SF_T_MAX),
+            | VfaraKalib::SfBredFaroUtf
+            | VfaraKalib::SfZ196K2
+            | VfaraKalib::SfZ196K3
+            | VfaraKalib::SfZ165K2
+            | VfaraKalib::SfZ165K3 => -self.sf_t_max(),
         }
     }
 
@@ -421,7 +484,11 @@ impl VfaraKalib {
             VfaraKalib::SfBettStdUtf
             | VfaraKalib::SfBettFaroUtf
             | VfaraKalib::SfBredStdUtf
-            | VfaraKalib::SfBredFaroUtf => 0.0,
+            | VfaraKalib::SfBredFaroUtf
+            | VfaraKalib::SfZ196K2
+            | VfaraKalib::SfZ196K3
+            | VfaraKalib::SfZ165K2
+            | VfaraKalib::SfZ165K3 => 0.0,
         }
     }
 
@@ -1481,12 +1548,12 @@ impl HjDjup {
         self.vfara_kalib.omvandla(self.raw_fara(h))
     }
 
-    /// Alt 2442: adaptiv individuell dödzon `tau_ind = max(0.04, mu_q + 2.33 * sd_q)` ur lugna positiva `q`.
+    /// Alt 2442 / Alt 2474: adaptiv individuell dödzon `tau_ind = max(0.04, mu_q + z_tau * sd_q)` ur lugna positiva `q`.
     #[inline]
     pub fn sinnefara_tau_ind(&self) -> f64 {
         if self.sf_q_n >= 10.0 && self.sf_q_mu.is_finite() && self.sf_q_var.is_finite() {
             let sd_q = self.sf_q_var.max(0.0).sqrt();
-            (self.sf_q_mu + 2.33 * sd_q).max(SF_TAU_GOLV)
+            (self.sf_q_mu + self.vfara_kalib.sf_z_tau() * sd_q).max(SF_TAU_GOLV)
         } else {
             SF_TAU_GOLV
         }
@@ -1675,10 +1742,12 @@ impl HjDjup {
         }
         let inv_l1 = 1.0 / (l1_w + SF_EPS);
         let tau = if tau_ind.is_finite() { tau_ind.max(SF_TAU_GOLV) } else { SF_TAU_GOLV };
+        let kappa = self.vfara_kalib.sf_kappa();
+        let t_max = self.vfara_kalib.sf_t_max();
         for a in 0..a_n {
             let qa = q[a] * inv_l1;
             q[a] = if qa.is_finite() { qa } else { 0.0 };
-            vf[a] = -SF_KAPPA * (q[a] - tau).max(0.0).min(SF_T_MAX);
+            vf[a] = -(kappa * (q[a] - tau).max(0.0)).min(t_max);
         }
         (q, vf)
     }
@@ -6058,6 +6127,195 @@ pub fn kora_bekraft2450(fron: &[u64], tradar: usize, ra_ut: Option<&Path>) -> Re
     ))
 }
 
+/// Alt 2474 Steg A: `2 × 2` lokal volymsållning av `SinneFara` (`z_tau ∈ {1.96, 1.65}` × `κ=T_max ∈ {2.0, 3.0}`)
+/// på `266–270` (`10+30` år `D1_vs_Alt2373_K0`, `κ = 0`, 20 jobb via `lastvakt`).
+pub fn kora_sallning2474a(tradar: usize, ra_ut: Option<&Path>) -> Result<String, String> {
+    let t0 = Instant::now();
+    let varianter = [
+        VfaraKalib::SfZ196K2,
+        VfaraKalib::SfZ196K3,
+        VfaraKalib::SfZ165K2,
+        VfaraKalib::SfZ165K3,
+    ];
+    let mut jobb: Vec<(u64, VfaraKalib)> = Vec::new();
+    for &kal in &varianter {
+        for fro in 266..=270 {
+            jobb.push((fro, kal));
+        }
+    }
+    let totalt = jobb.len();
+    let nt = tradar.max(1).min(totalt);
+    let idx_atom = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let res_arc: Arc<std::sync::Mutex<Result<Vec<Sallning2414Utfall>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let ra_owned = ra_ut.map(|p| p.to_path_buf());
+
+    std::thread::scope(|sc| {
+        for _ in 0..nt {
+            let jr = &jobb;
+            let ic = Arc::clone(&idx_atom);
+            let kc = Arc::clone(&klara);
+            let rc = Arc::clone(&res_arc);
+            let rp = ra_owned.clone();
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= jr.len() { break; }
+                let (fro, kal) = jr[k];
+                let res = kor_en_arm_djup_intern(fro, DjupArm::DjupVsAlt2373, 10, 30, Some(0.0), 0, kal)
+                    .map(|(mut u, _, byten)| {
+                        u.arm_namn = kal.namn().into();
+                        samla_sallning_rad(u, &byten)
+                    });
+                let done = kc.fetch_add(1, Ordering::Relaxed) + 1;
+                let mut guard = rc.lock().unwrap();
+                match (&mut *guard, res) {
+                    (Ok(vec), Ok(r)) => {
+                        eprintln!(
+                            "[Alt 2474 Steg A] jobb {done}/{totalt}: frö {} {:11} -> fokus={:.1}% tr1k={:.1}/{:.1} bitna={:.1}/{:.1} intag={:.4}/{:.4} gap={:+.4}/{:+.4} flip={:.2}% noll={:.1}% kvot={:.2}",
+                            r.utfall.fro, r.utfall.arm_namn, r.utfall.fokus_andel * 100.0,
+                            r.utfall.traff_per_1000ar_fokus, r.utfall.traff_per_1000ar_mot,
+                            r.utfall.traff_bitna_per_1000ar_fokus, r.utfall.traff_bitna_per_1000ar_mot,
+                            r.utfall.intag_fokus, r.utfall.intag_mot,
+                            r.utfall.undvik_gap_fokus, r.utfall.undvik_gap_mot,
+                            r.calm_flip_pct, r.fara_exakt_noll_pct, r.std_kvot
+                        );
+                        vec.push(r);
+                        if let Some(ref p) = rp {
+                            if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+                            if let Ok(js) = serde_json::to_string_pretty(vec) {
+                                let tmp = p.with_extension("json.tmp");
+                                if std::fs::write(&tmp, js).is_ok() { let _ = std::fs::rename(&tmp, p); }
+                            }
+                        }
+                    }
+                    (Ok(_), Err(e)) => *guard = Err(e),
+                    _ => {}
+                }
+            });
+        }
+    });
+
+    let mut alla = Arc::try_unwrap(res_arc).unwrap().into_inner().unwrap()?;
+    alla.sort_by(|a, b| a.utfall.arm_namn.cmp(&b.utfall.arm_namn).then(a.utfall.fro.cmp(&b.utfall.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
+    }
+    let ord = ["SF_Z196_K2", "SF_Z196_K3", "SF_Z165_K2", "SF_Z165_K3"];
+    Ok(formatera_sallning_tabell(
+        "Alt 2474 Steg A — 2×2 volymsållning av SinneFara (266–270, 10+30 år, κ=0)",
+        &alla,
+        &ord,
+        t0.elapsed().as_secs_f64(),
+    ))
+}
+
+/// Alt 2474 Steg B: Verifierar Steg A-vinnaren på helt NYA skiftade RNG-frön (`0x2474_57E6_B004`)
+/// på `266–270` (`10+100` år) i både `D1` (`κ=0`), `FalskLukt` (`κ=0,0004`) och fryst 10-års `UtanVfara`.
+pub fn kora_sallning2474b(kal: VfaraKalib, tradar: usize, ra_ut: Option<&Path>) -> Result<String, String> {
+    let t0 = Instant::now();
+    const SKIFT_B4: u64 = 0x2474_57E6_B004;
+    #[derive(Clone, Copy)]
+    enum JobbB {
+        D1(u64),
+        Fl(u64),
+    }
+    let mut jobb = Vec::new();
+    for fro in 266..=270 { jobb.push(JobbB::Fl(fro)); }
+    for fro in 266..=270 { jobb.push(JobbB::D1(fro)); }
+
+    let totalt = jobb.len();
+    let nt = tradar.max(1).min(totalt);
+    let idx_atom = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let res_arc: Arc<std::sync::Mutex<Result<Vec<Sallning2414Utfall>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let ra_owned = ra_ut.map(|p| p.to_path_buf());
+
+    std::thread::scope(|sc| {
+        for _ in 0..nt {
+            let jr = &jobb;
+            let ic = Arc::clone(&idx_atom);
+            let kc = Arc::clone(&klara);
+            let rc = Arc::clone(&res_arc);
+            let rp = ra_owned.clone();
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= jr.len() { break; }
+                let res: Result<Vec<Sallning2414Utfall>, String> = match jr[k] {
+                    JobbB::D1(fro) => {
+                        kor_en_arm_djup_intern(fro, DjupArm::DjupVsAlt2373, 10, 100, Some(0.0), SKIFT_B4, kal)
+                            .map(|(mut u, _, byten)| {
+                                u.arm_namn = "StegB_D1_vs_Alt2373_K0".into();
+                                vec![samla_sallning_rad(u, &byten)]
+                            })
+                    }
+                    JobbB::Fl(fro) => {
+                        kor_en_arm_djup_intern(fro, DjupArm::DjupVsFalskLukt, 10, 100, None, SKIFT_B4, kal)
+                            .map(|(mut u, sim_snap, byten_snap)| {
+                                u.arm_namn = "StegB_FalskLukt".into();
+                                let r_fl = samla_sallning_rad(u, &byten_snap);
+                                let r_bas = kor_d2_fryst_med_diag(fro, "StegB_Vinnare_FrystBas", sim_snap.clone(), byten_snap.clone(), 10);
+                                let mut b_uv = byten_snap;
+                                for d in &mut b_uv {
+                                    if d.lev && d.markt {
+                                        if let ByteHjarna2397::Djup(ref mut hj) = d.hj { hj.ablation_utan_vfara = true; }
+                                    }
+                                }
+                                let r_uv = kor_d2_fryst_med_diag(fro, "StegB_Vinnare_UtanVfara", sim_snap, b_uv, 10);
+                                vec![r_fl, r_bas, r_uv]
+                            })
+                    }
+                };
+                let done = kc.fetch_add(1, Ordering::Relaxed) + 1;
+                let mut guard = rc.lock().unwrap();
+                match (&mut *guard, res) {
+                    (Ok(vec), Ok(nya)) => {
+                        for r in &nya {
+                            eprintln!(
+                                "[Alt 2474 Steg B ({})] jobb {done}/{totalt}: frö {} {:23} -> fokus={:.1}% tr1k={:.1}/{:.1} bitna={:.1}/{:.1} intag={:.4}/{:.4} gap={:+.4}/{:+.4} flip={:.2}% noll={:.1}% kvot={:.2}",
+                                kal.namn(), r.utfall.fro, r.utfall.arm_namn, r.utfall.fokus_andel * 100.0,
+                                r.utfall.traff_per_1000ar_fokus, r.utfall.traff_per_1000ar_mot,
+                                r.utfall.traff_bitna_per_1000ar_fokus, r.utfall.traff_bitna_per_1000ar_mot,
+                                r.utfall.intag_fokus, r.utfall.intag_mot,
+                                r.utfall.undvik_gap_fokus, r.utfall.undvik_gap_mot,
+                                r.calm_flip_pct, r.fara_exakt_noll_pct, r.std_kvot
+                            );
+                        }
+                        vec.extend(nya);
+                        if let Some(ref p) = rp {
+                            if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+                            if let Ok(js) = serde_json::to_string_pretty(vec) {
+                                let tmp = p.with_extension("json.tmp");
+                                if std::fs::write(&tmp, js).is_ok() { let _ = std::fs::rename(&tmp, p); }
+                            }
+                        }
+                    }
+                    (Ok(_), Err(e)) => *guard = Err(e),
+                    _ => {}
+                }
+            });
+        }
+    });
+
+    let mut alla = Arc::try_unwrap(res_arc).unwrap().into_inner().unwrap()?;
+    alla.sort_by(|a, b| a.utfall.arm_namn.cmp(&b.utfall.arm_namn).then(a.utfall.fro.cmp(&b.utfall.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
+    }
+    let ord = ["StegB_D1_vs_Alt2373_K0", "StegB_FalskLukt", "StegB_Vinnare_FrystBas", "StegB_Vinnare_UtanVfara"];
+    Ok(formatera_sallning_tabell(
+        &format!("Alt 2474 Steg B ({}) — Nya RNG-frön på 266–270 (10+100 år)", kal.namn()),
+        &alla,
+        &ord,
+        t0.elapsed().as_secs_f64(),
+    ))
+}
+
 /// Ren tidsmätningsgrind (`Alt 2398`, Fables villkor: skriver ENBART körtid `ms/år` — aldrig överlevnadsutfall —
 /// så att träningskartorna `266–280` förblir 100 % orörda för Steg 1!).
 pub fn kora_grind2398_tidsbank(fron: &[u64], inkor_ar: i64, prov_ar: i64) -> Result<String, String> {
@@ -7111,5 +7369,68 @@ mod tests {
         assert!(q_min <= 1e-11, "Lean D-23: min_a q(a) måste alltid vara <= 0, fick {q_min}");
         let n_sakra = q.iter().filter(|&&v| v <= tau).count();
         assert!(n_sakra >= 1, "Säkra utforskningsmängden måste alltid ha minst 1 handling");
+    }
+
+    /// Prov 23 (Alt 2474 röd-till-grön): De 4 nya volymvarianterna (`SF_Z196_K2..SF_Z165_K3`) håller sina
+    /// exakta gränser `V_fara ∈ [-T_max, 0]`, har lägre adaptiv dödzon än `2.33·σ`, ger strikt starkare
+    /// faroutslag än basvarianten `SF_Bett_FaroUtf` vid verklig fara och bevarar exakt 0 på lugna handlingar.
+    #[test]
+    fn alt2474_volymvarianter_granser_dodzon_och_starkare_utslag() {
+        let mut g = Rng::new(24741);
+        let sp_bas = ArtSpec::byte_b2(false);
+        let gen = GenDjup::slump(sp_bas, &mut g);
+        let bygg = |kal: VfaraKalib| {
+            let mut sp = sp_bas;
+            sp.vfara_kalib = kal;
+            let mut hj = HjDjup::fran_gen(&gen, sp, 24741);
+            hj.sf_lugn_n = 100.0;
+            hj.sf_chock_n = 2;
+            hj.sf_d_sum[0] = 6.0;
+            hj.sf_var[0] = 0.25;
+            hj.kanal_vikt[0] = 1.0;
+            hj.sf_q_n = 100.0;
+            hj.sf_q_mu = 0.05;
+            hj.sf_q_var = 0.01; // sd_q = 0.10 -> tau(2.33)=0.283, tau(1.96)=0.246, tau(1.65)=0.215
+            for a in 0..A_N {
+                hj.grind_n[a] = 50.0;
+                hj.grind_sx2[a][a] = 50.0;
+                hj.grind_sy2[a][0] = 50.0;
+                hj.grind_syx[a][a] = 45.0;
+            }
+            hj
+        };
+        let h_bas = bygg(VfaraKalib::SfBettFaroUtf);
+        let h_v1 = bygg(VfaraKalib::SfZ196K2);
+        let h_v2 = bygg(VfaraKalib::SfZ196K3);
+        let h_v3 = bygg(VfaraKalib::SfZ165K2);
+        let h_v4 = bygg(VfaraKalib::SfZ165K3);
+
+        assert!(h_v3.sinnefara_tau_ind() < h_v1.sinnefara_tau_ind() && h_v1.sinnefara_tau_ind() < h_bas.sinnefara_tau_ind());
+
+        let mut s_fara = vec![0.0; S_B2];
+        s_fara[0] = 0.25; // måttlig omättad farosignal på a=0 (q ≈ 0.40 > tau, under taket)
+        let (_, vf_bas, _) = h_bas.sinnefara_poang_och_varden(&s_fara);
+        let (_, vf_v1, _) = h_v1.sinnefara_poang_och_varden(&s_fara);
+        let (_, vf_v2, _) = h_v2.sinnefara_poang_och_varden(&s_fara);
+        let (_, vf_v3, _) = h_v3.sinnefara_poang_och_varden(&s_fara);
+        let (_, vf_v4, _) = h_v4.sinnefara_poang_och_varden(&s_fara);
+
+        // Strikt starkare straff på den farliga handlingen a=0, exakt 0 på lugna handlingar a>=1!
+        assert!(vf_v4[0] < vf_v3[0] && vf_v3[0] < vf_v1[0] && vf_v1[0] < vf_bas[0] && vf_bas[0] < 0.0,
+            "Förväntade v4 < v3 < v1 < bas < 0: v4={} v3={} v1={} bas={}", vf_v4[0], vf_v3[0], vf_v1[0], vf_bas[0]);
+        assert!(vf_v2[0] < vf_v1[0], "K3 ska slå starkare än K2 vid samma dödzon");
+        for a in 1..A_N {
+            assert_eq!(vf_v1[a], 0.0);
+            assert_eq!(vf_v2[a], 0.0);
+            assert_eq!(vf_v3[a], 0.0);
+            assert_eq!(vf_v4[a], 0.0);
+        }
+        // Extremsignal klampas exakt vid -T_max (-2.0 för K2, -3.0 för K3)
+        let mut s_ext = vec![-2.0; S_B2];
+        s_ext[0] = 3.0;
+        let (_, ve1, _) = h_v1.sinnefara_poang_och_varden(&s_ext);
+        let (_, ve4, _) = h_v4.sinnefara_poang_och_varden(&s_ext);
+        assert!(ve1[0] >= -2.0 - 1e-12 && ve1[0] <= 0.0);
+        assert!(ve4[0] >= -3.0 - 1e-12 && ve4[0] <= 0.0);
     }
 }

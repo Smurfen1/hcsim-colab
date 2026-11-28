@@ -1981,6 +1981,53 @@ fn main() {
                 }
             }
         }
+        Some("sallning2474a") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(6);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2474a(tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2474a: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2474b") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(6);
+            let var_str = v("--variant").unwrap_or_else(|| "v1".to_string());
+            let kal = match var_str.as_str() {
+                "v1" | "SF_Z196_K2" => hcsim::skedeb2_djup::VfaraKalib::SfZ196K2,
+                "v2" | "SF_Z196_K3" => hcsim::skedeb2_djup::VfaraKalib::SfZ196K3,
+                "v3" | "SF_Z165_K2" => hcsim::skedeb2_djup::VfaraKalib::SfZ165K2,
+                "v4" | "SF_Z165_K3" => hcsim::skedeb2_djup::VfaraKalib::SfZ165K3,
+                other => {
+                    eprintln!("FEL sallning2474b: okänd variant '{other}' (använd v1, v2, v3 eller v4)");
+                    std::process::exit(2);
+                }
+            };
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2474b(kal, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2474b: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("kalib2373") | Some("sparb2373") => {
             let bara_kalib = args[0] == "kalib2373";
             let fron_str = v("--fron").unwrap_or_else(|| if bara_kalib { "261-265" } else { "261-280" }.to_string());
