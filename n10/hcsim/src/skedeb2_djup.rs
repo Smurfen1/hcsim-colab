@@ -5934,7 +5934,7 @@ pub fn kora_sallning2442b(kal: VfaraKalib, tradar: usize, ra_ut: Option<&Path>) 
 pub fn kora_bekraft2450(fron: &[u64], tradar: usize, ra_ut: Option<&Path>) -> Result<String, String> {
     let t0 = Instant::now();
     let kal = VfaraKalib::SfBettFaroUtf;
-    let mut befintliga: Vec<Sallning2414Utfall> = if let Some(p) = ra_ut {
+    let befintliga: Vec<Sallning2414Utfall> = if let Some(p) = ra_ut {
         if p.exists() {
             let txt = std::fs::read_to_string(p).unwrap_or_default();
             serde_json::from_str(&txt).unwrap_or_default()
