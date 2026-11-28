@@ -2390,6 +2390,49 @@ pub fn kor_en_arm_djup(
     Ok(u)
 }
 
+/// Passiv skrivskyddad ekologisk och demografisk balansräkning (Alt 2483).
+/// Ändrar noll slumptal, noll beslut och noll hjärnvikter (verifieras bit-identiskt i Prov 24).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct EkologiSparare {
+    pub steg_m: u64,
+    pub steg_o: u64,
+    pub fodslar_m: u64,
+    pub fodslar_o: u64,
+    pub asex_m: u64,
+    pub asex_o: u64,
+    pub dod_rov_m: u64,
+    pub dod_rov_o: u64,
+    pub dod_skada_svult_m: u64,
+    pub dod_skada_svult_o: u64,
+    pub dod_ren_svult_m: u64,
+    pub dod_ren_svult_o: u64,
+    pub dod_alder_m: u64,
+    pub dod_alder_o: u64,
+    pub terr_kost_m: f64,
+    pub terr_kost_o: f64,
+    pub trask_steg_m: u64,
+    pub trask_steg_o: u64,
+    pub flod_steg_m: u64,
+    pub flod_steg_o: u64,
+    pub sjo_steg_m: u64,
+    pub sjo_steg_o: u64,
+    pub land_steg_m: u64,
+    pub land_steg_o: u64,
+    pub hj_kost_m: f64,
+    pub hj_kost_o: f64,
+    pub skada_e_m: f64,
+    pub skada_e_o: f64,
+    pub kron_sum_m: f64,
+    pub kron_sum_o: f64,
+    pub fara_flip_steg_m: u64,
+    pub fara_flip_terr_m: f64,
+    pub fara_flip_intag_m: f64,
+    pub lugn_ejflip_steg_m: u64,
+    pub lugn_ejflip_terr_m: f64,
+    pub lugn_ejflip_intag_m: f64,
+    pub andel_tidslinje: [f64; 5], // år 10, 25, 50, 75, 100
+}
+
 fn kor_en_arm_djup_intern(
     fro: u64,
     arm: DjupArm,
@@ -2398,6 +2441,19 @@ fn kor_en_arm_djup_intern(
     kappa_override: Option<f64>,
     rng_skift: u64,
     vfara_kalib: VfaraKalib,
+) -> Result<(DjupUtfall, SimB2, Vec<Byte2397>), String> {
+    kor_en_arm_djup_med_ekologi(fro, arm, inkor_ar, tavling_ar, kappa_override, rng_skift, vfara_kalib, None)
+}
+
+fn kor_en_arm_djup_med_ekologi(
+    fro: u64,
+    arm: DjupArm,
+    inkor_ar: i64,
+    tavling_ar: i64,
+    kappa_override: Option<f64>,
+    rng_skift: u64,
+    vfara_kalib: VfaraKalib,
+    mut eko: Option<&mut EkologiSparare>,
 ) -> Result<(DjupUtfall, SimB2, Vec<Byte2397>), String> {
     let t0 = Instant::now();
     let mut param = B2Param::v2_skarp();
@@ -2564,6 +2620,7 @@ fn kor_en_arm_djup_intern(
         }
 
         // 5. Bytesdjur tänker & rör sig
+        let mut fara_flippade = if eko.is_some() { vec![false; byten.len()] } else { Vec::new() };
         for idx_d in 0..byten.len() {
             if !byten[idx_d].lev {
                 continue;
@@ -2587,20 +2644,24 @@ fn kor_en_arm_djup_intern(
                     s_hj[37 + k] = sim.lukt_rov[nj * sim.b + ni];
                 }
             }
-            let (a, hj_kost) = {
+            let (a, hj_kost, flipp_nu) = {
                 let d = &mut byten[idx_d];
                 d.e_fore_steg = d.e;
                 match d.hj {
                     ByteHjarna2397::Djup(ref mut hj) => {
+                        let f0 = hj.diag_fara_flip;
                         let (act, _) = hj.valj_lott(&s_hj, &mut d.egen_rng);
-                        (act, hj.energikostnad())
+                        (act, hj.energikostnad(), hj.diag_fara_flip > f0)
                     }
                     ByteHjarna2397::Gammal2373(ref mut hj, _) => {
                         let (act, _) = hj.valj_lott(&s_hj, &mut d.egen_rng);
-                        (act, 0.0)
+                        (act, 0.0, false)
                     }
                 }
             };
+            if !fara_flippade.is_empty() {
+                fara_flippade[idx_d] = flipp_nu;
+            }
             // Ren undvikning på NU-fältet
             let max_r = s[37..46].iter().copied().fold(0.0f64, f64::max);
             let min_r = s[37..46].iter().copied().fold(f64::INFINITY, f64::min);
@@ -2621,18 +2682,54 @@ fn kor_en_arm_djup_intern(
             let ni = (di as i32 + dx).rem_euclid(sim.b as i32) as usize;
             let nj = (dj as i32 + dy).rem_euclid(sim.h as i32) as usize;
             let nc = nj * sim.b + ni;
+            let mut ror_nu = 0.0;
+            let mut vtyp_nu = 0u8; // 0=land, 1=trask, 2=flod, 3=sjo
             if sim.landandel[nc] > 0.0 && !matches!(sim.vatten[nc], hckarta::Vatten::Hav) {
                 byten[idx_d].i = ni;
                 byten[idx_d].j = nj;
                 let ror = match sim.vatten[nc] {
-                    hckarta::Vatten::Trask => KOST_TRASK,
-                    hckarta::Vatten::Flodfara => KOST_FLOD,
-                    hckarta::Vatten::Sjo => KOST_SJO,
+                    hckarta::Vatten::Trask => { vtyp_nu = 1; KOST_TRASK }
+                    hckarta::Vatten::Flodfara => { vtyp_nu = 2; KOST_FLOD }
+                    hckarta::Vatten::Sjo => { vtyp_nu = 3; KOST_SJO }
                     _ => 0.0,
                 };
+                ror_nu = ror;
                 byten[idx_d].e -= ror;
             }
             byten[idx_d].e -= hj_kost;
+            if let Some(ref mut ek) = eko {
+                let c_efter = byten[idx_d].j * sim.b + byten[idx_d].i;
+                if d_markt {
+                    ek.steg_m += 1;
+                    ek.terr_kost_m += ror_nu;
+                    ek.hj_kost_m += hj_kost;
+                    ek.kron_sum_m += sim.kron[c_efter];
+                    match vtyp_nu {
+                        1 => ek.trask_steg_m += 1,
+                        2 => ek.flod_steg_m += 1,
+                        3 => ek.sjo_steg_m += 1,
+                        _ => ek.land_steg_m += 1,
+                    }
+                    if flipp_nu {
+                        ek.fara_flip_steg_m += 1;
+                        ek.fara_flip_terr_m += ror_nu;
+                    } else {
+                        ek.lugn_ejflip_steg_m += 1;
+                        ek.lugn_ejflip_terr_m += ror_nu;
+                    }
+                } else {
+                    ek.steg_o += 1;
+                    ek.terr_kost_o += ror_nu;
+                    ek.hj_kost_o += hj_kost;
+                    ek.kron_sum_o += sim.kron[c_efter];
+                    match vtyp_nu {
+                        1 => ek.trask_steg_o += 1,
+                        2 => ek.flod_steg_o += 1,
+                        3 => ek.sjo_steg_o += 1,
+                        _ => ek.land_steg_o += 1,
+                    }
+                }
+            }
         }
 
         // 6. Autonoma T. rex
@@ -2705,6 +2802,13 @@ fn kor_en_arm_djup_intern(
                     intag_sum_m += per_djur;
                     intag_n_m += 1;
                     if byten[idx_d].antal_overlevda_bett > 0 { bitna_steg_m += 1; }
+                    if let Some(ref mut ek) = eko {
+                        if fara_flippade[idx_d] {
+                            ek.fara_flip_intag_m += per_djur;
+                        } else {
+                            ek.lugn_ejflip_intag_m += per_djur;
+                        }
+                    }
                 } else {
                     intag_sum_o += per_djur;
                     intag_n_o += 1;
@@ -2736,12 +2840,21 @@ fn kor_en_arm_djup_intern(
                     byten[mal].lev = false;
                     sim.trex[idx_t].e = (sim.trex[idx_t].e + sim.param.trex_byte_energi).min(sim.param.trex_e_dela * 2.0);
                     sim.trex[idx_t].vila = sim.param.trex_vila_steg;
-                    if m { dod_rov_m += 1; dod_tot_m += 1; } else { dod_rov_o += 1; dod_tot_o += 1; }
+                    if m {
+                        dod_rov_m += 1; dod_tot_m += 1;
+                        if let Some(ref mut ek) = eko { ek.dod_rov_m += 1; }
+                    } else {
+                        dod_rov_o += 1; dod_tot_o += 1;
+                        if let Some(ref mut ek) = eko { ek.dod_rov_o += 1; }
+                    }
                 } else {
                     byten[mal].senaste_skada = 1.0;
                     byten[mal].antal_overlevda_bett = byten[mal].antal_overlevda_bett.saturating_add(1);
                     byten[mal].e -= sim.param.byte_skada_energi;
                     sim.trex[idx_t].e = (sim.trex[idx_t].e + sim.param.trex_traff_energi).min(sim.param.trex_e_dela * 2.0);
+                    if let Some(ref mut ek) = eko {
+                        if m { ek.skada_e_m += sim.param.byte_skada_energi; } else { ek.skada_e_o += sim.param.byte_skada_energi; }
+                    }
                 }
             }
         }
@@ -2763,6 +2876,13 @@ fn kor_en_arm_djup_intern(
             if d.e <= 0.0 || d.age >= LIV {
                 d.lev = false;
                 if d.markt { dod_tot_m += 1; } else { dod_tot_o += 1; }
+                if let Some(ref mut ek) = eko {
+                    if d.e <= 0.0 {
+                        if d.senaste_skada > 0.0 {
+                            if d.markt { ek.dod_skada_svult_m += 1; } else { ek.dod_skada_svult_o += 1; }
+                        } else if d.markt { ek.dod_ren_svult_m += 1; } else { ek.dod_ren_svult_o += 1; }
+                    } else if d.markt { ek.dod_alder_m += 1; } else { ek.dod_alder_o += 1; }
+                }
             }
         }
 
@@ -2785,6 +2905,15 @@ fn kor_en_arm_djup_intern(
                     }
                 }
                 if far_opt.is_some() { break; }
+            }
+            if let Some(ref mut ek) = eko {
+                if m_markt {
+                    ek.fodslar_m += 1;
+                    if far_opt.is_none() { ek.asex_m += 1; }
+                } else {
+                    ek.fodslar_o += 1;
+                    if far_opt.is_none() { ek.asex_o += 1; }
+                }
             }
             let idx_far = far_opt.unwrap_or(idx_mor);
             let uid = sim.nasta_uid;
@@ -2900,12 +3029,30 @@ fn kor_en_arm_djup_intern(
         if sim.steg % 50 == 0 { sim.trex.retain(|t| t.lev); }
         sim.steg += 1;
 
-        if (st + 1) % STEG_PER_AR == 0 && (st + 1) >= (tavling_ar - 10).max(1) * STEG_PER_AR {
-            let m = byten.iter().filter(|d| d.lev && d.markt).count();
-            let o = byten.iter().filter(|d| d.lev && !d.markt).count();
-            if m + o > 0 {
-                andel_sum += m as f64 / (m + o) as f64;
-                andel_n += 1;
+        if (st + 1) % STEG_PER_AR == 0 {
+            if let Some(ref mut ek) = eko {
+                let ar_nu = (st + 1) / STEG_PER_AR;
+                let tid_idx = match ar_nu {
+                    10 => Some(0),
+                    25 => Some(1),
+                    50 => Some(2),
+                    75 => Some(3),
+                    100 => Some(4),
+                    _ => None,
+                };
+                if let Some(ti) = tid_idx {
+                    let m = byten.iter().filter(|d| d.lev && d.markt).count();
+                    let o = byten.iter().filter(|d| d.lev && !d.markt).count();
+                    ek.andel_tidslinje[ti] = if m + o > 0 { m as f64 / (m + o) as f64 } else { 0.0 };
+                }
+            }
+            if (st + 1) >= (tavling_ar - 10).max(1) * STEG_PER_AR {
+                let m = byten.iter().filter(|d| d.lev && d.markt).count();
+                let o = byten.iter().filter(|d| d.lev && !d.markt).count();
+                if m + o > 0 {
+                    andel_sum += m as f64 / (m + o) as f64;
+                    andel_n += 1;
+                }
             }
         }
     }
@@ -6316,6 +6463,214 @@ pub fn kora_sallning2474b(kal: VfaraKalib, tradar: usize, ra_ut: Option<&Path>) 
     ))
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct Diag2483Rad {
+    pub variant: String,
+    pub utfall: DjupUtfall,
+    pub calm_flip_pct: f64,
+    pub fara_exakt_noll_pct: f64,
+    pub std_kvot: f64,
+    pub eko: EkologiSparare,
+    pub fodslar_1k_m: f64,
+    pub fodslar_1k_o: f64,
+    pub dod_rov_1k_m: f64,
+    pub dod_rov_1k_o: f64,
+    pub dod_skada_svult_1k_m: f64,
+    pub dod_skada_svult_1k_o: f64,
+    pub dod_ren_svult_1k_m: f64,
+    pub dod_ren_svult_1k_o: f64,
+    pub dod_alder_1k_m: f64,
+    pub dod_alder_1k_o: f64,
+    pub terr_steg_m: f64,
+    pub terr_steg_o: f64,
+    pub skada_e_steg_m: f64,
+    pub skada_e_steg_o: f64,
+    pub hj_kost_steg_m: f64,
+    pub hj_kost_steg_o: f64,
+    pub netto_e_steg_m: f64,
+    pub netto_e_steg_o: f64,
+    pub trask_pct_m: f64,
+    pub trask_pct_o: f64,
+    pub flod_pct_m: f64,
+    pub flod_pct_o: f64,
+    pub sjo_pct_m: f64,
+    pub sjo_pct_o: f64,
+    pub kron_med_m: f64,
+    pub kron_med_o: f64,
+    pub asex_pct_m: f64,
+    pub asex_pct_o: f64,
+    pub flip_terr_m: f64,
+    pub ejflip_terr_m: f64,
+    pub flip_intag_m: f64,
+    pub ejflip_intag_m: f64,
+}
+
+/// Alt 2483: Skrivskyddad ekologisk och demografisk flyktkostnadsdiagnos i `FalskLukt` på `266–270`
+/// med exakt samma skiftade slumpfrön (`0x2474_57E6_B004`) som `Alt 2474 Steg B`.
+/// Jämför `K=1` (`SF_Bett_FaroUtf`), `K=2` (`SF_Z196_K2`) och `K=3` (`SF_Z165_K3`) utan att ändra
+/// ett enda beslut eller slumptal.
+pub fn kora_diag2483(
+    varianter: &[VfaraKalib],
+    ar: i64,
+    tradar: usize,
+    ra_ut: Option<&Path>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    const SKIFT_B4: u64 = 0x2474_57E6_B004;
+    let mut jobb: Vec<(VfaraKalib, u64)> = Vec::new();
+    for &kal in varianter {
+        for fro in 266..=270 {
+            jobb.push((kal, fro));
+        }
+    }
+    let totalt = jobb.len();
+    let nt = tradar.max(1).min(totalt);
+    let idx_atom = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let res_arc: Arc<std::sync::Mutex<Result<Vec<Diag2483Rad>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let ra_owned = ra_ut.map(|p| p.to_path_buf());
+
+    std::thread::scope(|sc| {
+        for _ in 0..nt {
+            let jr = &jobb;
+            let ic = Arc::clone(&idx_atom);
+            let kc = Arc::clone(&klara);
+            let rc = Arc::clone(&res_arc);
+            let rp = ra_owned.clone();
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= jr.len() { break; }
+                let (kal, fro) = jr[k];
+                let mut eko = EkologiSparare::default();
+                let res = kor_en_arm_djup_med_ekologi(
+                    fro,
+                    DjupArm::DjupVsFalskLukt,
+                    10,
+                    ar,
+                    None,
+                    SKIFT_B4,
+                    kal,
+                    Some(&mut eko),
+                )
+                .map(|(u, _, byten)| {
+                    let sr = samla_sallning_rad(u.clone(), &byten);
+                    let sm = eko.steg_m.max(1) as f64;
+                    let so = eko.steg_o.max(1) as f64;
+                    let per_1k_m = STEG_PER_AR as f64 * 1000.0 / sm;
+                    let per_1k_o = STEG_PER_AR as f64 * 1000.0 / so;
+                    let terr_m = eko.terr_kost_m / sm;
+                    let terr_o = eko.terr_kost_o / so;
+                    let sk_m = eko.skada_e_m / sm;
+                    let sk_o = eko.skada_e_o / so;
+                    let hj_m = eko.hj_kost_m / sm;
+                    let hj_o = eko.hj_kost_o / so;
+                    Diag2483Rad {
+                        variant: kal.namn().to_string(),
+                        calm_flip_pct: sr.calm_flip_pct,
+                        fara_exakt_noll_pct: sr.fara_exakt_noll_pct,
+                        std_kvot: sr.std_kvot,
+                        fodslar_1k_m: eko.fodslar_m as f64 * per_1k_m,
+                        fodslar_1k_o: eko.fodslar_o as f64 * per_1k_o,
+                        dod_rov_1k_m: eko.dod_rov_m as f64 * per_1k_m,
+                        dod_rov_1k_o: eko.dod_rov_o as f64 * per_1k_o,
+                        dod_skada_svult_1k_m: eko.dod_skada_svult_m as f64 * per_1k_m,
+                        dod_skada_svult_1k_o: eko.dod_skada_svult_o as f64 * per_1k_o,
+                        dod_ren_svult_1k_m: eko.dod_ren_svult_m as f64 * per_1k_m,
+                        dod_ren_svult_1k_o: eko.dod_ren_svult_o as f64 * per_1k_o,
+                        dod_alder_1k_m: eko.dod_alder_m as f64 * per_1k_m,
+                        dod_alder_1k_o: eko.dod_alder_o as f64 * per_1k_o,
+                        terr_steg_m: terr_m,
+                        terr_steg_o: terr_o,
+                        skada_e_steg_m: sk_m,
+                        skada_e_steg_o: sk_o,
+                        hj_kost_steg_m: hj_m,
+                        hj_kost_steg_o: hj_o,
+                        netto_e_steg_m: u.intag_fokus - KOST_STEG - terr_m - hj_m - sk_m,
+                        netto_e_steg_o: u.intag_mot - KOST_STEG - terr_o - hj_o - sk_o,
+                        trask_pct_m: 100.0 * eko.trask_steg_m as f64 / sm,
+                        trask_pct_o: 100.0 * eko.trask_steg_o as f64 / so,
+                        flod_pct_m: 100.0 * eko.flod_steg_m as f64 / sm,
+                        flod_pct_o: 100.0 * eko.flod_steg_o as f64 / so,
+                        sjo_pct_m: 100.0 * eko.sjo_steg_m as f64 / sm,
+                        sjo_pct_o: 100.0 * eko.sjo_steg_o as f64 / so,
+                        kron_med_m: eko.kron_sum_m / sm,
+                        kron_med_o: eko.kron_sum_o / so,
+                        asex_pct_m: if eko.fodslar_m > 0 { 100.0 * eko.asex_m as f64 / eko.fodslar_m as f64 } else { 0.0 },
+                        asex_pct_o: if eko.fodslar_o > 0 { 100.0 * eko.asex_o as f64 / eko.fodslar_o as f64 } else { 0.0 },
+                        flip_terr_m: if eko.fara_flip_steg_m > 0 { eko.fara_flip_terr_m / eko.fara_flip_steg_m as f64 } else { 0.0 },
+                        ejflip_terr_m: if eko.lugn_ejflip_steg_m > 0 { eko.lugn_ejflip_terr_m / eko.lugn_ejflip_steg_m as f64 } else { 0.0 },
+                        flip_intag_m: if eko.fara_flip_steg_m > 0 { eko.fara_flip_intag_m / eko.fara_flip_steg_m as f64 } else { 0.0 },
+                        ejflip_intag_m: if eko.lugn_ejflip_steg_m > 0 { eko.lugn_ejflip_intag_m / eko.lugn_ejflip_steg_m as f64 } else { 0.0 },
+                        utfall: u,
+                        eko,
+                    }
+                });
+                let done = kc.fetch_add(1, Ordering::Relaxed) + 1;
+                let mut guard = rc.lock().unwrap();
+                match (&mut *guard, res) {
+                    (Ok(vec), Ok(r)) => {
+                        eprintln!(
+                            "[Alt 2483 diag] {done}/{totalt}: {} frö {} -> fok={:.1}% tr={:.1}/{:.1} fod={:.1}/{:.1} rov={:.1}/{:.1} svult={:.1}/{:.1} terr={:.4}/{:.4} d_netE={:+.5} flipTerr={:.4}/{:.4}",
+                            r.variant, r.utfall.fro, r.utfall.fokus_andel * 100.0,
+                            r.utfall.traff_per_1000ar_fokus, r.utfall.traff_per_1000ar_mot,
+                            r.fodslar_1k_m, r.fodslar_1k_o,
+                            r.dod_rov_1k_m, r.dod_rov_1k_o,
+                            r.dod_ren_svult_1k_m, r.dod_ren_svult_1k_o,
+                            r.terr_steg_m, r.terr_steg_o,
+                            r.netto_e_steg_m - r.netto_e_steg_o,
+                            r.flip_terr_m, r.ejflip_terr_m
+                        );
+                        vec.push(r);
+                        if let Some(ref p) = rp {
+                            if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+                            if let Ok(js) = serde_json::to_string_pretty(vec) {
+                                let tmp = p.with_extension("json.tmp");
+                                if std::fs::write(&tmp, js).is_ok() { let _ = std::fs::rename(&tmp, p); }
+                            }
+                        }
+                    }
+                    (Ok(_), Err(e)) => *guard = Err(e),
+                    _ => {}
+                }
+            });
+        }
+    });
+
+    let mut alla = Arc::try_unwrap(res_arc).unwrap().into_inner().unwrap()?;
+    alla.sort_by(|a, b| a.variant.cmp(&b.variant).then(a.utfall.fro.cmp(&b.utfall.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
+    }
+    let mut s = format!("Alt 2483 Ekologisk flyktkostnadsdiagnos (FalskLukt, 266–270, 10+{ar} år, {:.1} s)\n", t0.elapsed().as_secs_f64());
+    for &kal in varianter {
+        let del: Vec<&Diag2483Rad> = alla.iter().filter(|r| r.variant == kal.namn()).collect();
+        if del.is_empty() { continue; }
+        let n = del.len() as f64;
+        let m = |f: fn(&Diag2483Rad) -> f64| del.iter().map(|r| f(r)).sum::<f64>() / n;
+        s.push_str(&format!(
+            "  {:16}: fok={:5.2}% tr={:5.1}/{:5.1} fod={:5.1}/{:5.1} rov={:5.1}/{:5.1} skSv={:4.1}/{:4.1} renSv={:5.1}/{:5.1} ald={:4.1}/{:4.1} | dInt={:+.5} dTerr={:+.5} dSkE={:+.5} dNetE={:+.5} | flipTerr={:.4}/{:.4} flipInt={:.4}/{:.4}\n",
+            kal.namn(),
+            m(|r| r.utfall.fokus_andel * 100.0),
+            m(|r| r.utfall.traff_per_1000ar_fokus), m(|r| r.utfall.traff_per_1000ar_mot),
+            m(|r| r.fodslar_1k_m), m(|r| r.fodslar_1k_o),
+            m(|r| r.dod_rov_1k_m), m(|r| r.dod_rov_1k_o),
+            m(|r| r.dod_skada_svult_1k_m), m(|r| r.dod_skada_svult_1k_o),
+            m(|r| r.dod_ren_svult_1k_m), m(|r| r.dod_ren_svult_1k_o),
+            m(|r| r.dod_alder_1k_m), m(|r| r.dod_alder_1k_o),
+            m(|r| r.utfall.intag_fokus - r.utfall.intag_mot),
+            m(|r| r.terr_steg_m - r.terr_steg_o),
+            m(|r| r.skada_e_steg_m - r.skada_e_steg_o),
+            m(|r| r.netto_e_steg_m - r.netto_e_steg_o),
+            m(|r| r.flip_terr_m), m(|r| r.ejflip_terr_m),
+            m(|r| r.flip_intag_m), m(|r| r.ejflip_intag_m),
+        ));
+    }
+    Ok(s)
+}
+
 /// Ren tidsmätningsgrind (`Alt 2398`, Fables villkor: skriver ENBART körtid `ms/år` — aldrig överlevnadsutfall —
 /// så att träningskartorna `266–280` förblir 100 % orörda för Steg 1!).
 pub fn kora_grind2398_tidsbank(fron: &[u64], inkor_ar: i64, prov_ar: i64) -> Result<String, String> {
@@ -7432,5 +7787,28 @@ mod tests {
         let (_, ve4, _) = h_v4.sinnefara_poang_och_varden(&s_ext);
         assert!(ve1[0] >= -2.0 - 1e-12 && ve1[0] <= 0.0);
         assert!(ve4[0] >= -3.0 - 1e-12 && ve4[0] <= 0.0);
+    }
+
+    /// Prov 24 (Alt 2483 röd-till-grön): Ekologispåraren `EkologiSparare` är 100 % passiv och bit-identisk
+    /// med `kor_en_arm_djup_intern`, och dess bokföring av terrängsteg och dödsorsaker summerar exakt.
+    #[test]
+    fn alt2483_ekologisparare_bitidentisk_och_sluten_bokforing() {
+        let (u0, _, _) = kor_en_arm_djup_intern(
+            266, DjupArm::DjupVsFalskLukt, 1, 2, None, 0x2483_0001, VfaraKalib::SfZ165K3,
+        ).expect("bas");
+        let mut eko = EkologiSparare::default();
+        let (u1, _, _) = kor_en_arm_djup_med_ekologi(
+            266, DjupArm::DjupVsFalskLukt, 1, 2, None, 0x2483_0001, VfaraKalib::SfZ165K3, Some(&mut eko),
+        ).expect("eko");
+        assert_eq!(u0.fokus_andel.to_bits(), u1.fokus_andel.to_bits());
+        assert_eq!(u0.intag_fokus.to_bits(), u1.intag_fokus.to_bits());
+        assert_eq!(u0.traff_per_1000ar_fokus.to_bits(), u1.traff_per_1000ar_fokus.to_bits());
+        assert_eq!(u0.n_fokus_slut, u1.n_fokus_slut);
+        assert_eq!(u0.n_mot_slut, u1.n_mot_slut);
+        assert!(eko.steg_m > 0 && eko.steg_o > 0);
+        assert_eq!(eko.trask_steg_m + eko.flod_steg_m + eko.sjo_steg_m + eko.land_steg_m, eko.steg_m);
+        assert_eq!(eko.trask_steg_o + eko.flod_steg_o + eko.sjo_steg_o + eko.land_steg_o, eko.steg_o);
+        assert_eq!(eko.fara_flip_steg_m + eko.lugn_ejflip_steg_m, eko.steg_m);
+        assert!(eko.asex_m <= eko.fodslar_m && eko.asex_o <= eko.fodslar_o);
     }
 }

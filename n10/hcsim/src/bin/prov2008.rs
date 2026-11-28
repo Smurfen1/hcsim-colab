@@ -2028,6 +2028,40 @@ fn main() {
                 }
             }
         }
+        Some("diag2483") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(6);
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(100);
+            let var_str = v("--variant").unwrap_or_else(|| "alla".to_string());
+            let varianter: Vec<hcsim::skedeb2_djup::VfaraKalib> = match var_str.as_str() {
+                "alla" => vec![
+                    hcsim::skedeb2_djup::VfaraKalib::SfBettFaroUtf,
+                    hcsim::skedeb2_djup::VfaraKalib::SfZ196K2,
+                    hcsim::skedeb2_djup::VfaraKalib::SfZ165K3,
+                ],
+                "v0" | "K1" => vec![hcsim::skedeb2_djup::VfaraKalib::SfBettFaroUtf],
+                "v1" | "K2" => vec![hcsim::skedeb2_djup::VfaraKalib::SfZ196K2],
+                "v4" | "K3" => vec![hcsim::skedeb2_djup::VfaraKalib::SfZ165K3],
+                other => {
+                    eprintln!("FEL diag2483: okänd variant '{other}' (använd alla, v0, v1 eller v4)");
+                    std::process::exit(2);
+                }
+            };
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_diag2483(&varianter, ar, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL diag2483: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("kalib2373") | Some("sparb2373") => {
             let bara_kalib = args[0] == "kalib2373";
             let fron_str = v("--fron").unwrap_or_else(|| if bara_kalib { "261-265" } else { "261-280" }.to_string());
