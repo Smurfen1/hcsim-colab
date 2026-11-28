@@ -1765,6 +1765,222 @@ fn main() {
                 }
             }
         }
+        Some("diag2404") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_diag2404(tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL diag2404: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2414a") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(5);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2414a(tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2414a: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2414b") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let var_str = v("--variant").unwrap_or_else(|| "v3".to_string());
+            let kal = match var_str.as_str() {
+                "v1" | "V1_Tak" => hcsim::skedeb2_djup::VfaraKalib::V1Tak,
+                "v2" | "V2_BalansSkala" => hcsim::skedeb2_djup::VfaraKalib::V2BalansSkala,
+                "v3" | "V3_MjukDodzon" => hcsim::skedeb2_djup::VfaraKalib::V3MjukDodzon,
+                _ => {
+                    eprintln!("FEL --variant: ange v1, v2 eller v3");
+                    std::process::exit(2);
+                }
+            };
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2414b(kal, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2414b: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2422a") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2422a(tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2422a: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2422b") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let var_str = v("--variant").unwrap_or_else(|| "f1".to_string());
+            let kal = match var_str.as_str() {
+                "f1" | "F1_RenSkala" => hcsim::skedeb2_djup::VfaraKalib::F1RenSkala,
+                "f2" | "F2_MinneDodzon" => hcsim::skedeb2_djup::VfaraKalib::F2MinneDodzon,
+                "f3" | "F3_RidgeDodzon" => hcsim::skedeb2_djup::VfaraKalib::F3RidgeDodzon,
+                _ => {
+                    eprintln!("FEL --variant: ange f1, f2 eller f3");
+                    std::process::exit(2);
+                }
+            };
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2422b(kal, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2422b: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("diag2428") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(5);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_diag2428(tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL diag2428: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("forprov2442") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(5);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_forprov2442(tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL forprov2442: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2442a") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(6);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2442a(tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2442a: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2442b") => {
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(6);
+            let var_str = v("--variant").unwrap_or_else(|| "sf1".to_string());
+            let kal = match var_str.as_str() {
+                "sf1" | "SF_Bett_StdUtf" => hcsim::skedeb2_djup::VfaraKalib::SfBettStdUtf,
+                "sf2" | "SF_Bett_FaroUtf" => hcsim::skedeb2_djup::VfaraKalib::SfBettFaroUtf,
+                "sf3" | "SF_Bred_StdUtf" => hcsim::skedeb2_djup::VfaraKalib::SfBredStdUtf,
+                "sf4" | "SF_Bred_FaroUtf" => hcsim::skedeb2_djup::VfaraKalib::SfBredFaroUtf,
+                other => {
+                    eprintln!("FEL sallning2442b: okänd variant '{other}' (använd sf1, sf2, sf3 eller sf4)");
+                    std::process::exit(2);
+                }
+            };
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_sallning2442b(kal, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2442b: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("bekraft2450") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "281-295".to_string());
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(8);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            match hcsim::skedeb2_djup::kora_bekraft2450(&fron, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL bekraft2450: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("kalib2373") | Some("sparb2373") => {
             let bara_kalib = args[0] == "kalib2373";
             let fron_str = v("--fron").unwrap_or_else(|| if bara_kalib { "261-265" } else { "261-280" }.to_string());
