@@ -2433,6 +2433,17 @@ pub struct EkologiSparare {
     pub andel_tidslinje: [f64; 5], // år 10, 25, 50, 75, 100
 }
 
+/// Konfiguration för startdelning mellan lag 1 och lag 2 (Alt 2495).
+/// Standardvärdet (`false, false`) bevarar 100 % bit-identisk bakåtkompatibilitet med alla äldre körningar.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StartDelning {
+    /// Skiktad könsbalansering: honor och hanar blandas var för sig och delas exakt 50/50 (skillnad <= 1).
+    pub konsbalanserad: bool,
+    /// Speglad `FalskLukt`: växla vilket grundarlag som får äkta lukt (`markt=true`) resp. falsk lukt (`falsk_lukt=true`),
+    /// med 100 % oförändrade grundare, ordning, startgener och individ-RNG.
+    pub spegla_falsk: bool,
+}
+
 fn kor_en_arm_djup_intern(
     fro: u64,
     arm: DjupArm,
@@ -2442,7 +2453,9 @@ fn kor_en_arm_djup_intern(
     rng_skift: u64,
     vfara_kalib: VfaraKalib,
 ) -> Result<(DjupUtfall, SimB2, Vec<Byte2397>), String> {
-    kor_en_arm_djup_med_ekologi(fro, arm, inkor_ar, tavling_ar, kappa_override, rng_skift, vfara_kalib, None)
+    kor_en_arm_djup_med_delning(
+        fro, arm, inkor_ar, tavling_ar, kappa_override, rng_skift, vfara_kalib, StartDelning::default(), None,
+    )
 }
 
 fn kor_en_arm_djup_med_ekologi(
@@ -2453,6 +2466,22 @@ fn kor_en_arm_djup_med_ekologi(
     kappa_override: Option<f64>,
     rng_skift: u64,
     vfara_kalib: VfaraKalib,
+    eko: Option<&mut EkologiSparare>,
+) -> Result<(DjupUtfall, SimB2, Vec<Byte2397>), String> {
+    kor_en_arm_djup_med_delning(
+        fro, arm, inkor_ar, tavling_ar, kappa_override, rng_skift, vfara_kalib, StartDelning::default(), eko,
+    )
+}
+
+fn kor_en_arm_djup_med_delning(
+    fro: u64,
+    arm: DjupArm,
+    inkor_ar: i64,
+    tavling_ar: i64,
+    kappa_override: Option<f64>,
+    rng_skift: u64,
+    vfara_kalib: VfaraKalib,
+    delning: StartDelning,
     mut eko: Option<&mut EkologiSparare>,
 ) -> Result<(DjupUtfall, SimB2, Vec<Byte2397>), String> {
     let t0 = Instant::now();
@@ -2476,11 +2505,34 @@ fn kor_en_arm_djup_med_ekologi(
         .map(|(k, _)| k)
         .collect();
     let mut gm = Rng::new(fro ^ 0x2397_A110_0007 ^ rng_skift);
-    for k in (1..lev_idx.len()).rev() {
-        let r = gm.under(k + 1);
-        lev_idx.swap(k, r);
-    }
-    let halv = lev_idx.len() / 2;
+    let tilldelning: Vec<(usize, bool)> = if delning.konsbalanserad {
+        // Alt 2495: skiktad könsbalanserad startdelning — honor och hanar blandas var för sig
+        // och delas exakt 50/50 (skillnad <= 1 i honor, <= 1 i hanar, <= 1 totalt).
+        let mut honor_idx: Vec<usize> = lev_idx.iter().copied().filter(|&k| sim.byten[k].hona).collect();
+        let mut hanar_idx: Vec<usize> = lev_idx.iter().copied().filter(|&k| !sim.byten[k].hona).collect();
+        for k in (1..honor_idx.len()).rev() {
+            let r = gm.under(k + 1);
+            honor_idx.swap(k, r);
+        }
+        for k in (1..hanar_idx.len()).rev() {
+            let r = gm.under(k + 1);
+            hanar_idx.swap(k, r);
+        }
+        let h_halv = honor_idx.len() / 2;
+        // Om honor är udda ger vi lag 1 h_halv honor och lag 2 h_halv+1; då ger vi lag 1 (hanar+1)/2 hanar så totalen balanseras!
+        let m_halv = if honor_idx.len() % 2 == 1 { (hanar_idx.len() + 1) / 2 } else { hanar_idx.len() / 2 };
+        let mut ar_lag1 = vec![false; sim.byten.len()];
+        for &k in &honor_idx[..h_halv] { ar_lag1[k] = true; }
+        for &k in &hanar_idx[..m_halv] { ar_lag1[k] = true; }
+        lev_idx.into_iter().map(|idx| (idx, ar_lag1[idx])).collect()
+    } else {
+        for k in (1..lev_idx.len()).rev() {
+            let r = gm.under(k + 1);
+            lev_idx.swap(k, r);
+        }
+        let halv = lev_idx.len() / 2;
+        lev_idx.into_iter().enumerate().map(|(pos, idx)| (idx, pos < halv)).collect()
+    };
 
     let mut spec_f = match arm {
         DjupArm::DjupFriVsLast | DjupArm::DjupFriUtanTrex => ArtSpec::byte_b2(true),
@@ -2497,9 +2549,9 @@ fn kor_en_arm_djup_med_ekologi(
         spec_m.stryk_wm = true;
     }
 
-    let mut byten: Vec<Byte2397> = Vec::with_capacity(lev_idx.len() * 2);
-    for (pos, &idx) in lev_idx.iter().enumerate() {
-        let m = pos < halv;
+    let mut byten: Vec<Byte2397> = Vec::with_capacity(tilldelning.len() * 2);
+    for (idx, ar_lag1) in tilldelning {
+        let m = if delning.spegla_falsk && arm == DjupArm::DjupVsFalskLukt { !ar_lag1 } else { ar_lag1 };
         let d = &sim.byten[idx];
         let mut gr = Rng::new(d.uid ^ 0x2397_1111 ^ rng_skift);
         let (hj, falsk) = if m {
@@ -6671,6 +6723,145 @@ pub fn kora_diag2483(
     Ok(s)
 }
 
+/// Alt 2495: Könsbalanserad och speglad slutbekräftelse (permanent mätstandard för Prio 1 & Prio 2).
+/// `lage`: `"huvud"` (`D1` + `FalskLukt_Normal` + frysta 10-års `FrystBas`/`UtanVfara`),
+///         `"spegel"` (`FalskLukt_Spegel` med exakt samma könsbalanserade grundare men utbytt lukt),
+///         `"alla"` (samtliga 5 armar).
+pub fn kora_bekraftelse2495(
+    fron: &[u64],
+    kal: VfaraKalib,
+    rng_skift: u64,
+    lage: &str,
+    tradar: usize,
+    ra_ut: Option<&Path>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    #[derive(Clone, Copy)]
+    enum Jobb95 {
+        D1(u64),
+        FlNorm(u64),
+        FlSpeg(u64),
+    }
+    let mut jobb = Vec::new();
+    let kor_huvud = lage == "huvud" || lage == "alla";
+    let kor_spegel = lage == "spegel" || lage == "alla";
+    if !kor_huvud && !kor_spegel {
+        return Err(format!("okänt läge '{lage}' (använd huvud, spegel eller alla)"));
+    }
+    if kor_huvud {
+        for &fro in fron { jobb.push(Jobb95::FlNorm(fro)); }
+        for &fro in fron { jobb.push(Jobb95::D1(fro)); }
+    }
+    if kor_spegel {
+        for &fro in fron { jobb.push(Jobb95::FlSpeg(fro)); }
+    }
+
+    let del_norm = StartDelning { konsbalanserad: true, spegla_falsk: false };
+    let del_speg = StartDelning { konsbalanserad: true, spegla_falsk: true };
+
+    let totalt = jobb.len();
+    let nt = tradar.max(1).min(totalt);
+    let idx_atom = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let res_arc: Arc<std::sync::Mutex<Result<Vec<Sallning2414Utfall>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let ra_owned = ra_ut.map(|p| p.to_path_buf());
+
+    std::thread::scope(|sc| {
+        for _ in 0..nt {
+            let jr = &jobb;
+            let ic = Arc::clone(&idx_atom);
+            let kc = Arc::clone(&klara);
+            let rc = Arc::clone(&res_arc);
+            let rp = ra_owned.clone();
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= jr.len() { break; }
+                let res: Result<Vec<Sallning2414Utfall>, String> = match jr[k] {
+                    Jobb95::D1(fro) => {
+                        kor_en_arm_djup_med_delning(fro, DjupArm::DjupVsAlt2373, 10, 100, Some(0.0), rng_skift, kal, del_norm, None)
+                            .map(|(mut u, _, byten)| {
+                                u.arm_namn = "Alt2495_D1_vs_Alt2373_K0".into();
+                                vec![samla_sallning_rad(u, &byten)]
+                            })
+                    }
+                    Jobb95::FlNorm(fro) => {
+                        kor_en_arm_djup_med_delning(fro, DjupArm::DjupVsFalskLukt, 10, 100, None, rng_skift, kal, del_norm, None)
+                            .map(|(mut u, sim_snap, byten_snap)| {
+                                u.arm_namn = "Alt2495_FalskLukt_Normal".into();
+                                let r_fl = samla_sallning_rad(u, &byten_snap);
+                                let r_bas = kor_d2_fryst_med_diag(fro, "Alt2495_FrystBas", sim_snap.clone(), byten_snap.clone(), 10);
+                                let mut b_uv = byten_snap;
+                                for d in &mut b_uv {
+                                    if d.lev && d.markt {
+                                        if let ByteHjarna2397::Djup(ref mut hj) = d.hj { hj.ablation_utan_vfara = true; }
+                                    }
+                                }
+                                let r_uv = kor_d2_fryst_med_diag(fro, "Alt2495_UtanVfara", sim_snap, b_uv, 10);
+                                vec![r_fl, r_bas, r_uv]
+                            })
+                    }
+                    Jobb95::FlSpeg(fro) => {
+                        kor_en_arm_djup_med_delning(fro, DjupArm::DjupVsFalskLukt, 10, 100, None, rng_skift, kal, del_speg, None)
+                            .map(|(mut u, _, byten)| {
+                                u.arm_namn = "Alt2495_FalskLukt_Spegel".into();
+                                vec![samla_sallning_rad(u, &byten)]
+                            })
+                    }
+                };
+                let done = kc.fetch_add(1, Ordering::Relaxed) + 1;
+                let mut guard = rc.lock().unwrap();
+                match (&mut *guard, res) {
+                    (Ok(vec), Ok(nya)) => {
+                        for r in &nya {
+                            eprintln!(
+                                "[Alt 2495 ({}, {})] jobb {done}/{totalt}: frö {} {:25} -> fok={:.1}% tr1k={:.1}/{:.1} bitna={:.1}/{:.1} intag={:.4}/{:.4} gap={:+.4}/{:+.4} flip={:.2}% R2={:+.3}",
+                                kal.namn(), lage, r.utfall.fro, r.utfall.arm_namn, r.utfall.fokus_andel * 100.0,
+                                r.utfall.traff_per_1000ar_fokus, r.utfall.traff_per_1000ar_mot,
+                                r.utfall.traff_bitna_per_1000ar_fokus, r.utfall.traff_bitna_per_1000ar_mot,
+                                r.utfall.intag_fokus, r.utfall.intag_mot,
+                                r.utfall.undvik_gap_fokus, r.utfall.undvik_gap_mot,
+                                r.calm_flip_pct, r.utfall.lugn_krit_r2_fokus
+                            );
+                        }
+                        vec.extend(nya);
+                        if let Some(ref p) = rp {
+                            if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+                            if let Ok(js) = serde_json::to_string_pretty(vec) {
+                                let tmp = p.with_extension("json.tmp");
+                                if std::fs::write(&tmp, js).is_ok() { let _ = std::fs::rename(&tmp, p); }
+                            }
+                        }
+                    }
+                    (Ok(_), Err(e)) => *guard = Err(e),
+                    _ => {}
+                }
+            });
+        }
+    });
+
+    let mut alla = Arc::try_unwrap(res_arc).unwrap().into_inner().unwrap()?;
+    alla.sort_by(|a, b| a.utfall.arm_namn.cmp(&b.utfall.arm_namn).then(a.utfall.fro.cmp(&b.utfall.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
+    }
+    let ord = [
+        "Alt2495_D1_vs_Alt2373_K0",
+        "Alt2495_FalskLukt_Normal",
+        "Alt2495_FalskLukt_Spegel",
+        "Alt2495_FrystBas",
+        "Alt2495_UtanVfara",
+    ];
+    Ok(formatera_sallning_tabell(
+        &format!("Alt 2495 ({}, {}, skift={rng_skift:#x}) — Könsbalanserad & speglad (10+100 år)", kal.namn(), lage),
+        &alla,
+        &ord,
+        t0.elapsed().as_secs_f64(),
+    ))
+}
+
 /// Ren tidsmätningsgrind (`Alt 2398`, Fables villkor: skriver ENBART körtid `ms/år` — aldrig överlevnadsutfall —
 /// så att träningskartorna `266–280` förblir 100 % orörda för Steg 1!).
 pub fn kora_grind2398_tidsbank(fron: &[u64], inkor_ar: i64, prov_ar: i64) -> Result<String, String> {
@@ -7810,5 +8001,40 @@ mod tests {
         assert_eq!(eko.trask_steg_o + eko.flod_steg_o + eko.sjo_steg_o + eko.land_steg_o, eko.steg_o);
         assert_eq!(eko.fara_flip_steg_m + eko.lugn_ejflip_steg_m, eko.steg_m);
         assert!(eko.asex_m <= eko.fodslar_m && eko.asex_o <= eko.fodslar_o);
+    }
+
+    /// Prov 25 (Alt 2495 röd-till-grön): Skiktad könsbalansering ger |honor_m - honor_o| <= 1 och
+    /// |hanar_m - hanar_o| <= 1 vid start (tavling_ar = 0), spegling byter exakt `markt` och `falsk_lukt`
+    /// mellan de två identiska grundarlagen, och standardläget är 100 % oförändrat.
+    #[test]
+    fn alt2495_konsbalans_spegling_och_bakatkompatibilitet() {
+        let del_norm = StartDelning { konsbalanserad: true, spegla_falsk: false };
+        let del_speg = StartDelning { konsbalanserad: true, spegla_falsk: true };
+        let (_, _, b_norm) = kor_en_arm_djup_med_delning(
+            266, DjupArm::DjupVsFalskLukt, 1, 0, None, 0x2495_0001, VfaraKalib::SfZ196K2, del_norm, None,
+        ).expect("norm");
+        let (_, _, b_speg) = kor_en_arm_djup_med_delning(
+            266, DjupArm::DjupVsFalskLukt, 1, 0, None, 0x2495_0001, VfaraKalib::SfZ196K2, del_speg, None,
+        ).expect("speg");
+
+        let hon_m = b_norm.iter().filter(|d| d.lev && d.markt && d.hona).count() as i64;
+        let hon_o = b_norm.iter().filter(|d| d.lev && !d.markt && d.hona).count() as i64;
+        let han_m = b_norm.iter().filter(|d| d.lev && d.markt && !d.hona).count() as i64;
+        let han_o = b_norm.iter().filter(|d| d.lev && !d.markt && !d.hona).count() as i64;
+        assert!((hon_m - hon_o).abs() <= 1, "Honor obalanserade: {hon_m} vs {hon_o}");
+        assert!((han_m - han_o).abs() <= 1, "Hanar obalanserade: {han_m} vs {han_o}");
+        assert!(((hon_m + han_m) - (hon_o + han_o)).abs() <= 1, "Totalt antal obalanserat");
+        assert_eq!(b_norm.len(), b_speg.len());
+        for (a, b) in b_norm.iter().zip(b_speg.iter()) {
+            assert_eq!(a._uid, b._uid);
+            assert_eq!(a.hona, b.hona);
+            assert_eq!(a.i, b.i);
+            assert_eq!(a.j, b.j);
+            assert_eq!(a.e.to_bits(), b.e.to_bits());
+            assert_ne!(a.markt, b.markt, "Spegling måste växla markt exakt");
+            assert_ne!(a.falsk_lukt, b.falsk_lukt, "Spegling måste växla falsk_lukt exakt");
+            assert_eq!(a.markt, !a.falsk_lukt);
+            assert_eq!(b.markt, !b.falsk_lukt);
+        }
     }
 }

@@ -2062,6 +2062,48 @@ fn main() {
                 }
             }
         }
+        Some("bekraftelse2495") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "266-270".to_string());
+            let fron = match tolka_fron(&fron_str) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("FEL bekraftelse2495 --fron: {e}");
+                    std::process::exit(2);
+                }
+            };
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(8);
+            let lage = v("--lage").unwrap_or_else(|| "alla".to_string());
+            let var_str = v("--variant").unwrap_or_else(|| "v1".to_string());
+            let kal = match var_str.as_str() {
+                "v0" | "K1" | "SF_Bett_FaroUtf" => hcsim::skedeb2_djup::VfaraKalib::SfBettFaroUtf,
+                "v1" | "K2" | "SF_Z196_K2" => hcsim::skedeb2_djup::VfaraKalib::SfZ196K2,
+                other => {
+                    eprintln!("FEL bekraftelse2495: okänd variant '{other}' (använd v1 eller v0)");
+                    std::process::exit(2);
+                }
+            };
+            let skift_str = v("--skift").unwrap_or_else(|| "forprov".to_string());
+            let skift: u64 = match skift_str.as_str() {
+                "forprov" => 0x2495_F04C_0001,
+                "bekraft" => 0x2495_BE42_0002,
+                other => other.parse().unwrap_or(0x2495_F04C_0001),
+            };
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            match hcsim::skedeb2_djup::kora_bekraftelse2495(&fron, kal, skift, &lage, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL bekraftelse2495: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("kalib2373") | Some("sparb2373") => {
             let bara_kalib = args[0] == "kalib2373";
             let fron_str = v("--fron").unwrap_or_else(|| if bara_kalib { "261-265" } else { "261-280" }.to_string());
