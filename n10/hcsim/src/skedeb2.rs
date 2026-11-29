@@ -3294,7 +3294,7 @@ impl SimB2 {
         s
     }
 
-    fn bygg_trex_sinnen(
+    pub fn bygg_trex_sinnen(
         &self,
         i: usize,
         j: usize,
