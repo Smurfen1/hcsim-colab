@@ -10824,11 +10824,15 @@ pub fn kora_sallning2583b(
     let snaps = Arc::try_unwrap(snap_arc).ok().expect("snap_arc").into_inner().unwrap()?;
 
     #[derive(Clone, Copy)]
-    enum Jobb2583 { T1OchDeladT3, T2GAkta, T2GAA, T2GFalskLukt, T2GFalskSiktLukt }
+    enum Jobb2583 { T1OchDeladT3, T1HjTrex, T1Slump, T2GAkta, T2GAA, T2GFalskLukt, T2GFalskSiktLukt, T4Coev }
     let har = |kod: &str| delar.iter().any(|d| d == "all" || d == kod);
     let mut jobb: Vec<(usize, Jobb2583)> = Vec::new();
     for i_s in 0..snaps.len() {
         if har("t1_t3") { jobb.push((i_s, Jobb2583::T1OchDeladT3)); }
+        if har("t1_ref") {
+            jobb.push((i_s, Jobb2583::T1HjTrex));
+            jobb.push((i_s, Jobb2583::T1Slump));
+        }
         if har("t2g_bas") {
             jobb.push((i_s, Jobb2583::T2GAkta));
             jobb.push((i_s, Jobb2583::T2GAA));
@@ -10837,6 +10841,11 @@ pub fn kora_sallning2583b(
             jobb.push((i_s, Jobb2583::T2GFalskLukt));
             jobb.push((i_s, Jobb2583::T2GFalskSiktLukt));
         }
+        if har("t2g_k2") {
+            jobb.push((i_s, Jobb2583::T2GAkta));
+            jobb.push((i_s, Jobb2583::T2GFalskSiktLukt));
+        }
+        if har("t4") { jobb.push((i_s, Jobb2583::T4Coev)); }
     }
     let totalt = jobb.len();
     let j_idx = Arc::new(AtomicUsize::new(0));
@@ -10881,6 +10890,20 @@ pub fn kora_sallning2583b(
                             }
                         }
                     }
+                    Jobb2583::T1HjTrex => {
+                        let (u, _) = kor_en_trex_arena_2583(
+                            fro, "T1_HjTrex", TrexArm2529::HjTrex,
+                            sim0.clone(), byten0.clone(), None, ar, 0.0, skift, false, false,
+                        );
+                        res_lok.push(u);
+                    }
+                    Jobb2583::T1Slump => {
+                        let (u, _) = kor_en_trex_arena_2583(
+                            fro, "T1_SlumpTrex", TrexArm2529::SlumpTrex,
+                            sim0.clone(), byten0.clone(), None, ar, 0.0, skift, false, false,
+                        );
+                        res_lok.push(u);
+                    }
                     Jobb2583::T2GAkta => {
                         let bg = gallra_byten_andel(byten0, gles_pct);
                         let (u, _) = kor_en_trex_arena_2583(
@@ -10910,6 +10933,12 @@ pub fn kora_sallning2583b(
                         let (u, _) = kor_en_trex_arena_2583(
                             fro, "T2G_FalskSiktLukt", TrexArm2529::TrexFalskSiktOchLukt(vk),
                             sim0.clone(), bg, None, ar, kappa, skift ^ 0x61E5_2583, false, false,
+                        );
+                        res_lok.push(u);
+                    }
+                    Jobb2583::T4Coev => {
+                        let u = kor_samevolution_t4_2529(
+                            fro, vk, sim0.clone(), byten0.clone(), ar, kappa, skift ^ 0x7404,
                         );
                         res_lok.push(u);
                     }
@@ -10944,7 +10973,7 @@ pub fn kora_sallning2583b(
         std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
     }
     let mut s = format!("# Alt 2583 Del 2 — Kalibrering P2_SV25_Ridge (gles={gles_pct}%, ar={ar}, κ={kappa:.4}, {:.1} s)\n", t0.elapsed().as_secs_f64());
-    for del_nm in ["T1_TrexDjup", "T3_FrystBas", "T3_UtanVmat", "T3_UtanSinneVinst", "T3_UtanBada", "T2G_Akta", "T2G_AA", "T2G_FalskLukt", "T2G_FalskSiktLukt"] {
+    for del_nm in ["T1_TrexDjup", "T1_HjTrex", "T1_SlumpTrex", "T3_FrystBas", "T3_UtanVmat", "T3_UtanSinneVinst", "T3_UtanBada", "T2G_Akta", "T2G_AA", "T2G_FalskLukt", "T2G_FalskSiktLukt", "T4_Samevolution"] {
         let del: Vec<&TrexArenaUtfall2529> = alla.iter().filter(|r| r.del == del_nm).collect();
         if del.is_empty() { continue; }
         let n = del.len() as f64;
