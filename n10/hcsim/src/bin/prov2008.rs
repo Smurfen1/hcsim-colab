@@ -2245,6 +2245,62 @@ fn main() {
                 }
             }
         }
+        Some("sallning2583a") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "261-265".to_string());
+            let and_str = v("--andelar").unwrap_or_else(|| "35,40,50".to_string());
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(40);
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(8);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            let andelar: Vec<usize> = and_str
+                .split(',')
+                .filter_map(|x| x.trim().parse::<usize>().ok())
+                .collect();
+            match hcsim::skedeb2_djup::kora_sallning2583a(&fron, &andelar, ar, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2583a: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("sallning2583b") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "266-270".to_string());
+            let delar_str = v("--delar").unwrap_or_else(|| "all".to_string());
+            let gles_pct: usize = v("--gles-pct").and_then(|x| x.parse().ok()).unwrap_or(40);
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(100);
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(8);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            let delar: Vec<String> = delar_str.split(',').map(|s| s.trim().to_ascii_lowercase()).collect();
+            match hcsim::skedeb2_djup::kora_sallning2583b(&fron, &delar, gles_pct, ar, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL sallning2583b: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("kalib2373") | Some("sparb2373") => {
             let bara_kalib = args[0] == "kalib2373";
             let fron_str = v("--fron").unwrap_or_else(|| if bara_kalib { "261-265" } else { "261-280" }.to_string());
