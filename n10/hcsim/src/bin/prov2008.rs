@@ -2301,6 +2301,96 @@ fn main() {
                 }
             }
         }
+        Some("forprov2629") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "266-270".to_string());
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(40);
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            match hcsim::skedeb2_djup::kora_forprov2629(&fron, ar, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL forprov2629: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("forprov2636") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "271-275".to_string());
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(40);
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(5);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            match hcsim::skedeb2_djup::kora_forprov2636(&fron, ar, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL forprov2636: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("forhistoria2644") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "266-270".to_string());
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(100);
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(5);
+            let ut_json = v("--bank-ut").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("ar0-grundare-v1.json"));
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            match hcsim::skedeb2_djup::kora_forhistoria2644(&fron, ar, tradar, &ut_json) {
+                Ok(t) => println!("{t}"),
+                Err(e) => {
+                    eprintln!("FEL forhistoria2644: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("ar0prov2644") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "261-265".to_string());
+            let bank_fil = v("--bank").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("ar0-grundare-v1.json"));
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            match hcsim::skedeb2_djup::kora_ar0prov2644(&fron, &bank_fil, ar, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL ar0prov2644: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("kalib2373") | Some("sparb2373") => {
             let bara_kalib = args[0] == "kalib2373";
             let fron_str = v("--fron").unwrap_or_else(|| if bara_kalib { "261-265" } else { "261-280" }.to_string());

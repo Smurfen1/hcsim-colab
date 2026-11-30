@@ -805,7 +805,7 @@ impl ArtSpec {
 // 2. Kompakt genom GenDjup (392 gener för S=57, 302 för S=39) + en-förälders-arv
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GenDjup {
     /// S ärftliga symmetriska kanalskalor (klampade i [0.10, 2.00], 100 % permutations-ekvivarianta).
     pub kanalskala: Vec<f64>,
@@ -1128,6 +1128,10 @@ pub struct HjDjup {
     pub diag_vmat_miss_sum: f64,
     pub diag_jmat_traff_sum: f64,
     pub diag_jmat_miss_sum: f64,
+    // Alt 2636: 100 % passiva läsfält för ΔV_mat / SinneFara-kalibrering (rör aldrig handling/RNG!)
+    pub sista_vm_spann: f64,
+    pub sista_vm_top_med: f64,
+    pub sista_sf_spann: f64,
     pub diag_vmat_traff_n: u64,
     pub diag_vmat_miss_n: u64,
     pub diag_vmat_flip: u64,
@@ -1328,6 +1332,9 @@ impl HjDjup {
             diag_vmat_miss_sum: 0.0,
             diag_jmat_traff_sum: 0.0,
             diag_jmat_miss_sum: 0.0,
+            sista_vm_spann: 0.0,
+            sista_vm_top_med: 0.0,
+            sista_sf_spann: 0.0,
             diag_vmat_traff_n: 0,
             diag_vmat_miss_n: 0,
             diag_vmat_flip: 0,
@@ -2865,6 +2872,20 @@ impl HjDjup {
                 if self.diag_2583_aktiv {
                     poang_utan_vm[a] = if ar_sv { v0 + vf + vv } else { v0 + vf };
                 }
+            }
+            {
+                let (mut vm_min, mut vm_max, mut vm_sum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+                let (mut vf_min, mut vf_max) = (f64::INFINITY, f64::NEG_INFINITY);
+                for a in 0..a_n {
+                    if vm_arr[a] < vm_min { vm_min = vm_arr[a]; }
+                    if vm_arr[a] > vm_max { vm_max = vm_arr[a]; }
+                    vm_sum += vm_arr[a];
+                    if vf_arr[a] < vf_min { vf_min = vf_arr[a]; }
+                    if vf_arr[a] > vf_max { vf_max = vf_arr[a]; }
+                }
+                self.sista_vm_spann = (vm_max - vm_min).max(0.0);
+                self.sista_vm_top_med = (vm_max - vm_sum / (a_n as f64)).max(0.0);
+                self.sista_sf_spann = (vf_max - vf_min).max(0.0);
             }
             if self.diag_2583_aktiv && ar_sv && !ar_vila && self.steg >= 80 {
                 self.diag_vmat_val_steg += 1;
@@ -9359,11 +9380,44 @@ fn kor_en_trex_arena_2583(
 fn kor_samevolution_t4_2529(
     fro: u64,
     vk: VinstKalib,
+    sim: SimB2,
+    byten: Vec<Byte2397>,
+    ar: i64,
+    kappa_energi: f64,
+    skift: u64,
+) -> TrexArenaUtfall2529 {
+    kor_samevolution_t4_2529_med_obs(fro, vk, sim, byten, ar, kappa_energi, skift, false, None, None)
+}
+
+fn kor_samevolution_t4_2529_med_obs(
+    fro: u64,
+    vk: VinstKalib,
+    sim: SimB2,
+    byten: Vec<Byte2397>,
+    ar: i64,
+    kappa_energi: f64,
+    skift: u64,
+    anvand_hjtrex: bool,
+    obs: Option<&mut PassivP3Ack2629>,
+    obs2636: Option<&mut PassivP3bAck2636>,
+) -> TrexArenaUtfall2529 {
+    kor_samevolution_t4_2529_full(fro, vk, sim, byten, ar, kappa_energi, skift, anvand_hjtrex, obs, obs2636, None, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn kor_samevolution_t4_2529_full(
+    fro: u64,
+    vk: VinstKalib,
     mut sim: SimB2,
     mut byten: Vec<Byte2397>,
     ar: i64,
     kappa_energi: f64,
     skift: u64,
+    anvand_hjtrex: bool,
+    mut obs: Option<&mut PassivP3Ack2629>,
+    mut obs2636: Option<&mut PassivP3bAck2636>,
+    init_trex_gener: Option<&[GenDjup]>,
+    ut_bank: Option<&mut (Vec<GenDjup>, Vec<GenDjup>)>,
 ) -> TrexArenaUtfall2529 {
     use crate::skedeb2::DIR;
     let t0 = Instant::now();
@@ -9380,9 +9434,19 @@ fn kor_samevolution_t4_2529(
     let mut djup_tr: Vec<Option<Box<HjDjup>>> = sim
         .trex
         .iter()
-        .map(|t| {
-            let mut gr = Rng::new(t.uid ^ skift ^ 0x2529_C0E0);
-            let g = GenDjup::slump(spec_t, &mut gr);
+        .enumerate()
+        .map(|(k, t)| {
+            let g = if let Some(bank) = init_trex_gener {
+                if !bank.is_empty() {
+                    bank[k % bank.len()].clone()
+                } else {
+                    let mut gr = Rng::new(t.uid ^ skift ^ 0x2529_C0E0);
+                    GenDjup::slump(spec_t, &mut gr)
+                }
+            } else {
+                let mut gr = Rng::new(t.uid ^ skift ^ 0x2529_C0E0);
+                GenDjup::slump(spec_t, &mut gr)
+            };
             Some(Box::new(HjDjup::fran_gen(&g, spec_t, t.uid ^ skift ^ 0x2529_C0E0)))
         })
         .collect();
@@ -9451,6 +9515,12 @@ fn kor_samevolution_t4_2529(
         let mut antal_trex = vec![0u16; n];
         for d in &byten { if d.lev { let c = d.j * sim.b + d.i; antal_byte[c] = antal_byte[c].saturating_add(1); } }
         for t in &sim.trex { if t.lev { let c = t.j * sim.b + t.i; antal_trex[c] = antal_trex[c].saturating_add(1); } }
+        if let Some(o) = obs.as_deref_mut() {
+            o.borja_steg(_st, &sim, &byten, &antal_byte);
+        }
+        if let Some(o) = obs2636.as_deref_mut() {
+            o.borja_steg(_st, &sim, &byten);
+        }
 
         // Bytesdjur (samevolverande SF_Z196_K2 + undvik_gap-mätning)
         for idx_d in 0..byten.len() {
@@ -9465,6 +9535,12 @@ fn kor_samevolution_t4_2529(
                     _ => (0, 0.0),
                 }
             };
+            if let Some(o) = obs.as_deref_mut() {
+                o.notera_byte_steg(_st, &sim, &byten[idx_d], &s, a, &antal_trex);
+            }
+            if let Some(o) = obs2636.as_deref_mut() {
+                o.notera_byte_steg(_st, &sim, &byten[idx_d], &s, a, hj_kost, &antal_trex);
+            }
             let max_r = s[37..46].iter().copied().fold(0.0f64, f64::max);
             let min_r = s[37..46].iter().copied().fold(f64::INFINITY, f64::min);
             if max_r > 0.12 && (max_r - min_r) > 0.04 {
@@ -9527,7 +9603,9 @@ fn kor_samevolution_t4_2529(
             let (a, hj_kost) = {
                 let t = &mut sim.trex[idx_t];
                 t.e_fore_steg = t.e;
-                if let Some(ref mut hj) = djup_tr[idx_t] {
+                if anvand_hjtrex {
+                    (t.hj.valj_lott(&s_t, &mut t.egen_rng), 0.0)
+                } else if let Some(ref mut hj) = djup_tr[idx_t] {
                     let (act, _) = hj.valj_lott_med_vila(&s_t, &mut t.egen_rng, !anfallsbar_nu);
                     (act, hj.energikostnad())
                 } else {
@@ -9558,9 +9636,16 @@ fn kor_samevolution_t4_2529(
             let lista = &byten_i_ruta[c];
             if lista.is_empty() { continue; }
             let behov = AT_DINO * lista.len() as f64;
+            let brist = sim.v[c] < behov - 1e-12;
             let taget = sim.v[c].min(behov);
             sim.v[c] -= taget;
             let per_djur = (taget / lista.len() as f64) * E_VAXT;
+            if let Some(o) = obs.as_deref_mut() {
+                o.notera_bete(_st, lista.len(), brist, per_djur);
+            }
+            if let Some(o) = obs2636.as_deref_mut() {
+                o.notera_bete_ruta(_st, c, lista, &byten, &byten_i_ruta, brist, per_djur);
+            }
             for &idx_d in lista {
                 byten[idx_d].e = (byten[idx_d].e + per_djur - KOST_STEG).min(E_HANE);
                 byten[idx_d].age += 1;
@@ -9569,6 +9654,9 @@ fn kor_samevolution_t4_2529(
         }
 
         // Möten med riktig bytesdöd (full samevolution!)
+        if let Some(o) = obs.as_deref_mut() {
+            o.notera_risk_steg(_st, &sim, &byten, &byten_i_ruta);
+        }
         let e_tak = sim.param.trex_e_dela * 2.0;
         for idx_t in 0..sim.trex.len() {
             if !sim.trex[idx_t].lev || sim.trex[idx_t].vila > 0 { continue; }
@@ -9588,6 +9676,13 @@ fn kor_samevolution_t4_2529(
                 }
                 if traff_rng.f() < sim.param.p_dod_vid_traff {
                     dodliga_tot += 1;
+                    if let Some(o) = obs.as_deref_mut() {
+                        o.notera_traff(_st, &sim, &byten[mal], c, &byten_i_ruta, true);
+                        o.notera_byte_dod(_st, &byten[mal], true, false);
+                    }
+                    if let Some(o) = obs2636.as_deref_mut() {
+                        o.notera_byte_dod(_st, &byten[mal], true, false);
+                    }
                     if let ByteHjarna2397::Djup(ref hj) = byten[mal].hj {
                         bkr_n += hj.lugn_krit_n; bkr_sy += hj.lugn_krit_sy;
                         bkr_sy2 += hj.lugn_krit_sy2; bkr_se2 += hj.lugn_krit_se2;
@@ -9600,6 +9695,9 @@ fn kor_samevolution_t4_2529(
                     jakt_vinst_steg[idx_t] += vinst;
                     sim.trex[idx_t].vila = sim.param.trex_vila_steg;
                 } else {
+                    if let Some(o) = obs.as_deref_mut() {
+                        o.notera_traff(_st, &sim, &byten[mal], c, &byten_i_ruta, false);
+                    }
                     byten[mal].senaste_skada = 1.0;
                     byten[mal].antal_overlevda_bett = byten[mal].antal_overlevda_bett.saturating_add(1);
                     byten[mal].e -= sim.param.byte_skada_energi;
@@ -9621,6 +9719,13 @@ fn kor_samevolution_t4_2529(
             let r_t = de - w_eff * d.senaste_skada;
             if let ByteHjarna2397::Djup(ref mut hj) = d.hj { hj.ge_beloning(r_t); }
             if d.e <= 0.0 || d.age >= LIV {
+                let ar_svalt = d.e <= 0.0;
+                if let Some(o) = obs.as_deref_mut() {
+                    o.notera_byte_dod(_st, d, false, ar_svalt);
+                }
+                if let Some(o) = obs2636.as_deref_mut() {
+                    o.notera_byte_dod(_st, d, false, ar_svalt);
+                }
                 if let ByteHjarna2397::Djup(ref hj) = d.hj {
                     bkr_n += hj.lugn_krit_n; bkr_sy += hj.lugn_krit_sy;
                     bkr_sy2 += hj.lugn_krit_sy2; bkr_se2 += hj.lugn_krit_se2;
@@ -9753,6 +9858,34 @@ fn kor_samevolution_t4_2529(
             sim.trex = n_tr; djup_tr = n_dj; senaste_steg_dir = n_dir;
         }
         sim.steg += 1;
+    }
+    if let Some(o) = obs.as_deref_mut() {
+        o.samla_slut(&byten);
+    }
+    if let Some((by_ut, tr_ut)) = ut_bank {
+        for d in &byten {
+            if d.lev && d.age >= LITEN {
+                if let ByteHjarna2397::Djup(ref hj) = d.hj {
+                    by_ut.push(hj.gen.clone());
+                }
+            }
+        }
+        if by_ut.is_empty() {
+            for d in &byten {
+                if d.lev {
+                    if let ByteHjarna2397::Djup(ref hj) = d.hj {
+                        by_ut.push(hj.gen.clone());
+                    }
+                }
+            }
+        }
+        for k in 0..sim.trex.len() {
+            if sim.trex[k].lev {
+                if let Some(ref hj) = djup_tr[k] {
+                    tr_ut.push(hj.gen.clone());
+                }
+            }
+        }
     }
 
     let mut n_tr_slut = 0usize;
@@ -10824,11 +10957,12 @@ pub fn kora_sallning2583b(
     let snaps = Arc::try_unwrap(snap_arc).ok().expect("snap_arc").into_inner().unwrap()?;
 
     #[derive(Clone, Copy)]
-    enum Jobb2583 { T1OchDeladT3, T1HjTrex, T1Slump, T2GAkta, T2GAA, T2GFalskLukt, T2GFalskSiktLukt, T4Coev }
+    enum Jobb2583 { T1OchDeladT3, T1BaraDjup, T1HjTrex, T1Slump, T2GAkta, T2GAA, T2GFalskLukt, T2GFalskSiktLukt, T4Coev }
     let har = |kod: &str| delar.iter().any(|d| d == "all" || d == kod);
     let mut jobb: Vec<(usize, Jobb2583)> = Vec::new();
     for i_s in 0..snaps.len() {
         if har("t1_t3") { jobb.push((i_s, Jobb2583::T1OchDeladT3)); }
+        if har("t1_djup") { jobb.push((i_s, Jobb2583::T1BaraDjup)); }
         if har("t1_ref") {
             jobb.push((i_s, Jobb2583::T1HjTrex));
             jobb.push((i_s, Jobb2583::T1Slump));
@@ -10889,6 +11023,13 @@ pub fn kora_sallning2583b(
                                 res_lok.push(u3);
                             }
                         }
+                    }
+                    Jobb2583::T1BaraDjup => {
+                        let (u1, _) = kor_en_trex_arena_2583(
+                            fro, "T1_TrexDjup", TrexArm2529::TrexDjup(vk),
+                            sim0.clone(), byten0.clone(), None, ar, kappa, skift, false, false,
+                        );
+                        res_lok.push(u1);
                     }
                     Jobb2583::T1HjTrex => {
                         let (u, _) = kor_en_trex_arena_2583(
@@ -10985,6 +11126,1705 @@ pub fn kora_sallning2583b(
             m(|r| r.sv_chock_kvot), m(|r| r.sv_chock_dod_snitt),
             m(|r| r.vmat_traff_gap), m(|r| r.vmat_auc), m(|r| r.vmat_auc_slump),
             m(|r| r.sse_ratio_jmat_v0), m(|r| r.vmat_flip_pct), m(|r| r.invandring_trex_per_ar)
+        ));
+    }
+    Ok(s)
+}
+
+// ===========================================================================
+// PRIO 3 STEG 0 (Alt 2629): Ren passiv förkontroll på 266–270 (0 hjärnändringar!)
+// ===========================================================================
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct RiskBin2629 {
+    pub steg: u64,
+    pub trex_har: u64,
+    pub traff: u64,
+    pub dod: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct KorAck2629 {
+    n: u64,
+    sx: f64,
+    sy: f64,
+    sx2: f64,
+    sy2: f64,
+    sxy: f64,
+}
+
+impl KorAck2629 {
+    fn lagg(&mut self, x: f64, y: f64) {
+        if !x.is_finite() || !y.is_finite() { return; }
+        self.n += 1;
+        self.sx += x;
+        self.sy += y;
+        self.sx2 += x * x;
+        self.sy2 += y * y;
+        self.sxy += x * y;
+    }
+    fn r2(&self) -> f64 {
+        if self.n < 20 { return 0.0; }
+        let nf = self.n as f64;
+        let vx = self.sx2 / nf - (self.sx / nf).powi(2);
+        let vy = self.sy2 / nf - (self.sy / nf).powi(2);
+        if vx <= 1e-12 || vy <= 1e-12 { return 0.0; }
+        let cov = self.sxy / nf - (self.sx / nf) * (self.sy / nf);
+        (cov * cov) / (vx * vy)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PreyPrev2629 {
+    prev_c: usize,
+    was_blind: bool,
+    v_prev: [f64; 3],
+    ego_next: [f64; 3],
+}
+
+pub struct PassivP3Ack2629 {
+    b: usize,
+    h: usize,
+    warmup_steg: usize,
+    null_rng: Rng,
+    prev_by_uid: std::collections::HashMap<u64, PreyPrev2629>,
+    next_prev_by_uid: std::collections::HashMap<u64, PreyPrev2629>,
+    self_left_by_uid: std::collections::HashMap<u64, usize>,
+    blind_nu_by_uid: std::collections::HashSet<u64>,
+    avg_hist: [Vec<u16>; 3],
+    f55: Vec<f64>,
+    f80: Vec<f64>,
+    prev_map: [Vec<f64>; 3],
+    has_prev_map: bool,
+    map_r2: [KorAck2629; 3],
+    ego_r2: [KorAck2629; 3],
+    h0_pos: [[u64; 201]; 3],
+    h0_neg: [[u64; 201]; 3],
+    h1_pos: [[u64; 201]; 3],
+    h1_neg: [[u64; 201]; 3],
+    blind_traff_n: u64,
+    lead_samma: [u64; 3],
+    lead_3x3: [u64; 3],
+    risk_1x1_tot: [RiskBin2629; 5],
+    risk_1x1_open: [RiskBin2629; 5],
+    risk_1x1_skog: [RiskBin2629; 5],
+    risk_3x3_tot: [RiskBin2629; 5],
+    risk_3x3_open: [RiskBin2629; 5],
+    risk_3x3_skog: [RiskBin2629; 5],
+    g_obs_sum: f64,
+    g_null_sum: f64,
+    g_n: u64,
+    stanna_lugnt_n: u64,
+    stanna_lugnt_tot: u64,
+    bete_brist_n: u64,
+    bete_tot_n: u64,
+    intag_sum: f64,
+    dod_tot: u64,
+    dod_rov: u64,
+    dod_svalt: u64,
+    dod_med_chock: u64,
+    lev_tot: u64,
+    lev_med_chock: u64,
+    sf_d_byte_sum: f64,
+    sf_d_byte_egen_sum: f64,
+    sf_d_byte_granne_sum: f64,
+    sf_d_lukt_rov_sum: f64,
+    sf_d_n: u64,
+}
+
+fn bin_1x1_2629(n1: usize) -> usize {
+    match n1 {
+        0 | 1 => 0,
+        2 => 1,
+        3..=4 => 2,
+        5..=8 => 3,
+        _ => 4,
+    }
+}
+
+fn bin_3x3_2629(n3_other: usize) -> usize {
+    match n3_other {
+        0 => 0,
+        1..=2 => 1,
+        3..=5 => 2,
+        6..=10 => 3,
+        _ => 4,
+    }
+}
+
+fn hist_bin_01(v: f64) -> usize {
+    if !v.is_finite() { return 0; }
+    (v.clamp(0.0, 1.0) * 200.0).round() as usize
+}
+
+fn grannar_3x3_antal(b: usize, h: usize, antal_byte: &[u16], i: usize, j: usize) -> usize {
+    use crate::skedeb2::DIR;
+    let mut sum = 0usize;
+    for &(dx, dy) in &DIR {
+        let ni = (i as i32 + dx).rem_euclid(b as i32) as usize;
+        let nj = (j as i32 + dy).rem_euclid(h as i32) as usize;
+        sum += antal_byte[nj * b + ni] as usize;
+    }
+    sum.saturating_sub(1)
+}
+
+fn berakna_skiktat_g_2629(sim: &SimB2, byten: &[Byte2397], antal_byte: &[u16], rng: &mut Rng) -> (f64, f64) {
+    let mut skikt_rutor: [Vec<usize>; 10] = std::array::from_fn(|_| Vec::new());
+    for &(li, lj) in &sim.land_rutor {
+        let c = lj * sim.b + li;
+        if matches!(sim.vatten[c], hckarta::Vatten::Hav) { continue; }
+        let vmax = sim.vmax[c].max(1.0);
+        let q = (sim.v[c] / vmax).clamp(0.0, 1.0);
+        let vb = ((q * 5.0).floor() as usize).min(4);
+        let kb = if sim.kron[c] >= sim.param.kron_dold_grans { 1 } else { 0 };
+        skikt_rutor[kb * 5 + vb].push(c);
+    }
+    let mut obs_sum = 0.0f64;
+    let mut n_lev = 0u64;
+    let mut null_antal = vec![0u16; sim.b * sim.h];
+    let mut null_pos: Vec<(usize, usize)> = Vec::new();
+    for d in byten {
+        if !d.lev { continue; }
+        n_lev += 1;
+        obs_sum += grannar_3x3_antal(sim.b, sim.h, antal_byte, d.i, d.j) as f64;
+        let c = d.j * sim.b + d.i;
+        let vmax = sim.vmax[c].max(1.0);
+        let q = (sim.v[c] / vmax).clamp(0.0, 1.0);
+        let vb = ((q * 5.0).floor() as usize).min(4);
+        let kb = if sim.kron[c] >= sim.param.kron_dold_grans { 1 } else { 0 };
+        let rutor = &skikt_rutor[kb * 5 + vb];
+        let nc = if rutor.is_empty() { c } else { rutor[rng.under(rutor.len())] };
+        null_antal[nc] = null_antal[nc].saturating_add(1);
+        null_pos.push((nc % sim.b, nc / sim.b));
+    }
+    if n_lev == 0 { return (0.0, 0.0); }
+    let mut null_sum = 0.0f64;
+    for &(ni, nj) in &null_pos {
+        null_sum += grannar_3x3_antal(sim.b, sim.h, &null_antal, ni, nj) as f64;
+    }
+    (obs_sum / n_lev as f64, null_sum / n_lev as f64)
+}
+
+impl PassivP3Ack2629 {
+    pub fn ny(b: usize, h: usize, warmup_steg: usize, fro: u64) -> Self {
+        let n = b * h;
+        Self {
+            b,
+            h,
+            warmup_steg,
+            null_rng: Rng::new(fro ^ 0x2629_6600),
+            prev_by_uid: std::collections::HashMap::new(),
+            next_prev_by_uid: std::collections::HashMap::new(),
+            self_left_by_uid: std::collections::HashMap::new(),
+            blind_nu_by_uid: std::collections::HashSet::new(),
+            avg_hist: [vec![0u16; n], vec![0u16; n], vec![0u16; n]],
+            f55: vec![0.0; n],
+            f80: vec![0.0; n],
+            prev_map: [vec![0.0; n], vec![0.0; n], vec![0.0; n]],
+            has_prev_map: false,
+            map_r2: [KorAck2629::default(); 3],
+            ego_r2: [KorAck2629::default(); 3],
+            h0_pos: [[0u64; 201]; 3],
+            h0_neg: [[0u64; 201]; 3],
+            h1_pos: [[0u64; 201]; 3],
+            h1_neg: [[0u64; 201]; 3],
+            blind_traff_n: 0,
+            lead_samma: [0; 3],
+            lead_3x3: [0; 3],
+            risk_1x1_tot: [RiskBin2629::default(); 5],
+            risk_1x1_open: [RiskBin2629::default(); 5],
+            risk_1x1_skog: [RiskBin2629::default(); 5],
+            risk_3x3_tot: [RiskBin2629::default(); 5],
+            risk_3x3_open: [RiskBin2629::default(); 5],
+            risk_3x3_skog: [RiskBin2629::default(); 5],
+            g_obs_sum: 0.0,
+            g_null_sum: 0.0,
+            g_n: 0,
+            stanna_lugnt_n: 0,
+            stanna_lugnt_tot: 0,
+            bete_brist_n: 0,
+            bete_tot_n: 0,
+            intag_sum: 0.0,
+            dod_tot: 0,
+            dod_rov: 0,
+            dod_svalt: 0,
+            dod_med_chock: 0,
+            lev_tot: 0,
+            lev_med_chock: 0,
+            sf_d_byte_sum: 0.0,
+            sf_d_byte_egen_sum: 0.0,
+            sf_d_byte_granne_sum: 0.0,
+            sf_d_lukt_rov_sum: 0.0,
+            sf_d_n: 0,
+        }
+    }
+
+    fn borja_steg(&mut self, st: usize, sim: &SimB2, byten: &[Byte2397], antal_byte: &[u16]) {
+        let n = self.b * self.h;
+        std::mem::swap(&mut self.prev_by_uid, &mut self.next_prev_by_uid);
+        self.next_prev_by_uid.clear();
+        self.self_left_by_uid.clear();
+        self.blind_nu_by_uid.clear();
+
+        let mut avg_ra = vec![0u16; n];
+        for d in byten {
+            if !d.lev { continue; }
+            let curr_c = d.j * self.b + d.i;
+            if let Some(pr) = self.prev_by_uid.get(&d._uid) {
+                if pr.prev_c != curr_c {
+                    avg_ra[pr.prev_c] = avg_ra[pr.prev_c].saturating_add(1);
+                    self.self_left_by_uid.insert(d._uid, pr.prev_c);
+                }
+            }
+        }
+        // Skift historik (index 0 = senaste stegets avgång, 1 = 2 steg sedan, 2 = 3 steg sedan)
+        self.avg_hist.rotate_right(1);
+        self.avg_hist[0] = avg_ra;
+
+        for c in 0..n {
+            let a0 = (self.avg_hist[0][c].min(12) as f64) / 12.0;
+            self.f55[c] = 0.55 * self.f55[c] + a0;
+            self.f80[c] = 0.80 * self.f80[c] + a0;
+            if self.has_prev_map && st >= self.warmup_steg && sim.landandel[c] > 0.0 {
+                self.map_r2[0].lagg(self.prev_map[0][c], a0);
+                self.map_r2[1].lagg(self.prev_map[1][c], self.f55[c]);
+                self.map_r2[2].lagg(self.prev_map[2][c], self.f80[c]);
+            }
+            self.prev_map[0][c] = a0;
+            self.prev_map[1][c] = self.f55[c];
+            self.prev_map[2][c] = self.f80[c];
+        }
+        self.has_prev_map = true;
+
+        if st >= self.warmup_steg && st % 10 == 0 {
+            let (go, gn) = berakna_skiktat_g_2629(sim, byten, antal_byte, &mut self.null_rng);
+            self.g_obs_sum += go;
+            self.g_null_sum += gn;
+            self.g_n += 1;
+        }
+    }
+
+    fn las_cell_exkl(&self, c: usize, self_left: Option<usize>) -> [f64; 3] {
+        let mut ra = self.avg_hist[0][c];
+        let mut sub_self = 0.0;
+        if self_left == Some(c) && ra > 0 {
+            ra -= 1;
+            sub_self = 1.0 / 12.0;
+        }
+        let v0 = (ra.min(12) as f64) / 12.0;
+        let v55 = (self.f55[c] - sub_self).max(0.0) * (1.0 - 0.55);
+        let v80 = (self.f80[c] - sub_self).max(0.0) * (1.0 - 0.80);
+        [v0, v55.clamp(0.0, 1.0), v80.clamp(0.0, 1.0)]
+    }
+
+    fn notera_byte_steg(&mut self, st: usize, sim: &SimB2, d: &Byte2397, s: &[f64; S_B2], a: usize, antal_trex: &[u16]) {
+        use crate::skedeb2::DIR;
+        let curr_c = d.j * self.b + d.i;
+        let self_left = self.self_left_by_uid.get(&d._uid).copied();
+        let max_sikt = s[28..37].iter().copied().fold(0.0f64, f64::max);
+        let max_lukt = s[37..46].iter().copied().fold(0.0f64, f64::max);
+        let was_blind = max_sikt <= 1e-12 && max_lukt < 0.12;
+        if was_blind {
+            self.blind_nu_by_uid.insert(d._uid);
+        }
+
+        let mut v_max = [0.0f64; 3];
+        let mut har_dold_trex_3x3 = false;
+        for &(dx, dy) in &DIR {
+            let ni = (d.i as i32 + dx).rem_euclid(self.b as i32) as usize;
+            let nj = (d.j as i32 + dy).rem_euclid(self.h as i32) as usize;
+            let c = nj * self.b + ni;
+            if antal_trex[c] > 0 { har_dold_trex_3x3 = true; }
+            let vals = self.las_cell_exkl(c, self_left);
+            for m in 0..3 {
+                if vals[m] > v_max[m] { v_max[m] = vals[m]; }
+            }
+        }
+
+        let curr_ego = self.las_cell_exkl(curr_c, self_left);
+        if st >= self.warmup_steg {
+            if was_blind {
+                self.stanna_lugnt_tot += 1;
+                if a == 0 { self.stanna_lugnt_n += 1; }
+                for m in 0..3 {
+                    let b_idx = hist_bin_01(v_max[m]);
+                    if har_dold_trex_3x3 {
+                        self.h0_pos[m][b_idx] += 1;
+                    } else {
+                        self.h0_neg[m][b_idx] += 1;
+                    }
+                }
+            }
+            if let Some(pr) = self.prev_by_uid.get(&d._uid) {
+                for m in 0..3 {
+                    self.ego_r2[m].lagg(pr.ego_next[m], curr_ego[m]);
+                }
+                if pr.was_blind {
+                    let trex_i_ruta = antal_trex[curr_c] > 0;
+                    for m in 0..3 {
+                        let b_idx = hist_bin_01(pr.v_prev[m]);
+                        if trex_i_ruta {
+                            self.h1_pos[m][b_idx] += 1;
+                        } else {
+                            self.h1_neg[m][b_idx] += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        let (dx, dy) = DIR[a];
+        let ni = (d.i as i32 + dx).rem_euclid(self.b as i32) as usize;
+        let nj = (d.j as i32 + dy).rem_euclid(self.h as i32) as usize;
+        let next_c = nj * self.b + ni;
+        let target_c = if sim.landandel[next_c] > 0.0 && !matches!(sim.vatten[next_c], hckarta::Vatten::Hav) {
+            next_c
+        } else {
+            curr_c
+        };
+        let ego_next = self.las_cell_exkl(target_c, self_left);
+        self.next_prev_by_uid.insert(d._uid, PreyPrev2629 {
+            prev_c: curr_c,
+            was_blind,
+            v_prev: v_max,
+            ego_next,
+        });
+    }
+
+    fn notera_bete(&mut self, st: usize, n_djur: usize, brist: bool, per_djur: f64) {
+        if st < self.warmup_steg { return; }
+        let nd = n_djur as u64;
+        self.bete_tot_n += nd;
+        if brist { self.bete_brist_n += nd; }
+        self.intag_sum += per_djur * (n_djur as f64);
+    }
+
+    fn notera_risk_steg(&mut self, st: usize, sim: &SimB2, byten: &[Byte2397], byten_i_ruta: &[Vec<usize>]) {
+        if st < self.warmup_steg { return; }
+        let n = self.b * self.h;
+        let mut active_trex = vec![false; n];
+        for t in &sim.trex {
+            if t.lev && t.vila == 0 {
+                active_trex[t.j * self.b + t.i] = true;
+            }
+        }
+        let mut antal_efter = vec![0u16; n];
+        for (c, v) in byten_i_ruta.iter().enumerate() {
+            antal_efter[c] = v.len() as u16;
+        }
+        for d in byten {
+            if !d.lev { continue; }
+            let c = d.j * self.b + d.i;
+            let n1 = byten_i_ruta[c].len();
+            let n3 = grannar_3x3_antal(self.b, self.h, &antal_efter, d.i, d.j);
+            let b1 = bin_1x1_2629(n1);
+            let b3 = bin_3x3_2629(n3);
+            let skog = sim.kron[c] >= sim.param.kron_dold_grans;
+            let th = if active_trex[c] { 1 } else { 0 };
+            self.risk_1x1_tot[b1].steg += 1;
+            self.risk_1x1_tot[b1].trex_har += th;
+            self.risk_3x3_tot[b3].steg += 1;
+            self.risk_3x3_tot[b3].trex_har += th;
+            if skog {
+                self.risk_1x1_skog[b1].steg += 1;
+                self.risk_1x1_skog[b1].trex_har += th;
+                self.risk_3x3_skog[b3].steg += 1;
+                self.risk_3x3_skog[b3].trex_har += th;
+            } else {
+                self.risk_1x1_open[b1].steg += 1;
+                self.risk_1x1_open[b1].trex_har += th;
+                self.risk_3x3_open[b3].steg += 1;
+                self.risk_3x3_open[b3].trex_har += th;
+            }
+        }
+    }
+
+    fn notera_traff(&mut self, st: usize, sim: &SimB2, d: &Byte2397, c: usize, byten_i_ruta: &[Vec<usize>], dod: bool) {
+        use crate::skedeb2::DIR;
+        if st < self.warmup_steg { return; }
+        let n1 = byten_i_ruta[c].len();
+        let mut n3 = 0usize;
+        let ci = c % self.b;
+        let cj = c / self.b;
+        for &(dx, dy) in &DIR {
+            let ni = (ci as i32 + dx).rem_euclid(self.b as i32) as usize;
+            let nj = (cj as i32 + dy).rem_euclid(self.h as i32) as usize;
+            n3 += byten_i_ruta[nj * self.b + ni].len();
+        }
+        n3 = n3.saturating_sub(1);
+        let b1 = bin_1x1_2629(n1);
+        let b3 = bin_3x3_2629(n3);
+        let skog = sim.kron[c] >= sim.param.kron_dold_grans;
+        let dd = if dod { 1 } else { 0 };
+        self.risk_1x1_tot[b1].traff += 1;
+        self.risk_1x1_tot[b1].dod += dd;
+        self.risk_3x3_tot[b3].traff += 1;
+        self.risk_3x3_tot[b3].dod += dd;
+        if skog {
+            self.risk_1x1_skog[b1].traff += 1;
+            self.risk_1x1_skog[b1].dod += dd;
+            self.risk_3x3_skog[b3].traff += 1;
+            self.risk_3x3_skog[b3].dod += dd;
+        } else {
+            self.risk_1x1_open[b1].traff += 1;
+            self.risk_1x1_open[b1].dod += dd;
+            self.risk_3x3_open[b3].traff += 1;
+            self.risk_3x3_open[b3].dod += dd;
+        }
+
+        if self.blind_nu_by_uid.contains(&d._uid) {
+            self.blind_traff_n += 1;
+            let self_left = self.self_left_by_uid.get(&d._uid).copied();
+            for lag in 0..3 {
+                let mut cnt_c = self.avg_hist[lag][c];
+                if lag == 0 && self_left == Some(c) && cnt_c > 0 { cnt_c -= 1; }
+                if cnt_c > 0 { self.lead_samma[lag] += 1; }
+                let mut har_3x3 = false;
+                for &(dx, dy) in &DIR {
+                    let ni = (ci as i32 + dx).rem_euclid(self.b as i32) as usize;
+                    let nj = (cj as i32 + dy).rem_euclid(self.h as i32) as usize;
+                    let nc = nj * self.b + ni;
+                    let mut cnt = self.avg_hist[lag][nc];
+                    if lag == 0 && self_left == Some(nc) && cnt > 0 { cnt -= 1; }
+                    if cnt > 0 { har_3x3 = true; break; }
+                }
+                if har_3x3 { self.lead_3x3[lag] += 1; }
+            }
+        }
+    }
+
+    fn notera_byte_dod(&mut self, st: usize, d: &Byte2397, ar_rov: bool, ar_svalt: bool) {
+        if st < self.warmup_steg { return; }
+        self.dod_tot += 1;
+        if ar_rov { self.dod_rov += 1; }
+        if ar_svalt { self.dod_svalt += 1; }
+        if let ByteHjarna2397::Djup(ref hj) = d.hj {
+            if hj.sf_chock_n > 0 { self.dod_med_chock += 1; }
+        }
+    }
+
+    fn samla_slut(&mut self, byten: &[Byte2397]) {
+        for d in byten {
+            if !d.lev { continue; }
+            self.lev_tot += 1;
+            if let ByteHjarna2397::Djup(ref hj) = d.hj {
+                if hj.sf_chock_n > 0 { self.lev_med_chock += 1; }
+                let mut sb = 0.0;
+                for k in 9..18 { sb += hj.sf_d_sum[k]; }
+                let mut sg = 0.0;
+                for k in 10..18 { sg += hj.sf_d_sum[k]; }
+                let mut sl = 0.0;
+                for k in 37..46 { sl += hj.sf_d_sum[k]; }
+                self.sf_d_byte_sum += sb / 9.0;
+                self.sf_d_byte_egen_sum += hj.sf_d_sum[9];
+                self.sf_d_byte_granne_sum += sg / 8.0;
+                self.sf_d_lukt_rov_sum += sl / 9.0;
+                self.sf_d_n += 1;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Forprov2629Utfall {
+    pub fro: u64,
+    pub arena: String,
+    pub ar: i64,
+    pub traff_per_1k_anf: f64,
+    pub oklampad_netto_e_per_steg: f64,
+    pub undvik_gap_byte: f64,
+    pub lugn_krit_r2_byte: f64,
+    pub n_byte_slut: usize,
+    pub n_trex_slut: usize,
+    pub risk_1x1_tot: [RiskBin2629; 5],
+    pub risk_1x1_open: [RiskBin2629; 5],
+    pub risk_1x1_skog: [RiskBin2629; 5],
+    pub risk_3x3_tot: [RiskBin2629; 5],
+    pub risk_3x3_open: [RiskBin2629; 5],
+    pub risk_3x3_skog: [RiskBin2629; 5],
+    pub blind_h0_auc: [f64; 3],
+    pub blind_h0_auc_slump: [f64; 3],
+    pub blind_h0_pos_n: u64,
+    pub blind_h0_neg_n: u64,
+    pub blind_h1_auc: [f64; 3],
+    pub blind_h1_auc_slump: [f64; 3],
+    pub blind_h1_pos_n: u64,
+    pub blind_h1_neg_n: u64,
+    pub blind_traff_n: u64,
+    pub lead_samma_pct: [f64; 3],
+    pub lead_3x3_pct: [f64; 3],
+    pub map_r2_1steg: [f64; 3],
+    pub ego_r2_1steg: [f64; 3],
+    pub g_obs: f64,
+    pub g_null: f64,
+    pub g_diff: f64,
+    pub p_stanna_lugnt_pct: f64,
+    pub betesbrist_andel_pct: f64,
+    pub medel_intag: f64,
+    pub svaltdod_andel_pct: f64,
+    pub rovdod_andel_pct: f64,
+    pub andel_med_chock_lev_pct: f64,
+    pub andel_med_chock_dod_pct: f64,
+    pub sf_d_byte_snitt: f64,
+    pub sf_d_byte_egen: f64,
+    pub sf_d_byte_granne: f64,
+    pub sf_d_lukt_rov_snitt: f64,
+    pub sek: f64,
+}
+
+fn bygg_forprov2629_utfall(fro: u64, arena: &str, ar: i64, u: &TrexArenaUtfall2529, o: &PassivP3Ack2629, sek: f64) -> Forprov2629Utfall {
+    let mut h0_auc = [0.5; 3];
+    let mut h0_sl = [0.5; 3];
+    let mut h1_auc = [0.5; 3];
+    let mut h1_sl = [0.5; 3];
+    for m in 0..3 {
+        h0_auc[m] = berakna_auc_hist(&o.h0_pos[m], &o.h0_neg[m]);
+        h0_sl[m] = berakna_auc_slump_hist(&o.h0_pos[m], &o.h0_neg[m], fro ^ (0x2629_1000 + m as u64));
+        h1_auc[m] = berakna_auc_hist(&o.h1_pos[m], &o.h1_neg[m]);
+        h1_sl[m] = berakna_auc_slump_hist(&o.h1_pos[m], &o.h1_neg[m], fro ^ (0x2629_2000 + m as u64));
+    }
+    let bt = o.blind_traff_n.max(1) as f64;
+    let lead_samma_pct = [
+        100.0 * o.lead_samma[0] as f64 / bt,
+        100.0 * o.lead_samma[1] as f64 / bt,
+        100.0 * o.lead_samma[2] as f64 / bt,
+    ];
+    let lead_3x3_pct = [
+        100.0 * o.lead_3x3[0] as f64 / bt,
+        100.0 * o.lead_3x3[1] as f64 / bt,
+        100.0 * o.lead_3x3[2] as f64 / bt,
+    ];
+    let g_obs = if o.g_n > 0 { o.g_obs_sum / o.g_n as f64 } else { 0.0 };
+    let g_null = if o.g_n > 0 { o.g_null_sum / o.g_n as f64 } else { 0.0 };
+    let sf_n = o.sf_d_n.max(1) as f64;
+    Forprov2629Utfall {
+        fro,
+        arena: arena.to_string(),
+        ar,
+        traff_per_1k_anf: u.traff_per_1k_anf,
+        oklampad_netto_e_per_steg: u.oklampad_netto_e_per_steg,
+        undvik_gap_byte: u.undvik_gap_byte,
+        lugn_krit_r2_byte: u.lugn_krit_r2_byte,
+        n_byte_slut: u.n_byte_slut,
+        n_trex_slut: u.n_trex_slut,
+        risk_1x1_tot: o.risk_1x1_tot,
+        risk_1x1_open: o.risk_1x1_open,
+        risk_1x1_skog: o.risk_1x1_skog,
+        risk_3x3_tot: o.risk_3x3_tot,
+        risk_3x3_open: o.risk_3x3_open,
+        risk_3x3_skog: o.risk_3x3_skog,
+        blind_h0_auc: h0_auc,
+        blind_h0_auc_slump: h0_sl,
+        blind_h0_pos_n: o.h0_pos[0].iter().sum(),
+        blind_h0_neg_n: o.h0_neg[0].iter().sum(),
+        blind_h1_auc: h1_auc,
+        blind_h1_auc_slump: h1_sl,
+        blind_h1_pos_n: o.h1_pos[0].iter().sum(),
+        blind_h1_neg_n: o.h1_neg[0].iter().sum(),
+        blind_traff_n: o.blind_traff_n,
+        lead_samma_pct,
+        lead_3x3_pct,
+        map_r2_1steg: [o.map_r2[0].r2(), o.map_r2[1].r2(), o.map_r2[2].r2()],
+        ego_r2_1steg: [o.ego_r2[0].r2(), o.ego_r2[1].r2(), o.ego_r2[2].r2()],
+        g_obs,
+        g_null,
+        g_diff: g_obs - g_null,
+        p_stanna_lugnt_pct: 100.0 * o.stanna_lugnt_n as f64 / o.stanna_lugnt_tot.max(1) as f64,
+        betesbrist_andel_pct: 100.0 * o.bete_brist_n as f64 / o.bete_tot_n.max(1) as f64,
+        medel_intag: o.intag_sum / o.bete_tot_n.max(1) as f64,
+        svaltdod_andel_pct: 100.0 * o.dod_svalt as f64 / o.dod_tot.max(1) as f64,
+        rovdod_andel_pct: 100.0 * o.dod_rov as f64 / o.dod_tot.max(1) as f64,
+        andel_med_chock_lev_pct: 100.0 * o.lev_med_chock as f64 / o.lev_tot.max(1) as f64,
+        andel_med_chock_dod_pct: 100.0 * o.dod_med_chock as f64 / o.dod_tot.max(1) as f64,
+        sf_d_byte_snitt: o.sf_d_byte_sum / sf_n,
+        sf_d_byte_egen: o.sf_d_byte_egen_sum / sf_n,
+        sf_d_byte_granne: o.sf_d_byte_granne_sum / sf_n,
+        sf_d_lukt_rov_snitt: o.sf_d_lukt_rov_sum / sf_n,
+        sek,
+    }
+}
+
+/// Alt 2629 (Prio 3 Steg 0): Passiv förkontroll på träningsvärldarna `266–270` (`0` hjärnändringar).
+pub fn kora_forprov2629(fron: &[u64], ar: i64, tradar: usize, ra_ut: Option<&Path>) -> Result<String, String> {
+    let t0 = Instant::now();
+    let skift = 0x2629_0001u64;
+    let kappa = KAPPA_ENERGI_LAST;
+    let vk = VinstKalib::P2Sv25Ridge;
+    let warmup_steg = (ar.min(10).max(0) as usize) * (STEG_PER_AR as usize);
+
+    let snap_arc: Arc<std::sync::Mutex<Result<Vec<(u64, SimB2, Vec<Byte2397>)>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let f_idx = Arc::new(AtomicUsize::new(0));
+    std::thread::scope(|sc| {
+        for _ in 0..tradar.max(1).min(fron.len().max(1)) {
+            let ic = Arc::clone(&f_idx);
+            let sa = Arc::clone(&snap_arc);
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= fron.len() { break; }
+                let fro = fron[k];
+                let r = bygg_fryst_prio1_varld(fro, skift);
+                let mut g = sa.lock().unwrap();
+                match (&mut *g, r) {
+                    (Ok(v), Ok((s, b))) => v.push((fro, s, b)),
+                    (Ok(_), Err(e)) => *g = Err(e),
+                    _ => {}
+                }
+            });
+        }
+    });
+    let snaps = Arc::try_unwrap(snap_arc).ok().expect("snap_arc").into_inner().unwrap()?;
+
+    let mut jobb: Vec<(usize, bool)> = Vec::new();
+    for i_s in 0..snaps.len() {
+        jobb.push((i_s, true));  // Prio1_HjTrex
+        jobb.push((i_s, false)); // T4_Samevolution
+    }
+    let totalt = jobb.len();
+    let j_idx = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let ut_arc: Arc<std::sync::Mutex<Vec<Forprov2629Utfall>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let ra_owned = ra_ut.map(|p| p.to_path_buf());
+    std::thread::scope(|sc| {
+        for _ in 0..tradar.max(1).min(totalt.max(1)) {
+            let jr = &jobb;
+            let sr = &snaps;
+            let ic = Arc::clone(&j_idx);
+            let kc = Arc::clone(&klara);
+            let ua = Arc::clone(&ut_arc);
+            let rp = ra_owned.clone();
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= jr.len() { break; }
+                let (i_s, ar_hjtrex) = jr[k];
+                let (fro, ref sim0, ref byten0) = sr[i_s];
+                let tj = Instant::now();
+                let mut obs = PassivP3Ack2629::ny(sim0.b, sim0.h, warmup_steg, fro ^ if ar_hjtrex { 1 } else { 2 });
+                let u = kor_samevolution_t4_2529_med_obs(
+                    fro, vk, sim0.clone(), byten0.clone(), ar, kappa, skift ^ 0x7404, ar_hjtrex, Some(&mut obs), None,
+                );
+                let arena = if ar_hjtrex { "Prio1_HjTrex" } else { "T4_Samevolution" };
+                let res = bygg_forprov2629_utfall(fro, arena, ar, &u, &obs, tj.elapsed().as_secs_f64());
+                let done = kc.fetch_add(1, Ordering::Relaxed) + 1;
+                eprintln!(
+                    "[Alt 2629 Steg 0] {done}/{totalt}: frö {fro} {:15} -> h0AUC={:.3}/{:.3}/{:.3} (sl {:.3}) h1AUC={:.3}/{:.3}/{:.3} egoR2={:.3}/{:.3}/{:.3} G={:+.3} (obs {:.2} null {:.2}) lead3x3={:.1}/{:.1}/{:.1}% chockLev={:.1}% sfByte={:+.2} ({:.1}s)",
+                    res.arena, res.blind_h0_auc[0], res.blind_h0_auc[1], res.blind_h0_auc[2], res.blind_h0_auc_slump[0],
+                    res.blind_h1_auc[0], res.blind_h1_auc[1], res.blind_h1_auc[2],
+                    res.ego_r2_1steg[0], res.ego_r2_1steg[1], res.ego_r2_1steg[2],
+                    res.g_diff, res.g_obs, res.g_null,
+                    res.lead_3x3_pct[0], res.lead_3x3_pct[1], res.lead_3x3_pct[2],
+                    res.andel_med_chock_lev_pct, res.sf_d_byte_snitt, res.sek
+                );
+                let mut g = ua.lock().unwrap();
+                g.push(res);
+                if let Some(ref p) = rp {
+                    if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+                    if let Ok(js) = serde_json::to_string_pretty(&*g) {
+                        let tmp = p.with_extension("json.tmp");
+                        if std::fs::write(&tmp, js).is_ok() { let _ = std::fs::rename(&tmp, p); }
+                    }
+                }
+            });
+        }
+    });
+    let mut alla = Arc::try_unwrap(ut_arc).unwrap().into_inner().unwrap();
+    alla.sort_by(|a, b| a.arena.cmp(&b.arena).then(a.fro.cmp(&b.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
+    }
+    let mut s = format!("# Alt 2629 (Prio 3 Steg 0) — Passiv förkontroll (ar={ar}, κ={kappa:.4}, {:.1} s)\n", t0.elapsed().as_secs_f64());
+    for ar_nm in ["Prio1_HjTrex", "T4_Samevolution"] {
+        let del: Vec<&Forprov2629Utfall> = alla.iter().filter(|r| r.arena == ar_nm).collect();
+        if del.is_empty() { continue; }
+        let n = del.len() as f64;
+        let m = |f: fn(&Forprov2629Utfall) -> f64| del.iter().map(|r| f(r)).sum::<f64>() / n;
+        s.push_str(&format!(
+            "  {:15}: h0AUC={:.3}/{:.3}/{:.3} h1AUC={:.3}/{:.3}/{:.3} egoR2={:.3}/{:.3}/{:.3} G={:+.3} brist={:.1}% svalt={:.1}% chLev={:.1}% sfByte={:+.2} (sfLukt={:+.2})\n",
+            ar_nm,
+            m(|r| r.blind_h0_auc[0]), m(|r| r.blind_h0_auc[1]), m(|r| r.blind_h0_auc[2]),
+            m(|r| r.blind_h1_auc[0]), m(|r| r.blind_h1_auc[1]), m(|r| r.blind_h1_auc[2]),
+            m(|r| r.ego_r2_1steg[0]), m(|r| r.ego_r2_1steg[1]), m(|r| r.ego_r2_1steg[2]),
+            m(|r| r.g_diff), m(|r| r.betesbrist_andel_pct), m(|r| r.svaltdod_andel_pct),
+            m(|r| r.andel_med_chock_lev_pct), m(|r| r.sf_d_byte_snitt), m(|r| r.sf_d_lukt_rov_snitt),
+        ));
+    }
+    Ok(s)
+}
+
+// ===========================================================================
+// PRIO 3 STEG 0b (Alt 2636): Passiv extramätning på fräscha träningsfrön 271–275
+// ===========================================================================
+
+const W_KOMB_2636: [f64; 6] = [0.0, 0.25, 0.5, 1.0, 2.0, 4.0];
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct MatBin2636 {
+    pub steg: u64,
+    pub brist_steg: u64,
+    pub intag_sum: f64,
+    pub netto_e_sum: f64,
+    pub svaltdod: u64,
+    pub rovdod: u64,
+}
+
+#[derive(Clone, Debug)]
+struct KombHist2636 {
+    pos: [[u64; 201]; 6],
+    neg: [[u64; 201]; 6],
+}
+
+impl Default for KombHist2636 {
+    fn default() -> Self {
+        Self { pos: [[0; 201]; 6], neg: [[0; 201]; 6] }
+    }
+}
+
+impl KombHist2636 {
+    fn lagg(&mut self, lukt_norm: f64, sig: f64, is_pos: bool) {
+        for (wi, &w) in W_KOMB_2636.iter().enumerate() {
+            let sc = (lukt_norm + w * sig) / (1.0 + w);
+            let b = hist_bin_01(sc);
+            if is_pos { self.pos[wi][b] += 1; } else { self.neg[wi][b] += 1; }
+        }
+    }
+    fn best_w_idx(&self) -> usize {
+        let mut best_i = 0usize;
+        let mut best_a = berakna_auc_hist(&self.pos[0], &self.neg[0]);
+        for wi in 1..6 {
+            let a = berakna_auc_hist(&self.pos[wi], &self.neg[wi]);
+            if a > best_a + 1e-9 {
+                best_a = a;
+                best_i = wi;
+            }
+        }
+        best_i
+    }
+    fn auc_vid(&self, wi: usize) -> f64 {
+        berakna_auc_hist(&self.pos[wi], &self.neg[wi])
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PreyPrev2636 {
+    prev_c: usize,
+    prev_i: usize,
+    prev_j: usize,
+    was_blind: bool,
+    was_skog: bool,
+    lukt_norm: f64,
+    sigs: [f64; 8], // 0:avg5_0 1:avg5_55 2:koh5_0 3:koh5_55 4:tids_avg5_55 5:tids_koh5_55 6:slump_avg5_55 7:slump_koh5_55
+    ego_next: [f64; 4], // avg5_0, avg5_55, koh5_0, koh5_55 vid target_c
+}
+
+#[derive(Clone, Copy)]
+struct SelfMove2636 {
+    from_c: usize,
+    dx: i8,
+    dy: i8,
+}
+
+pub struct PassivP3bAck2636 {
+    b: usize,
+    h: usize,
+    warmup_steg: usize,
+    eval_start_steg: usize,
+    null_rng: Rng,
+    prev_by_uid: std::collections::HashMap<u64, PreyPrev2636>,
+    next_prev_by_uid: std::collections::HashMap<u64, PreyPrev2636>,
+    self_move_by_uid: std::collections::HashMap<u64, SelfMove2636>,
+    hj_kost_by_uid: std::collections::HashMap<u64, f64>,
+    senaste_bin_by_uid: std::collections::HashMap<u64, (usize, usize)>,
+    // 31-stegs ringbuffert (index ring_pos = idag, ring_pos - 30 = L=30 steg sedan)
+    ring_pos: usize,
+    ring_fylld: usize,
+    avg_ring: Vec<Vec<u16>>,
+    dx_ring: Vec<Vec<i16>>,
+    dy_ring: Vec<Vec<i16>>,
+    f55_ring: Vec<Vec<f32>>,
+    f55_dx_ring: Vec<Vec<f32>>,
+    f55_dy_ring: Vec<Vec<f32>>,
+    // 8 kandidatsignaler (0..8) för y_d2 och y_h1 (train + eval_tot + eval_open + eval_skog)
+    d2_train: Vec<KombHist2636>,
+    d2_eval: Vec<KombHist2636>,
+    d2_open: Vec<KombHist2636>,
+    d2_skog: Vec<KombHist2636>,
+    h1_train: Vec<KombHist2636>,
+    h1_eval: Vec<KombHist2636>,
+    h1_open: Vec<KombHist2636>,
+    h1_skog: Vec<KombHist2636>,
+    // Ren signal-AUC utan lukt på eval (år 25–40)
+    d2_ren_pos: [[u64; 201]; 8],
+    d2_ren_neg: [[u64; 201]; 8],
+    h1_ren_pos: [[u64; 201]; 8],
+    h1_ren_neg: [[u64; 201]; 8],
+    ego_r2: [KorAck2629; 4],
+    // Mätning 2: exakt matkostnad per n-bin (inkl. döende djur)
+    mat_1x1: [MatBin2636; 5],
+    mat_3x3: [MatBin2636; 5],
+    // Mätning 3: ΔV_mat vs SinneFara-kalibrering (histogram för exakta percentiler)
+    hist_vm_spann: [u64; 402],   // [0.00..4.00] steg 0.01 + overflow
+    hist_vm_topmed: [u64; 402],  // [0.00..4.00] steg 0.01 + overflow
+    hist_sf_spann: [u64; 402],   // [0.00..4.00] vid farosteg med sf_chock_n > 0
+    hist_sf_marg: [u64; 802],    // [-4.00..+4.00] steg 0.01 + overflow
+    vm_n: u64,
+    vm_spann_sum: f64,
+    vm_topmed_sum: f64,
+    sf_fara_n: u64,
+    sf_spann_sum: f64,
+    sf_marg_sum: f64,
+}
+
+fn bin_0_4(v: f64) -> usize {
+    if !v.is_finite() || v <= 0.0 { return 0; }
+    if v >= 4.0 { return 401; }
+    (v * 100.0).round() as usize
+}
+
+fn bin_m4_p4(v: f64) -> usize {
+    if !v.is_finite() || v <= -4.0 { return 0; }
+    if v >= 4.0 { return 801; }
+    ((v + 4.0) * 100.0).round() as usize
+}
+
+fn kvantil_0_4(hist: &[u64; 402], q: f64) -> f64 {
+    let tot: u64 = hist.iter().sum();
+    if tot == 0 { return 0.0; }
+    let mal = ((tot as f64) * q).ceil().max(1.0) as u64;
+    let mut ack = 0u64;
+    for (i, &c) in hist.iter().enumerate() {
+        ack += c;
+        if ack >= mal {
+            return (i.min(400) as f64) * 0.01;
+        }
+    }
+    4.0
+}
+
+fn kvantil_m4_p4(hist: &[u64; 802], q: f64) -> f64 {
+    let tot: u64 = hist.iter().sum();
+    if tot == 0 { return 0.0; }
+    let mal = ((tot as f64) * q).ceil().max(1.0) as u64;
+    let mut ack = 0u64;
+    for (i, &c) in hist.iter().enumerate() {
+        ack += c;
+        if ack >= mal {
+            return (i.min(800) as f64) * 0.01 - 4.0;
+        }
+    }
+    4.0
+}
+
+impl PassivP3bAck2636 {
+    pub fn ny(b: usize, h: usize, warmup_steg: usize, eval_start_steg: usize, fro: u64) -> Self {
+        let n = b * h;
+        let ring_len = 31usize;
+        Self {
+            b,
+            h,
+            warmup_steg,
+            eval_start_steg,
+            null_rng: Rng::new(fro ^ 0x2636_9901),
+            prev_by_uid: std::collections::HashMap::new(),
+            next_prev_by_uid: std::collections::HashMap::new(),
+            self_move_by_uid: std::collections::HashMap::new(),
+            hj_kost_by_uid: std::collections::HashMap::new(),
+            senaste_bin_by_uid: std::collections::HashMap::new(),
+            ring_pos: 0,
+            ring_fylld: 0,
+            avg_ring: vec![vec![0u16; n]; ring_len],
+            dx_ring: vec![vec![0i16; n]; ring_len],
+            dy_ring: vec![vec![0i16; n]; ring_len],
+            f55_ring: vec![vec![0.0f32; n]; ring_len],
+            f55_dx_ring: vec![vec![0.0f32; n]; ring_len],
+            f55_dy_ring: vec![vec![0.0f32; n]; ring_len],
+            d2_train: vec![KombHist2636::default(); 8],
+            d2_eval: vec![KombHist2636::default(); 8],
+            d2_open: vec![KombHist2636::default(); 8],
+            d2_skog: vec![KombHist2636::default(); 8],
+            h1_train: vec![KombHist2636::default(); 8],
+            h1_eval: vec![KombHist2636::default(); 8],
+            h1_open: vec![KombHist2636::default(); 8],
+            h1_skog: vec![KombHist2636::default(); 8],
+            d2_ren_pos: [[0; 201]; 8],
+            d2_ren_neg: [[0; 201]; 8],
+            h1_ren_pos: [[0; 201]; 8],
+            h1_ren_neg: [[0; 201]; 8],
+            ego_r2: [KorAck2629::default(); 4],
+            mat_1x1: [MatBin2636::default(); 5],
+            mat_3x3: [MatBin2636::default(); 5],
+            hist_vm_spann: [0; 402],
+            hist_vm_topmed: [0; 402],
+            hist_sf_spann: [0; 402],
+            hist_sf_marg: [0; 802],
+            vm_n: 0,
+            vm_spann_sum: 0.0,
+            vm_topmed_sum: 0.0,
+            sf_fara_n: 0,
+            sf_spann_sum: 0.0,
+            sf_marg_sum: 0.0,
+        }
+    }
+
+    fn borja_steg(&mut self, _st: usize, _sim: &SimB2, byten: &[Byte2397]) {
+        let n = self.b * self.h;
+        std::mem::swap(&mut self.prev_by_uid, &mut self.next_prev_by_uid);
+        self.next_prev_by_uid.clear();
+        self.self_move_by_uid.clear();
+        self.hj_kost_by_uid.clear();
+        self.senaste_bin_by_uid.clear();
+
+        let prev_rp = self.ring_pos;
+        self.ring_pos = (self.ring_pos + 1) % 31;
+        let rp = self.ring_pos;
+        self.ring_fylld = (self.ring_fylld + 1).min(31);
+
+        self.avg_ring[rp].fill(0);
+        self.dx_ring[rp].fill(0);
+        self.dy_ring[rp].fill(0);
+
+        for d in byten {
+            if !d.lev { continue; }
+            let curr_c = d.j * self.b + d.i;
+            if let Some(pr) = self.prev_by_uid.get(&d._uid) {
+                if pr.prev_c != curr_c {
+                    let mut ddx = d.i as i32 - pr.prev_i as i32;
+                    let mut ddy = d.j as i32 - pr.prev_j as i32;
+                    if ddx > 1 { ddx -= self.b as i32; } else if ddx < -1 { ddx += self.b as i32; }
+                    if ddy > 1 { ddy -= self.h as i32; } else if ddy < -1 { ddy += self.h as i32; }
+                    let dx8 = ddx.clamp(-1, 1) as i8;
+                    let dy8 = ddy.clamp(-1, 1) as i8;
+                    self.avg_ring[rp][pr.prev_c] = self.avg_ring[rp][pr.prev_c].saturating_add(1);
+                    self.dx_ring[rp][pr.prev_c] = self.dx_ring[rp][pr.prev_c].saturating_add(dx8 as i16);
+                    self.dy_ring[rp][pr.prev_c] = self.dy_ring[rp][pr.prev_c].saturating_add(dy8 as i16);
+                    self.self_move_by_uid.insert(d._uid, SelfMove2636 { from_c: pr.prev_c, dx: dx8, dy: dy8 });
+                }
+            }
+        }
+
+        for c in 0..n {
+            let a0 = (self.avg_ring[rp][c].min(12) as f32) / 12.0;
+            let dx0 = (self.dx_ring[rp][c] as f32) / 12.0;
+            let dy0 = (self.dy_ring[rp][c] as f32) / 12.0;
+            self.f55_ring[rp][c] = 0.55 * self.f55_ring[prev_rp][c] + a0;
+            self.f55_dx_ring[rp][c] = 0.55 * self.f55_dx_ring[prev_rp][c] + dx0;
+            self.f55_dy_ring[rp][c] = 0.55 * self.f55_dy_ring[prev_rp][c] + dy0;
+        }
+    }
+
+    fn las_5x5_vid(&self, rp: usize, ci: usize, cj: usize, exkl: Option<SelfMove2636>) -> [f64; 4] {
+        let mut max_a0 = 0.0f64;
+        let mut max_a55 = 0.0f64;
+        let mut sx0 = 0.0f64;
+        let mut sy0 = 0.0f64;
+        let mut sx55 = 0.0f64;
+        let mut sy55 = 0.0f64;
+        let b_i = self.b as i32;
+        let h_i = self.h as i32;
+        for dy in -2..=2 {
+            let nj = (cj as i32 + dy).rem_euclid(h_i) as usize;
+            let rad = nj * self.b;
+            for dx in -2..=2 {
+                let ni = (ci as i32 + dx).rem_euclid(b_i) as usize;
+                let c = rad + ni;
+                let mut ra = self.avg_ring[rp][c];
+                let mut rdx = self.dx_ring[rp][c] as f64;
+                let mut rdy = self.dy_ring[rp][c] as f64;
+                let mut sub_a = 0.0f64;
+                let mut sub_dx = 0.0f64;
+                let mut sub_dy = 0.0f64;
+                if let Some(sm) = exkl {
+                    if sm.from_c == c && ra > 0 {
+                        ra -= 1;
+                        rdx -= sm.dx as f64;
+                        rdy -= sm.dy as f64;
+                        sub_a = 1.0 / 12.0;
+                        sub_dx = (sm.dx as f64) / 12.0;
+                        sub_dy = (sm.dy as f64) / 12.0;
+                    }
+                }
+                let a0 = (ra.min(12) as f64) / 12.0;
+                let a55 = ((self.f55_ring[rp][c] as f64 - sub_a).max(0.0) * 0.45).clamp(0.0, 1.0);
+                if a0 > max_a0 { max_a0 = a0; }
+                if a55 > max_a55 { max_a55 = a55; }
+                sx0 += rdx;
+                sy0 += rdy;
+                sx55 += self.f55_dx_ring[rp][c] as f64 - sub_dx;
+                sy55 += self.f55_dy_ring[rp][c] as f64 - sub_dy;
+            }
+        }
+        let koh0 = ((sx0 * sx0 + sy0 * sy0).sqrt() / 12.0).clamp(0.0, 1.0);
+        let koh55 = ((sx55 * sx55 + sy55 * sy55).sqrt() * 0.45).clamp(0.0, 1.0);
+        [max_a0, max_a55, koh0, koh55]
+    }
+
+    fn notera_byte_steg(&mut self, st: usize, sim: &SimB2, d: &Byte2397, s: &[f64; S_B2], a: usize, hj_kost: f64, antal_trex: &[u16]) {
+        use crate::skedeb2::DIR;
+        let curr_c = d.j * self.b + d.i;
+        self.hj_kost_by_uid.insert(d._uid, hj_kost);
+        let max_sikt = s[28..37].iter().copied().fold(0.0f64, f64::max);
+        let max_lukt = s[37..46].iter().copied().fold(0.0f64, f64::max);
+        let was_blind = max_sikt <= 1e-12 && max_lukt < 0.12;
+        let lukt_norm = (max_lukt / 0.12).clamp(0.0, 1.0);
+        let was_skog = sim.kron[curr_c] >= sim.param.kron_dold_grans;
+
+        // Mätning 3: ΔV_mat & SinneFara-kalibrering direkt ur HjDjup (passivt!)
+        if st >= self.warmup_steg {
+            if let ByteHjarna2397::Djup(ref hj) = d.hj {
+                self.vm_n += 1;
+                self.vm_spann_sum += hj.sista_vm_spann;
+                self.vm_topmed_sum += hj.sista_vm_top_med;
+                self.hist_vm_spann[bin_0_4(hj.sista_vm_spann)] += 1;
+                self.hist_vm_topmed[bin_0_4(hj.sista_vm_top_med)] += 1;
+                if !was_blind && hj.sf_chock_n > 0 {
+                    let marg = hj.sista_sf_spann - hj.sista_vm_top_med;
+                    self.sf_fara_n += 1;
+                    self.sf_spann_sum += hj.sista_sf_spann;
+                    self.sf_marg_sum += marg;
+                    self.hist_sf_spann[bin_0_4(hj.sista_sf_spann)] += 1;
+                    self.hist_sf_marg[bin_m4_p4(marg)] += 1;
+                }
+            }
+        }
+
+        let self_mv = self.self_move_by_uid.get(&d._uid).copied();
+        let akta = self.las_5x5_vid(self.ring_pos, d.i, d.j, self_mv);
+        let tids_rp = (self.ring_pos + 1) % 31; // exakt 30 steg tidigare när ring_fylld == 31
+        let tids = if self.ring_fylld >= 31 {
+            self.las_5x5_vid(tids_rp, d.i, d.j, None)
+        } else {
+            [0.0; 4]
+        };
+        let (ri, rj) = sim.land_rutor[self.null_rng.under(sim.land_rutor.len())];
+        let slump = self.las_5x5_vid(self.ring_pos, ri, rj, None);
+        let sigs = [akta[0], akta[1], akta[2], akta[3], tids[1], tids[3], slump[1], slump[3]];
+
+        // Kolla om T. rex står i yttre 5×5-skalet (d == 2)
+        let mut har_trex_d2 = false;
+        if was_blind {
+            let b_i = self.b as i32;
+            let h_i = self.h as i32;
+            'yttre: for dy in -2i32..=2 {
+                let nj = (d.j as i32 + dy).rem_euclid(h_i) as usize;
+                let rad = nj * self.b;
+                for dx in -2i32..=2 {
+                    if dx.abs().max(dy.abs()) != 2 { continue; }
+                    let ni = (d.i as i32 + dx).rem_euclid(b_i) as usize;
+                    if antal_trex[rad + ni] > 0 {
+                        har_trex_d2 = true;
+                        break 'yttre;
+                    }
+                }
+            }
+        }
+
+        if st >= self.warmup_steg {
+            let is_eval = st >= self.eval_start_steg;
+            if was_blind {
+                for m in 0..8 {
+                    if !is_eval {
+                        self.d2_train[m].lagg(lukt_norm, sigs[m], har_trex_d2);
+                    } else {
+                        self.d2_eval[m].lagg(lukt_norm, sigs[m], har_trex_d2);
+                        if was_skog { self.d2_skog[m].lagg(lukt_norm, sigs[m], har_trex_d2); }
+                        else { self.d2_open[m].lagg(lukt_norm, sigs[m], har_trex_d2); }
+                        let rb = hist_bin_01(sigs[m]);
+                        if har_trex_d2 { self.d2_ren_pos[m][rb] += 1; } else { self.d2_ren_neg[m][rb] += 1; }
+                    }
+                }
+            }
+            if let Some(pr) = self.prev_by_uid.get(&d._uid) {
+                for m in 0..4 {
+                    self.ego_r2[m].lagg(pr.ego_next[m], akta[m]);
+                }
+                if pr.was_blind {
+                    let trex_nu = antal_trex[curr_c] > 0;
+                    for m in 0..8 {
+                        if !is_eval {
+                            self.h1_train[m].lagg(pr.lukt_norm, pr.sigs[m], trex_nu);
+                        } else {
+                            self.h1_eval[m].lagg(pr.lukt_norm, pr.sigs[m], trex_nu);
+                            if pr.was_skog { self.h1_skog[m].lagg(pr.lukt_norm, pr.sigs[m], trex_nu); }
+                            else { self.h1_open[m].lagg(pr.lukt_norm, pr.sigs[m], trex_nu); }
+                            let rb = hist_bin_01(pr.sigs[m]);
+                            if trex_nu { self.h1_ren_pos[m][rb] += 1; } else { self.h1_ren_neg[m][rb] += 1; }
+                        }
+                    }
+                }
+            }
+        }
+
+        let (dx, dy) = DIR[a];
+        let ni = (d.i as i32 + dx).rem_euclid(self.b as i32) as usize;
+        let nj = (d.j as i32 + dy).rem_euclid(self.h as i32) as usize;
+        let next_c = nj * self.b + ni;
+        let (ti, tj) = if sim.landandel[next_c] > 0.0 && !matches!(sim.vatten[next_c], hckarta::Vatten::Hav) {
+            (ni, nj)
+        } else {
+            (d.i, d.j)
+        };
+        let ego_next = self.las_5x5_vid(self.ring_pos, ti, tj, self_mv);
+        self.next_prev_by_uid.insert(d._uid, PreyPrev2636 {
+            prev_c: curr_c,
+            prev_i: d.i,
+            prev_j: d.j,
+            was_blind,
+            was_skog,
+            lukt_norm,
+            sigs,
+            ego_next,
+        });
+    }
+
+    fn notera_bete_ruta(
+        &mut self,
+        st: usize,
+        c: usize,
+        lista: &[usize],
+        byten: &[Byte2397],
+        byten_i_ruta: &[Vec<usize>],
+        brist: bool,
+        per_djur: f64,
+    ) {
+        use crate::skedeb2::DIR;
+        if st < self.warmup_steg { return; }
+        let n1 = lista.len();
+        let b1 = bin_1x1_2629(n1);
+        let ci = c % self.b;
+        let cj = c / self.b;
+        let mut n3_tot = 0usize;
+        for &(dx, dy) in &DIR {
+            let ni = (ci as i32 + dx).rem_euclid(self.b as i32) as usize;
+            let nj = (cj as i32 + dy).rem_euclid(self.h as i32) as usize;
+            n3_tot += byten_i_ruta[nj * self.b + ni].len();
+        }
+        let b3 = bin_3x3_2629(n3_tot.saturating_sub(1));
+        for &idx_d in lista {
+            let uid = byten[idx_d]._uid;
+            let hk = self.hj_kost_by_uid.get(&uid).copied().unwrap_or(0.0);
+            let net = per_djur - KOST_STEG - hk;
+            self.senaste_bin_by_uid.insert(uid, (b1, b3));
+            self.mat_1x1[b1].steg += 1;
+            if brist { self.mat_1x1[b1].brist_steg += 1; }
+            self.mat_1x1[b1].intag_sum += per_djur;
+            self.mat_1x1[b1].netto_e_sum += net;
+            self.mat_3x3[b3].steg += 1;
+            if brist { self.mat_3x3[b3].brist_steg += 1; }
+            self.mat_3x3[b3].intag_sum += per_djur;
+            self.mat_3x3[b3].netto_e_sum += net;
+        }
+    }
+
+    fn notera_byte_dod(&mut self, st: usize, d: &Byte2397, ar_rov: bool, ar_svalt: bool) {
+        if st < self.warmup_steg { return; }
+        if let Some(&(b1, b3)) = self.senaste_bin_by_uid.get(&d._uid) {
+            if ar_svalt {
+                self.mat_1x1[b1].svaltdod += 1;
+                self.mat_3x3[b3].svaltdod += 1;
+            }
+            if ar_rov {
+                self.mat_1x1[b1].rovdod += 1;
+                self.mat_3x3[b3].rovdod += 1;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SignalKombUtfall2636 {
+    pub namn: String,
+    pub d2_w_valt: f64,
+    pub d2_auc_lukt: f64,
+    pub d2_auc_komb: f64,
+    pub d2_delta_auc: f64,
+    pub d2_delta_open: f64,
+    pub d2_delta_skog: f64,
+    pub d2_auc_ren: f64,
+    pub h1_w_valt: f64,
+    pub h1_auc_lukt: f64,
+    pub h1_auc_komb: f64,
+    pub h1_delta_auc: f64,
+    pub h1_delta_open: f64,
+    pub h1_delta_skog: f64,
+    pub h1_auc_ren: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Forprov2636Utfall {
+    pub fro: u64,
+    pub ar: i64,
+    pub d2_eval_pos: u64,
+    pub d2_eval_neg: u64,
+    pub h1_eval_pos: u64,
+    pub h1_eval_neg: u64,
+    pub signaler: Vec<SignalKombUtfall2636>,
+    pub ego_r2_1steg: [f64; 4], // avg5_0, avg5_55, koh5_0, koh5_55
+    pub mat_1x1: [MatBin2636; 5],
+    pub mat_3x3: [MatBin2636; 5],
+    pub vm_spann_medel: f64,
+    pub vm_spann_p50: f64,
+    pub vm_spann_p90: f64,
+    pub vm_spann_p95: f64,
+    pub vm_topmed_medel: f64,
+    pub vm_topmed_p50: f64,
+    pub vm_topmed_p90: f64,
+    pub vm_topmed_p95: f64,
+    pub sf_fara_n: u64,
+    pub sf_spann_medel: f64,
+    pub sf_spann_p05: f64,
+    pub sf_spann_p25: f64,
+    pub sf_spann_p50: f64,
+    pub sf_spann_p95: f64,
+    pub sf_marg_medel: f64,
+    pub sf_marg_p05: f64,
+    pub sf_marg_p25: f64,
+    pub sf_marg_p50: f64,
+    pub sf_marg_p95: f64,
+    pub sek: f64,
+}
+
+fn bygg_forprov2636_utfall(fro: u64, ar: i64, o: &PassivP3bAck2636, sek: f64) -> Forprov2636Utfall {
+    let namn = [
+        "avg5_g0", "avg5_g55", "koh5_g0", "koh5_g55",
+        "tids_avg5_g55", "tids_koh5_g55", "slump_avg5_g55", "slump_koh5_g55",
+    ];
+    let mut signaler = Vec::with_capacity(8);
+    for m in 0..8 {
+        let wd2 = o.d2_train[m].best_w_idx();
+        let d2_l = o.d2_eval[m].auc_vid(0);
+        let d2_k = o.d2_eval[m].auc_vid(wd2);
+        let d2_o = o.d2_open[m].auc_vid(wd2) - o.d2_open[m].auc_vid(0);
+        let d2_s = o.d2_skog[m].auc_vid(wd2) - o.d2_skog[m].auc_vid(0);
+        let d2_r = berakna_auc_hist(&o.d2_ren_pos[m], &o.d2_ren_neg[m]);
+
+        let wh1 = o.h1_train[m].best_w_idx();
+        let h1_l = o.h1_eval[m].auc_vid(0);
+        let h1_k = o.h1_eval[m].auc_vid(wh1);
+        let h1_o = o.h1_open[m].auc_vid(wh1) - o.h1_open[m].auc_vid(0);
+        let h1_s = o.h1_skog[m].auc_vid(wh1) - o.h1_skog[m].auc_vid(0);
+        let h1_r = berakna_auc_hist(&o.h1_ren_pos[m], &o.h1_ren_neg[m]);
+        signaler.push(SignalKombUtfall2636 {
+            namn: namn[m].to_string(),
+            d2_w_valt: W_KOMB_2636[wd2],
+            d2_auc_lukt: d2_l,
+            d2_auc_komb: d2_k,
+            d2_delta_auc: d2_k - d2_l,
+            d2_delta_open: d2_o,
+            d2_delta_skog: d2_s,
+            d2_auc_ren: d2_r,
+            h1_w_valt: W_KOMB_2636[wh1],
+            h1_auc_lukt: h1_l,
+            h1_auc_komb: h1_k,
+            h1_delta_auc: h1_k - h1_l,
+            h1_delta_open: h1_o,
+            h1_delta_skog: h1_s,
+            h1_auc_ren: h1_r,
+        });
+    }
+    let vmn = o.vm_n.max(1) as f64;
+    let sfn = o.sf_fara_n.max(1) as f64;
+    Forprov2636Utfall {
+        fro,
+        ar,
+        d2_eval_pos: o.d2_eval[0].pos[0].iter().sum(),
+        d2_eval_neg: o.d2_eval[0].neg[0].iter().sum(),
+        h1_eval_pos: o.h1_eval[0].pos[0].iter().sum(),
+        h1_eval_neg: o.h1_eval[0].neg[0].iter().sum(),
+        signaler,
+        ego_r2_1steg: [o.ego_r2[0].r2(), o.ego_r2[1].r2(), o.ego_r2[2].r2(), o.ego_r2[3].r2()],
+        mat_1x1: o.mat_1x1,
+        mat_3x3: o.mat_3x3,
+        vm_spann_medel: o.vm_spann_sum / vmn,
+        vm_spann_p50: kvantil_0_4(&o.hist_vm_spann, 0.50),
+        vm_spann_p90: kvantil_0_4(&o.hist_vm_spann, 0.90),
+        vm_spann_p95: kvantil_0_4(&o.hist_vm_spann, 0.95),
+        vm_topmed_medel: o.vm_topmed_sum / vmn,
+        vm_topmed_p50: kvantil_0_4(&o.hist_vm_topmed, 0.50),
+        vm_topmed_p90: kvantil_0_4(&o.hist_vm_topmed, 0.90),
+        vm_topmed_p95: kvantil_0_4(&o.hist_vm_topmed, 0.95),
+        sf_fara_n: o.sf_fara_n,
+        sf_spann_medel: o.sf_spann_sum / sfn,
+        sf_spann_p05: kvantil_0_4(&o.hist_sf_spann, 0.05),
+        sf_spann_p25: kvantil_0_4(&o.hist_sf_spann, 0.25),
+        sf_spann_p50: kvantil_0_4(&o.hist_sf_spann, 0.50),
+        sf_spann_p95: kvantil_0_4(&o.hist_sf_spann, 0.95),
+        sf_marg_medel: o.sf_marg_sum / sfn,
+        sf_marg_p05: kvantil_m4_p4(&o.hist_sf_marg, 0.05),
+        sf_marg_p25: kvantil_m4_p4(&o.hist_sf_marg, 0.25),
+        sf_marg_p50: kvantil_m4_p4(&o.hist_sf_marg, 0.50),
+        sf_marg_p95: kvantil_m4_p4(&o.hist_sf_marg, 0.95),
+        sek,
+    }
+}
+
+/// Alt 2636 (Prio 3 Steg 0b): Passiv extramätning på fräscha träningsfrön `271–275` (`0` hjärn-/fysikändringar).
+pub fn kora_forprov2636(fron: &[u64], ar: i64, tradar: usize, ra_ut: Option<&Path>) -> Result<String, String> {
+    let t0 = Instant::now();
+    let skift = 0x2636_0001u64;
+    let kappa = KAPPA_ENERGI_LAST;
+    let vk = VinstKalib::P2Sv25Ridge;
+    let warmup_steg = (ar.min(10).max(0) as usize) * (STEG_PER_AR as usize);
+    let eval_start_steg = (((ar.max(10) - 10) / 2 + 10).min(ar) as usize) * (STEG_PER_AR as usize);
+
+    let snap_arc: Arc<std::sync::Mutex<Result<Vec<(u64, SimB2, Vec<Byte2397>)>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let f_idx = Arc::new(AtomicUsize::new(0));
+    std::thread::scope(|sc| {
+        for _ in 0..tradar.max(1).min(fron.len().max(1)) {
+            let ic = Arc::clone(&f_idx);
+            let sa = Arc::clone(&snap_arc);
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= fron.len() { break; }
+                let fro = fron[k];
+                let r = bygg_fryst_prio1_varld(fro, skift);
+                let mut g = sa.lock().unwrap();
+                match (&mut *g, r) {
+                    (Ok(v), Ok((s, b))) => v.push((fro, s, b)),
+                    (Ok(_), Err(e)) => *g = Err(e),
+                    _ => {}
+                }
+            });
+        }
+    });
+    let snaps = Arc::try_unwrap(snap_arc).ok().expect("snap_arc").into_inner().unwrap()?;
+
+    let totalt = snaps.len();
+    let j_idx = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let ut_arc: Arc<std::sync::Mutex<Vec<Forprov2636Utfall>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let ra_owned = ra_ut.map(|p| p.to_path_buf());
+    std::thread::scope(|sc| {
+        for _ in 0..tradar.max(1).min(totalt.max(1)) {
+            let sr = &snaps;
+            let ic = Arc::clone(&j_idx);
+            let kc = Arc::clone(&klara);
+            let ua = Arc::clone(&ut_arc);
+            let rp = ra_owned.clone();
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= sr.len() { break; }
+                let (fro, ref sim0, ref byten0) = sr[k];
+                let tj = Instant::now();
+                let mut obs = PassivP3bAck2636::ny(sim0.b, sim0.h, warmup_steg, eval_start_steg, fro);
+                let _ = kor_samevolution_t4_2529_med_obs(
+                    fro, vk, sim0.clone(), byten0.clone(), ar, kappa, skift ^ 0x7404, false, None, Some(&mut obs),
+                );
+                let res = bygg_forprov2636_utfall(fro, ar, &obs, tj.elapsed().as_secs_f64());
+                let done = kc.fetch_add(1, Ordering::Relaxed) + 1;
+                eprintln!(
+                    "[Alt 2636 Steg 0b] {done}/{totalt}: frö {fro} -> d2_lukt={:.3} d2_Δ(avg55={:+.4} koh55={:+.4} tids={:+.4} slump={:+.4}) h1_lukt={:.3} h1_Δ(avg55={:+.4} koh55={:+.4}) egoR2={:.3}/{:.3} vmP95={:.2} sfMarg(P5={:+.2} P50={:+.2}) ({:.1}s)",
+                    res.signaler[1].d2_auc_lukt, res.signaler[1].d2_delta_auc, res.signaler[3].d2_delta_auc,
+                    res.signaler[4].d2_delta_auc, res.signaler[6].d2_delta_auc,
+                    res.signaler[1].h1_auc_lukt, res.signaler[1].h1_delta_auc, res.signaler[3].h1_delta_auc,
+                    res.ego_r2_1steg[1], res.ego_r2_1steg[3], res.vm_topmed_p95, res.sf_marg_p05, res.sf_marg_p50, res.sek
+                );
+                let mut g = ua.lock().unwrap();
+                g.push(res);
+                if let Some(ref p) = rp {
+                    if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+                    if let Ok(js) = serde_json::to_string_pretty(&*g) {
+                        let tmp = p.with_extension("json.tmp");
+                        if std::fs::write(&tmp, js).is_ok() { let _ = std::fs::rename(&tmp, p); }
+                    }
+                }
+            });
+        }
+    });
+    let mut alla = Arc::try_unwrap(ut_arc).unwrap().into_inner().unwrap();
+    alla.sort_by(|a, b| a.fro.cmp(&b.fro));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
+    }
+    let s = format!("# Alt 2636 (Prio 3 Steg 0b) — Passiv extramätning klar på {} världar ({:.1} s)\n", alla.len(), t0.elapsed().as_secs_f64());
+    Ok(s)
+}
+
+// ===========================================================================
+// ÅR 0-HJÄRNA v1 (Alt 2644): Förhistoria -> ar0-grundare-v1.json + År 0-instinktprov
+// ===========================================================================
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Ar0GrundarBank {
+    pub version: String,
+    pub beskrivning: String,
+    pub forhistoria_fron: Vec<u64>,
+    pub forhistoria_ar: i64,
+    pub kappa_energi: f64,
+    pub byten_gener: Vec<GenDjup>,
+    pub trex_gener: Vec<GenDjup>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Ar0ProvUtfall2644 {
+    pub fro: u64,
+    pub arm: String,
+    pub ar: i64,
+    pub utdod_trex: bool,
+    pub utdod_byte: bool,
+    pub invandring_trex_per_ar: f64,
+    pub n_byte_slut: usize,
+    pub n_trex_slut: usize,
+    pub traff_per_1k_anf: f64,
+    pub dodliga_per_1k_anf: f64,
+    pub oklampad_netto_e_per_steg: f64,
+    pub skog_nara_byte_pct: f64,
+    pub undvik_gap_byte: f64,
+    pub lugn_krit_r2_byte: f64,
+    pub vmat_auc: f64,
+    pub vmat_auc_slump: f64,
+    pub max_abs_w_mat: f64,
+    pub sek: f64,
+}
+
+/// Alt 2644: Kör 100-årig förhistoria (T4 full samevolution på träningsfrön 266–270, 0 handkodade instinkter)
+/// och exporterar överlevande evolverade grundar-gener (`GenDjup`) till `ar0-grundare-v1.json`.
+pub fn kora_forhistoria2644(
+    fron: &[u64],
+    ar: i64,
+    tradar: usize,
+    ut_json: &Path,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let skift = 0x2644_F081u64;
+    let kappa = KAPPA_ENERGI_LAST;
+    let vk = VinstKalib::P2Sv25Ridge;
+
+    let res_arc: Arc<std::sync::Mutex<Result<Vec<(u64, Vec<GenDjup>, Vec<GenDjup>, TrexArenaUtfall2529)>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let idx = Arc::new(AtomicUsize::new(0));
+    std::thread::scope(|sc| {
+        for _ in 0..tradar.max(1).min(fron.len().max(1)) {
+            let ic = Arc::clone(&idx);
+            let ra = Arc::clone(&res_arc);
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= fron.len() { break; }
+                let fro = fron[k];
+                let bygg = bygg_fryst_prio1_varld(fro, skift);
+                let mut g = ra.lock().unwrap();
+                match bygg {
+                    Ok((sim0, byten0)) => {
+                        drop(g);
+                        let mut bank_lok = (Vec::new(), Vec::new());
+                        let u = kor_samevolution_t4_2529_full(
+                            fro, vk, sim0, byten0, ar, kappa, skift ^ 0x7404,
+                            false, None, None, None, Some(&mut bank_lok),
+                        );
+                        eprintln!(
+                            "[Alt 2644 Förhistoria] frö {fro} klar ({:.1}s): byten_pool={} trex_pool={} | tr1k={:.1} okNet={:+.4} byGap={:+.4} byR2={:+.3} vmAUC={:.3}/{:.3}",
+                            u.sek, bank_lok.0.len(), bank_lok.1.len(), u.traff_per_1k_anf,
+                            u.oklampad_netto_e_per_steg, u.undvik_gap_byte, u.lugn_krit_r2_byte, u.vmat_auc, u.vmat_auc_slump
+                        );
+                        let mut g2 = ra.lock().unwrap();
+                        if let Ok(ref mut v) = *g2 {
+                            v.push((fro, bank_lok.0, bank_lok.1, u));
+                        }
+                    }
+                    Err(e) => {
+                        if g.is_ok() { *g = Err(e); }
+                    }
+                }
+            });
+        }
+    });
+    let mut delar = Arc::try_unwrap(res_arc).ok().expect("res_arc").into_inner().unwrap()?;
+    delar.sort_by_key(|x| x.0);
+
+    let mut byten_gener: Vec<GenDjup> = Vec::new();
+    let mut trex_gener: Vec<GenDjup> = Vec::new();
+    let per_varld_byten = 40usize;
+    let per_varld_trex = 20usize;
+    for (fro, bp, tp, _) in &mut delar {
+        let mut r = Rng::new(*fro ^ 0x2644_5A11);
+        for i in (1..bp.len()).rev() {
+            let j = r.under(i + 1);
+            bp.swap(i, j);
+        }
+        for i in (1..tp.len()).rev() {
+            let j = r.under(i + 1);
+            tp.swap(i, j);
+        }
+        byten_gener.extend(bp.iter().take(per_varld_byten).cloned());
+        trex_gener.extend(tp.iter().take(per_varld_trex).cloned());
+    }
+    let bank = Ar0GrundarBank {
+        version: "ar0-v1".to_string(),
+        beskrivning: "Evolverade år 0-grundargener (SF_Z196_K2 + P2_SV25_Ridge, kappa=0.0004, 0 handkodade instinkter)".to_string(),
+        forhistoria_fron: fron.to_vec(),
+        forhistoria_ar: ar,
+        kappa_energi: kappa,
+        byten_gener,
+        trex_gener,
+    };
+    if let Some(par) = ut_json.parent() {
+        let _ = std::fs::create_dir_all(par);
+    }
+    let js = serde_json::to_string_pretty(&bank).map_err(|e| format!("json: {e}"))?;
+    std::fs::write(ut_json, js).map_err(|e| format!("skriv bank: {e}"))?;
+    Ok(format!(
+        "# Alt 2644 Förhistoria klar ({:.1} s): sparade {} växtätar-gener + {} T. rex-gener -> {}\n",
+        t0.elapsed().as_secs_f64(), bank.byten_gener.len(), bank.trex_gener.len(), ut_json.display()
+    ))
+}
+
+fn bygg_kall_ar0_varld_2644(
+    fro: u64,
+    skift: u64,
+    bank: Option<&Ar0GrundarBank>,
+) -> Result<(SimB2, Vec<Byte2397>), String> {
+    let sim = SimB2::fran_hell_creek(fro, B2Param::v2_skarp())?;
+    let mut spec_b = ArtSpec::byte_b2(false);
+    spec_b.vfara_kalib = VfaraKalib::SfZ196K2;
+    spec_b.kappa_energi = KAPPA_ENERGI_LAST;
+    let mut byten: Vec<Byte2397> = Vec::with_capacity(sim.byten.len() * 2);
+    let mut k = 0usize;
+    for d in &sim.byten {
+        if !d.lev { continue; }
+        let gen = if let Some(b) = bank {
+            if !b.byten_gener.is_empty() {
+                b.byten_gener[k % b.byten_gener.len()].clone()
+            } else {
+                let mut gr = Rng::new(d.uid ^ 0x2644_B17E ^ skift);
+                GenDjup::slump(spec_b, &mut gr)
+            }
+        } else {
+            let mut gr = Rng::new(d.uid ^ 0x2644_B17E ^ skift);
+            GenDjup::slump(spec_b, &mut gr)
+        };
+        byten.push(Byte2397 {
+            lev: true, i: d.i, j: d.j, e: d.e, age: d.age, hona: d.hona,
+            markt: true, falsk_lukt: false, _uid: d.uid,
+            hj: ByteHjarna2397::Djup(Box::new(HjDjup::fran_gen(&gen, spec_b, d.uid ^ skift))),
+            egen_rng: Rng::new(d.uid ^ skift), e_fore_steg: d.e, senaste_skada: 0.0, antal_overlevda_bett: 0,
+        });
+        k += 1;
+    }
+    Ok((sim, byten))
+}
+
+fn kor_ar0_en_arm_2644(
+    fro: u64,
+    arm: &str,
+    bank: Option<&Ar0GrundarBank>,
+    ar: i64,
+    skift: u64,
+) -> Result<Ar0ProvUtfall2644, String> {
+    let (sim, byten) = bygg_kall_ar0_varld_2644(fro, skift, bank)?;
+    let trex_gen = bank.map(|b| b.trex_gener.as_slice());
+    let u = kor_samevolution_t4_2529_full(
+        fro, VinstKalib::P2Sv25Ridge, sim, byten, ar, KAPPA_ENERGI_LAST, skift ^ 0x7404,
+        false, None, None, trex_gen, None,
+    );
+    Ok(Ar0ProvUtfall2644 {
+        fro,
+        arm: arm.to_string(),
+        ar,
+        utdod_trex: u.utdod_trex,
+        utdod_byte: u.utdod_byte,
+        invandring_trex_per_ar: u.invandring_trex_per_ar,
+        n_byte_slut: u.n_byte_slut,
+        n_trex_slut: u.n_trex_slut,
+        traff_per_1k_anf: u.traff_per_1k_anf,
+        dodliga_per_1k_anf: u.dodliga_per_1k_anf,
+        oklampad_netto_e_per_steg: u.oklampad_netto_e_per_steg,
+        skog_nara_byte_pct: u.skog_nara_byte_pct,
+        undvik_gap_byte: u.undvik_gap_byte,
+        lugn_krit_r2_byte: u.lugn_krit_r2_byte,
+        vmat_auc: u.vmat_auc,
+        vmat_auc_slump: u.vmat_auc_slump,
+        max_abs_w_mat: u.max_abs_w_mat,
+        sek: u.sek,
+    })
+}
+
+/// Alt 2644: År 0-instinktprov på helt nya världar (kallstart år 0 utan förkörning: `Ar0_Evolverad` vs `Ar0_Slump`).
+pub fn kora_ar0prov2644(
+    fron: &[u64],
+    bank_fil: &Path,
+    ar: i64,
+    tradar: usize,
+    ra_ut: Option<&Path>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let txt = std::fs::read_to_string(bank_fil).map_err(|e| format!("läs bank: {e}"))?;
+    let bank: Ar0GrundarBank = serde_json::from_str(&txt).map_err(|e| format!("tolka bank: {e}"))?;
+    let skift = 0x2644_A800u64;
+
+    let mut jobb: Vec<(u64, bool)> = Vec::new();
+    for &fro in fron {
+        jobb.push((fro, true));  // Ar0_Evolverad
+        jobb.push((fro, false)); // Ar0_Slump
+    }
+    let totalt = jobb.len();
+    let j_idx = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let ut_arc: Arc<std::sync::Mutex<Result<Vec<Ar0ProvUtfall2644>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let ra_owned = ra_ut.map(|p| p.to_path_buf());
+    std::thread::scope(|sc| {
+        for _ in 0..tradar.max(1).min(totalt.max(1)) {
+            let jr = &jobb;
+            let br = &bank;
+            let ic = Arc::clone(&j_idx);
+            let kc = Arc::clone(&klara);
+            let ua = Arc::clone(&ut_arc);
+            let rp = ra_owned.clone();
+            sc.spawn(move || loop {
+                let k = ic.fetch_add(1, Ordering::Relaxed);
+                if k >= jr.len() { break; }
+                let (fro, ar_ev) = jr[k];
+                let arm = if ar_ev { "Ar0_Evolverad" } else { "Ar0_Slump" };
+                let r = kor_ar0_en_arm_2644(fro, arm, if ar_ev { Some(br) } else { None }, ar, skift);
+                let done = kc.fetch_add(1, Ordering::Relaxed) + 1;
+                let mut g = ua.lock().unwrap();
+                match (&mut *g, r) {
+                    (Ok(vec), Ok(u)) => {
+                        eprintln!(
+                            "[Alt 2644 År 0] {done}/{totalt}: frö {fro} {:13} -> nByte={:4} nTrex={:2} tr1k={:7.1} okNet={:+.4} skog={:4.1}% byGap={:+.4} byR2={:+.3} vmAUC={:.3}/{:.3} ({:.1}s)",
+                            u.arm, u.n_byte_slut, u.n_trex_slut, u.traff_per_1k_anf,
+                            u.oklampad_netto_e_per_steg, u.skog_nara_byte_pct, u.undvik_gap_byte,
+                            u.lugn_krit_r2_byte, u.vmat_auc, u.vmat_auc_slump, u.sek
+                        );
+                        vec.push(u);
+                        if let Some(ref p) = rp {
+                            if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+                            if let Ok(js) = serde_json::to_string_pretty(vec) {
+                                let tmp = p.with_extension("json.tmp");
+                                if std::fs::write(&tmp, js).is_ok() { let _ = std::fs::rename(&tmp, p); }
+                            }
+                        }
+                    }
+                    (Ok(_), Err(e)) => *g = Err(e),
+                    _ => {}
+                }
+            });
+        }
+    });
+    let mut alla = Arc::try_unwrap(ut_arc).ok().expect("ut_arc").into_inner().unwrap()?;
+    alla.sort_by(|a, b| a.arm.cmp(&b.arm).then(a.fro.cmp(&b.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv ra_ut: {e}"))?;
+    }
+    let mut s = format!("# Alt 2644 År 0-instinktprov (ar={ar}, {:.1} s)\n", t0.elapsed().as_secs_f64());
+    for arm_nm in ["Ar0_Evolverad", "Ar0_Slump"] {
+        let del: Vec<&Ar0ProvUtfall2644> = alla.iter().filter(|r| r.arm == arm_nm).collect();
+        if del.is_empty() { continue; }
+        let n = del.len() as f64;
+        let m = |f: fn(&Ar0ProvUtfall2644) -> f64| del.iter().map(|r| f(r)).sum::<f64>() / n;
+        s.push_str(&format!(
+            "  {:13}: nByte={:6.1} tr1k={:7.1} okNet={:+.4} skog={:4.1}% byGap={:+.4} byR2={:+.3} vmAUC={:.3}/{:.3} utdT={}/{} utdB={}/{}\n",
+            arm_nm, m(|r| r.n_byte_slut as f64), m(|r| r.traff_per_1k_anf),
+            m(|r| r.oklampad_netto_e_per_steg), m(|r| r.skog_nara_byte_pct),
+            m(|r| r.undvik_gap_byte), m(|r| r.lugn_krit_r2_byte),
+            m(|r| r.vmat_auc), m(|r| r.vmat_auc_slump),
+            del.iter().filter(|r| r.utdod_trex).count(), del.len(),
+            del.iter().filter(|r| r.utdod_byte).count(), del.len(),
         ));
     }
     Ok(s)
@@ -12457,5 +14297,142 @@ mod tests {
         let forv = (n_lev * 40) / 100;
         assert!((g40.len() as isize - forv as isize).abs() <= 1, "gallra_byten_andel(40) ska ge ~{forv}, fick {}", g40.len());
         let _ = sim0;
+    }
+
+    #[test]
+    fn alt2629_steg0_bitidentitet_avgangskarta_och_skiktat_g() {
+        // 1. Bit-identitet: PassivP3Ack2629 ändrar inte en enda bit av kor_samevolution_t4_2529
+        let (sim0, byten0) = bygg_fryst_prio1_varld_ar(261, 1, 1, 0x2629_0035).expect("bygg");
+        let u_utan = kor_samevolution_t4_2529(
+            261, VinstKalib::P2Sv25Ridge, sim0.clone(), byten0.clone(), 2, KAPPA_ENERGI_LAST, 0x2629_7404,
+        );
+        let mut obs = PassivP3Ack2629::ny(sim0.b, sim0.h, 0, 261);
+        let u_med = kor_samevolution_t4_2529_med_obs(
+            261, VinstKalib::P2Sv25Ridge, sim0.clone(), byten0.clone(), 2, KAPPA_ENERGI_LAST, 0x2629_7404, false, Some(&mut obs), None,
+        );
+        assert_eq!(u_utan.traff_tot, u_med.traff_tot, "Passiv Steg 0 får aldrig ändra traff_tot");
+        assert_eq!(u_utan.dodliga_tot, u_med.dodliga_tot, "Passiv Steg 0 får aldrig ändra dodliga_tot");
+        assert_eq!(u_utan.n_trex_slut, u_med.n_trex_slut, "Passiv Steg 0 får aldrig ändra n_trex_slut");
+        assert_eq!(u_utan.n_byte_slut, u_med.n_byte_slut, "Passiv Steg 0 får aldrig ändra n_byte_slut");
+        assert_eq!(u_utan.oklampad_netto_e_per_steg.to_bits(), u_med.oklampad_netto_e_per_steg.to_bits(), "Exakt bit-identitet på okNet");
+        assert_eq!(u_utan.undvik_gap_byte.to_bits(), u_med.undvik_gap_byte.to_bits(), "Exakt bit-identitet på undvik_gap_byte");
+        assert_eq!(u_utan.lugn_krit_r2_byte.to_bits(), u_med.lugn_krit_r2_byte.to_bits(), "Exakt bit-identitet på lugn_krit_r2_byte");
+        assert!(obs.g_n > 0 && obs.bete_tot_n > 0, "Passiv observatör måste samla riktiga data");
+
+        // 2. Röd-till-grön: avgångskartan exkluderar djuret självt och ignorerar döda djur
+        let mut obs2 = PassivP3Ack2629::ny(sim0.b, sim0.h, 0, 99);
+        let mut synt = byten0.into_iter().take(2).collect::<Vec<_>>();
+        synt[0].lev = true; synt[0]._uid = 1001; synt[0].i = 5; synt[0].j = 5;
+        synt[1].lev = true; synt[1]._uid = 1002; synt[1].i = 5; synt[1].j = 5;
+        let c55 = 5 * sim0.b + 5;
+        let mut ab = vec![0u16; sim0.b * sim0.h];
+        ab[c55] = 2;
+        obs2.borja_steg(0, &sim0, &synt, &ab);
+        let s0 = [0.0; S_B2];
+        let at0 = vec![0u16; sim0.b * sim0.h];
+        obs2.notera_byte_steg(0, &sim0, &synt[0], &s0, 1, &at0);
+        obs2.notera_byte_steg(0, &sim0, &synt[1], &s0, 0, &at0);
+        // Steg 1: djur 0 flyttar ut ur (5,5) -> (6,5), djur 1 dör i (5,5)
+        synt[0].i = 6; synt[0].j = 5;
+        synt[1].lev = false;
+        ab[c55] = 0; ab[5 * sim0.b + 6] = 1;
+        obs2.borja_steg(1, &sim0, &synt, &ab);
+        assert_eq!(obs2.avg_hist[0][c55], 1, "Bara det levande djur som flyttade ut ska räknas");
+        let sjalv = obs2.las_cell_exkl(c55, obs2.self_left_by_uid.get(&1001).copied())[0];
+        let annan = obs2.las_cell_exkl(c55, None)[0];
+        assert!(sjalv.abs() < 1e-12, "Självexkludering måste ge 0 för djuret som själv flyttade, fick {sjalv}");
+        assert!((annan - 1.0 / 12.0).abs() < 1e-12, "En annan åskådare måste se 1/12, fick {annan}");
+
+        // 3. Röd-till-grön: skiktat G > 0 på konstgjord klump, nära 0 på slumpad utspridning
+        let mut klump_byten = Vec::new();
+        let (li, lj) = sim0.land_rutor[0];
+        let mut ab_klump = vec![0u16; sim0.b * sim0.h];
+        for k in 0..40u64 {
+            let mut b = synt[0].clone();
+            b.lev = true; b._uid = 5000 + k; b.i = li; b.j = lj;
+            klump_byten.push(b);
+            ab_klump[lj * sim0.b + li] += 1;
+        }
+        let mut nr = Rng::new(2629);
+        let (go_k, gn_k) = berakna_skiktat_g_2629(&sim0, &klump_byten, &ab_klump, &mut nr);
+        assert!(go_k - gn_k > 30.0, "Tät klump måste ge starkt positivt skiktat G, fick {:.2} - {:.2}", go_k, gn_k);
+    }
+
+    #[test]
+    fn alt2636_steg0b_bitidentitet_och_koherent_flykt() {
+        // 1. Exakt bit-identitet: PassivP3bAck2636 rör inte en enda bit av kor_samevolution_t4_2529
+        let (sim0, byten0) = bygg_fryst_prio1_varld_ar(261, 1, 1, 0x2636_0036).expect("bygg");
+        let u_utan = kor_samevolution_t4_2529(
+            261, VinstKalib::P2Sv25Ridge, sim0.clone(), byten0.clone(), 2, KAPPA_ENERGI_LAST, 0x2636_7404,
+        );
+        let mut obs = PassivP3bAck2636::ny(sim0.b, sim0.h, 0, STEG_PER_AR as usize, 261);
+        let u_med = kor_samevolution_t4_2529_med_obs(
+            261, VinstKalib::P2Sv25Ridge, sim0.clone(), byten0.clone(), 2, KAPPA_ENERGI_LAST, 0x2636_7404, false, None, Some(&mut obs),
+        );
+        assert_eq!(u_utan.traff_tot, u_med.traff_tot);
+        assert_eq!(u_utan.dodliga_tot, u_med.dodliga_tot);
+        assert_eq!(u_utan.oklampad_netto_e_per_steg.to_bits(), u_med.oklampad_netto_e_per_steg.to_bits());
+        assert_eq!(u_utan.undvik_gap_byte.to_bits(), u_med.undvik_gap_byte.to_bits());
+        assert!(obs.vm_n > 0 && obs.mat_1x1[0].steg > 0, "Mätning 2 och 3 måste samla data");
+
+        // 2. Röd-till-grön: koherent 5x5-flykt > 0 när 2 grannar flyttar åt samma håll, == 0 när de flyttar åt motsatt håll
+        let mut o2 = PassivP3bAck2636::ny(sim0.b, sim0.h, 0, 1, 77);
+        let mut synt = byten0.into_iter().take(2).collect::<Vec<_>>();
+        synt[0].lev = true; synt[0]._uid = 2001; synt[0].i = 10; synt[0].j = 10;
+        synt[1].lev = true; synt[1]._uid = 2002; synt[1].i = 11; synt[1].j = 10;
+        let s0 = [0.0; S_B2];
+        let at0 = vec![0u16; sim0.b * sim0.h];
+        o2.borja_steg(0, &sim0, &synt);
+        o2.notera_byte_steg(0, &sim0, &synt[0], &s0, 1, 0.0, &at0);
+        o2.notera_byte_steg(0, &sim0, &synt[1], &s0, 1, 0.0, &at0);
+        // Samma riktning (+1, 0): koherent > 0
+        synt[0].i = 11; synt[1].i = 12;
+        o2.borja_steg(1, &sim0, &synt);
+        let koh_samma = o2.las_5x5_vid(o2.ring_pos, 10, 10, None)[2];
+        assert!((koh_samma - 2.0 / 12.0).abs() < 1e-9, "Två samordnade flyttar ska ge 2/12, fick {koh_samma}");
+        // Motsatta riktningar (+1,0 och -1,0): koherent == 0
+        o2.notera_byte_steg(1, &sim0, &synt[0], &s0, 1, 0.0, &at0);
+        o2.notera_byte_steg(1, &sim0, &synt[1], &s0, 2, 0.0, &at0);
+        synt[0].i = 12; synt[1].i = 11;
+        o2.borja_steg(2, &sim0, &synt);
+        let koh_mot = o2.las_5x5_vid(o2.ring_pos, 10, 10, None)[2];
+        assert!(koh_mot.abs() < 1e-9, "Motsatta flyttar ska ta ut varandra till 0, fick {koh_mot}");
+    }
+
+    #[test]
+    fn alt2644_ar0_grundarbank_roundtrip_och_instinktprov() {
+        // 1. Bit-identisk JSON round-trip av GenDjup + HjDjup::valj_lott
+        let mut g = Rng::new(264437);
+        let mut sp_b = ArtSpec::byte_b2(false);
+        sp_b.vfara_kalib = VfaraKalib::SfZ196K2;
+        let mut sp_t = ArtSpec::trex_b2(false);
+        sp_t.vinst_kalib = VinstKalib::P2Sv25Ridge;
+        let gb = GenDjup::slump(sp_b, &mut g);
+        let gt = GenDjup::slump(sp_t, &mut g);
+        let bank = Ar0GrundarBank {
+            version: "test".to_string(),
+            beskrivning: "test".to_string(),
+            forhistoria_fron: vec![261],
+            forhistoria_ar: 1,
+            kappa_energi: KAPPA_ENERGI_LAST,
+            byten_gener: vec![gb.clone()],
+            trex_gener: vec![gt.clone()],
+        };
+        let js = serde_json::to_string(&bank).expect("serialize");
+        let bank2: Ar0GrundarBank = serde_json::from_str(&js).expect("deserialize");
+        let mut hj1 = HjDjup::fran_gen(&gb, sp_b, 999);
+        let mut hj2 = HjDjup::fran_gen(&bank2.byten_gener[0], sp_b, 999);
+        let s = vec![0.35; S_B2];
+        let (a1, h1) = hj1.valj_lott(&s, &mut Rng::new(42));
+        let (a2, h2) = hj2.valj_lott(&s, &mut Rng::new(42));
+        assert_eq!(a1, a2, "JSON round-trip av GenDjup måste ge identisk handling");
+        for r in 0..Z_DJUP {
+            assert!((h1[r] - h2[r]).abs() < 1e-14, "JSON round-trip på inre bild h[{r}]: {} vs {}", h1[r], h2[r]);
+        }
+        // 2. Kallstart år 0 kör utan NaN/panik med både bank och slump
+        let u_ev = kor_ar0_en_arm_2644(261, "Ar0_Evolverad", Some(&bank2), 1, 0x2644_0037).expect("ev");
+        let u_sl = kor_ar0_en_arm_2644(261, "Ar0_Slump", None, 1, 0x2644_0037).expect("sl");
+        assert!(u_ev.traff_per_1k_anf.is_finite() && u_sl.traff_per_1k_anf.is_finite());
+        assert!(u_ev.n_byte_slut > 0 && u_sl.n_byte_slut > 0);
     }
 }
