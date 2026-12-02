@@ -221,6 +221,17 @@ pub struct B2Param {
     /// Alt 2895: Opportunistisk asätning för hungrig *T. rex* på färska/halvätna kadaver (`false` = ingen asätning av *T. rex*).
     #[serde(default)]
     pub trex_as_aktiv: bool,
+    /// Alt 2896 (Lean 4 D-44): Startantal autentisk liten befjädrad mesopredator (*Acheroraptor temertyorum*, Evans m.fl. 2013; `0` = avstängt).
+    #[serde(default)]
+    pub start_raptor: usize,
+}
+
+/// Alt 2896 (Lean 4 D-44): Fysisk storleksgrind för 35 kg mesopredatorn *Acheroraptor temertyorum* —
+/// kan fysiskt inte fälla vuxna 4–8 tons jätteväxtätare (`art_id` 0/1 med `age >= liten_grans`),
+/// utan jagar *Thescelosaurus* (`art_id == 2`) och ungdjur (`age < liten_grans`).
+#[inline]
+pub fn raptor_kan_jaga_byte(art_id: u8, age: i64, liten_grans: i64) -> bool {
+    art_id == 2 || age < liten_grans
 }
 
 /// Alt 2895 (Lean 4 D-43): Naturliga visuella nedbrytningsstadier för ett kadaver så att kroppen
@@ -435,6 +446,7 @@ impl B2Param {
             kadaver_aktiv: false,
             start_asatare: 0,
             trex_as_aktiv: false,
+            start_raptor: 0,
         }
     }
 
@@ -492,6 +504,7 @@ impl Default for B2Param {
             kadaver_aktiv: false,
             start_asatare: 0,
             trex_as_aktiv: false,
+            start_raptor: 0,
         }
     }
 }
@@ -3949,6 +3962,39 @@ impl SimB2 {
                 a_c * synbarhet(self.kron[c])
             };
             s[9 + k] = lukt_as[c];
+            s[18 + k] = self.kron[c];
+            s[27 + k] = antal_trex[c] as f64;
+        }
+        s[36] = wx;
+        s[37] = wy;
+        s[38] = energi_norm.clamp(0.0, 2.0);
+        s
+    }
+
+    /// Alt 2896: Generiska 39-kanaliga mesopredatorsinnen för *Acheroraptor temertyorum* (samma `S_TREX = 39`-layout
+    /// för samma generiska `HjDjup`-hjärna, `0` handkodade jaktregler): synliga småbyten (*Thescelosaurus*, ungdjur,
+    /// *Didelphodon*), vindburen småbytesdoft, krontäcke, *T. rex*-närvaro (verkligt intraguild-hot!), vind och energi.
+    pub fn bygg_raptor_sinnen(
+        &self,
+        i: usize,
+        j: usize,
+        energi_norm: f64,
+        smabyte_vikt: &[f64],
+        lukt_smabyte: &[f64],
+        antal_trex: &[u16],
+    ) -> [f64; S_TREX] {
+        let mut s = [0.0; S_TREX];
+        let (wx, wy) = vind_vektor(self.vind_dir);
+        for k in 0..A_N {
+            let (ni, nj) = self.granne(i, j, k);
+            let c = self.idx(ni, nj);
+            let b_c = smabyte_vikt[c].clamp(0.0, 10.0) / 10.0;
+            s[k] = if k == 0 || !self.param.skymd_sikt {
+                b_c
+            } else {
+                b_c * synbarhet(self.kron[c])
+            };
+            s[9 + k] = lukt_smabyte[c];
             s[18 + k] = self.kron[c];
             s[27 + k] = antal_trex[c] as f64;
         }
