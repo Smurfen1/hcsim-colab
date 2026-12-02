@@ -60,6 +60,21 @@ pub use basunderlag::{
 mod sjukdomar;
 pub use sjukdomar::{las_sjukdomar_tsv, SjukdomsRad};
 
+mod fluvial100;
+pub use fluvial100::{
+    las_fluvial_dynamik_tsv, tillampa_fluvial100, FluvialKallaRad, FluvialUtfall,
+    FLUVIAL100_NOTIS, FLUVIAL_LEVE_TAK_M, FLUVIAL_MAX_LOKAL_HOJNING_M, FLUVIAL_MAX_LOKAL_SANKA_M,
+    FLUVIAL_MAX_REGIONAL_MEDEL_AVVIKELSE_M,
+};
+
+mod arsvy;
+pub use arsvy::{
+    arsbild_bas_for_ar, arsbild_bas_for_ar_med_balte, arsbild_for_ar, arsbild_for_ar_med_balte,
+    arsbild_till_hckartdata_json, bytestider_ar, bytestider_ar_med_balte, omrade_med_balte,
+    standard_omrade, HcArsBild, ARSVY_MAX_AR, ARSVY_VMAX_SKALA, KUST_NOTIS_MONTANA, LIVE_BALTE_K,
+    VAXT_POTENTIAL_NOTIS,
+};
+
 /// Märket på ett lager: Last = ur en läst källa, Simulering = programmets val (regel 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Marke {

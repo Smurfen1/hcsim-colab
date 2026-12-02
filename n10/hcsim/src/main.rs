@@ -23,7 +23,7 @@ fn main() {
     let mut args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         eprintln!(
-            "användning:\n  hcsim kor --lat0 … --lon0 … --b … --h … --ruta-m … --t … --fro … --ar … --n0 … [--spara FIL --spara-var-ar N]\n  hcsim fortsatt --fran FIL --ar M [--var-ar N]\n  hcsim svep [--torr]\n  hcsim hjarnprov [--torr]\n  hcsim diagnos [--torr]\n  hcsim avlasare [--torr]\n  hcsim ledprov [--torr]\n  hcsim rang [--torr]\n  hcsim tur [--torr]\n  hcsim signal [--torr] [--fron A-B] [--bara v_lar]\n  hcsim hjsignal --omrakna --logg FIL [--v-signal FIL]\n  hcsim kopier [--torr]\n  hcsim utforsk [--torr] [--omrakna]\n  hcsim kartbild [--arm e_lar] [--spegel] [--fro 261] [--var-steg 30] [--historik-s 10] [--ar N] [--ut FIL]"
+            "användning:\n  hcsim kor --lat0 … --lon0 … --b … --h … --ruta-m … --t … --fro … --ar … --n0 … [--spara FIL --spara-var-ar N]\n  hcsim ar0 [--fro 261] [--ar 10] [--bank FIL] [--ut FIL]\n  hcsim fortsatt --fran FIL --ar M [--var-ar N]\n  hcsim svep [--torr]\n  hcsim hjarnprov [--torr]\n  hcsim diagnos [--torr]\n  hcsim avlasare [--torr]\n  hcsim ledprov [--torr]\n  hcsim rang [--torr]\n  hcsim tur [--torr]\n  hcsim signal [--torr] [--fron A-B] [--bara v_lar]\n  hcsim hjsignal --omrakna --logg FIL [--v-signal FIL]\n  hcsim kopier [--torr]\n  hcsim utforsk [--torr] [--omrakna]\n  hcsim kartbild [--arm e_lar|ar0_v1|ar0_v2|ar0_v3|ar0_v4] [--bank FIL] [--realtid-dygn | --steg-sek SEK] [--spegel] [--fro 261] [--var-steg 30] [--historik-s 10] [--ar N] [--ut FIL]"
         );
         std::process::exit(2);
     }
@@ -127,18 +127,113 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        "ar0" => {
+            let rot = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+            let v = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
+            let fro: u64 = v("--fro").and_then(|x| x.parse().ok()).unwrap_or(261);
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(10);
+            assert!(ar > 0, "--ar ska vara större än 0");
+            let bank_vag = v("--bank")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| hcsim::skedeb2_djup::standard_ar0_bank_vag(&rot));
+            let bank = match hcsim::skedeb2_djup::las_ar0_bank(&bank_vag) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            };
+            match hcsim::skedeb2_djup::kor_ar0_v1_med_cb(fro, &bank, ar, 150, None) {
+                Ok(u) => {
+                    let js = serde_json::to_string_pretty(&u).unwrap_or_else(|_| "{}".into());
+                    if let Some(ut) = v("--ut") {
+                        if let Err(e) = std::fs::write(&ut, format!("{js}\n")) {
+                            eprintln!("skriv {ut}: {e}");
+                            std::process::exit(1);
+                        }
+                    } else {
+                        println!("{js}");
+                    }
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         "kartbild" => {
             let rot = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
             let v = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
             let arm = v("--arm").unwrap_or_else(|| "e_lar".into());
+            let bank = v("--bank").map(PathBuf::from);
+            let realtid_dygn = args.iter().any(|a| a == "--realtid-dygn");
+            let steg_sek: Option<f64> = if let Some(s) = v("--steg-sek") {
+                Some(s.parse().expect("--steg-sek SEK (flyttal >= 0)"))
+            } else if realtid_dygn {
+                Some(hcsim::kartbild::REALTID_DYGN_STEG_SEK)
+            } else {
+                None
+            };
             let spegel = args.iter().any(|a| a == "--spegel");
             let fro: u64 = v("--fro").and_then(|x| x.parse().ok()).unwrap_or(261);
-            let var_steg: i64 = v("--var-steg").and_then(|x| x.parse().ok()).unwrap_or(30);
+            let var_steg_default = if steg_sek.map_or(false, |s| s > 0.0) { 1 } else { 30 };
+            let var_steg: i64 = v("--var-steg").and_then(|x| x.parse().ok()).unwrap_or(var_steg_default);
             let historik_s: u64 = v("--historik-s").and_then(|x| x.parse().ok()).unwrap_or(10);
             let ut = PathBuf::from(v("--ut").unwrap_or_else(|| "kartbild.json".into()));
             let slut_ar: Option<i64> = v("--ar").map(|x| x.parse().expect("--ar N (heltal)"));
             assert!(slut_ar.map_or(true, |n| n > 0), "--ar ska vara större än 0");
-            if let Err(e) = hcsim::kartbild::kor_kartbild(&rot, &arm, spegel, fro, var_steg, historik_s, &ut, slut_ar) {
+            let res = if arm == "ar0_v1" {
+                hcsim::kartbild::kor_kartbild_ar0_v1_med_takt(
+                    &rot,
+                    fro,
+                    var_steg,
+                    historik_s,
+                    &ut,
+                    slut_ar,
+                    bank.as_deref(),
+                    steg_sek,
+                )
+                .map(|_| ())
+            } else if arm == "ar0_v2" {
+                hcsim::kartbild::kor_kartbild_ar0_v2_med_takt(
+                    &rot,
+                    fro,
+                    var_steg,
+                    historik_s,
+                    &ut,
+                    slut_ar,
+                    bank.as_deref(),
+                    steg_sek,
+                )
+                .map(|_| ())
+            } else if arm == "ar0_v3" {
+                hcsim::kartbild::kor_kartbild_ar0_v3_med_takt(
+                    &rot,
+                    fro,
+                    var_steg,
+                    historik_s,
+                    &ut,
+                    slut_ar,
+                    bank.as_deref(),
+                    steg_sek,
+                )
+                .map(|_| ())
+            } else if arm == "ar0_v4" {
+                hcsim::kartbild::kor_kartbild_ar0_v4_med_takt(
+                    &rot,
+                    fro,
+                    var_steg,
+                    historik_s,
+                    &ut,
+                    slut_ar,
+                    bank.as_deref(),
+                    steg_sek,
+                )
+                .map(|_| ())
+            } else {
+                hcsim::kartbild::kor_kartbild(&rot, &arm, spegel, fro, var_steg, historik_s, &ut, slut_ar)
+            };
+            if let Err(e) = res {
                 eprintln!("{e}");
                 std::process::exit(1);
             }

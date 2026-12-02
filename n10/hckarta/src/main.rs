@@ -12,8 +12,10 @@
 use std::path::PathBuf;
 
 use hckarta::{
-    karta, karta_for_ar_lutning, karta_full_version_lutning, kontrollsumma_med, levande_foror_nr,
-    skriv_3d_med, Kalla, Omrade, Period, Tidtabell, Vatten, VAXT_NAMN, VAXT_N, VAXT_ORT,
+    arsbild_for_ar, arsbild_for_ar_med_balte, arsbild_till_hckartdata_json, karta,
+    karta_for_ar_lutning, karta_full_version_lutning, kontrollsumma_med, levande_foror_nr,
+    skriv_3d_med, standard_omrade, Kalla, Omrade, Period, Tidtabell, Vatten, VAXT_NAMN, VAXT_N,
+    VAXT_ORT,
 };
 
 fn varde(a: &[String], namn: &str) -> Result<Option<String>, String> {
@@ -65,6 +67,36 @@ fn vatten_namn(v: Vatten) -> &'static str {
 }
 
 fn kor(a: &[String]) -> Result<(), String> {
+    // Alt 2291 / Alt 2351: fristående årsvy-export i `HcKartData`-kompatibelt JSON-format:
+    // `hckarta --arsbild-ar <ÅR> [--fro 261] [--balte 8] [--tidtabell FIL] [--ut FIL]`
+    if let Some(ar) = tal(a, "--arsbild-ar")? {
+        let fro = fro_tal(a)?.unwrap_or(261);
+        let balte = heltal(a, "--balte")?;
+        let rot = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let kalla = Kalla::las(&rot.join("../paleokarta/data"))?;
+        let tt_vag = varde(a, "--tidtabell")?
+            .map(PathBuf::from)
+            .unwrap_or_else(|| rot.join("tidtabell.tsv"));
+        let tt_text = std::fs::read_to_string(&tt_vag)
+            .map_err(|e| format!("tidtabell {}: {e}", tt_vag.display()))?;
+        let tt = Tidtabell::las(&tt_text)?;
+        let bild = match balte {
+            Some(k) => arsbild_for_ar_med_balte(&kalla, &tt, &standard_omrade(), k, ar, fro)?,
+            None => arsbild_for_ar(&kalla, &tt, &standard_omrade(), ar, fro)?,
+        };
+        let json = arsbild_till_hckartdata_json(&bild);
+        if let Some(ut_fil) = varde(a, "--ut")? {
+            let ut_vag = PathBuf::from(&ut_fil);
+            let tmp = ut_vag.with_extension("tmp");
+            std::fs::write(&tmp, &json).map_err(|e| format!("skriv {}: {e}", tmp.display()))?;
+            std::fs::rename(&tmp, &ut_vag)
+                .map_err(|e| format!("byt namn till {}: {e}", ut_vag.display()))?;
+        } else {
+            println!("{json}");
+        }
+        return Ok(());
+    }
+
     let lat0 = tal(a, "--lat0")?.ok_or("--lat0 saknas")?;
     let lon0 = tal(a, "--lon0")?.ok_or("--lon0 saknas")?;
     let b = heltal(a, "--b")?.ok_or("--b saknas")?;
