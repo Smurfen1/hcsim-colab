@@ -211,6 +211,64 @@ pub struct B2Param {
     /// med exakt mass- och produktionsbevarande uppdelning (`false` = 100 % bit-identiskt nuläge).
     #[serde(default)]
     pub vaxt_tva_skikt: bool,
+    /// Alt 2895 (Lean 4 D-43): Verkliga kadaver med stegvis nedbrytning (`farsk -> halvaten -> revben_skelett -> benrester`),
+    /// mikrobiell förruttnelse och lokal sjukdomssmitta (`false` = 100 % bit-identiskt nuläge).
+    #[serde(default)]
+    pub kadaver_aktiv: bool,
+    /// Alt 2895: Startantal specialiserade asätare (*Didelphodon vorax*, Wilson m.fl. 2016; `0` = inga asätare).
+    #[serde(default)]
+    pub start_asatare: usize,
+    /// Alt 2895: Opportunistisk asätning för hungrig *T. rex* på färska/halvätna kadaver (`false` = ingen asätning av *T. rex*).
+    #[serde(default)]
+    pub trex_as_aktiv: bool,
+}
+
+/// Alt 2895 (Lean 4 D-43): Naturliga visuella nedbrytningsstadier för ett kadaver så att kroppen
+/// försvinner gradvis och visar revben och skelett (förberett för 3D-visning i `dinobiom`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KadaverStadium {
+    Farsk,
+    Halvaten,
+    RevbenSkelett,
+    Benrester,
+}
+
+impl KadaverStadium {
+    pub fn kod(self) -> &'static str {
+        match self {
+            Self::Farsk => "farsk",
+            Self::Halvaten => "halvaten",
+            Self::RevbenSkelett => "revben_skelett",
+            Self::Benrester => "benrester",
+        }
+    }
+}
+
+/// Alt 2895 (Lean 4 D-43): Avbildar kvarvarande ätbar andel (`0..1`) till naturligt kadaverstadium.
+#[inline]
+pub fn kadaver_stadium(kvar_andel: f64) -> KadaverStadium {
+    if kvar_andel > 0.70 {
+        KadaverStadium::Farsk
+    } else if kvar_andel > 0.35 {
+        KadaverStadium::Halvaten
+    } else if kvar_andel > 0.08 {
+        KadaverStadium::RevbenSkelett
+    } else {
+        KadaverStadium::Benrester
+    }
+}
+
+/// Alt 2895 (Lean 4 D-43): Kvarvarande kadavermassa efter asätarintag `atet` och förruttnelse `rutten_takt`.
+#[inline]
+pub fn kadaver_steg_massa(massa: f64, atet: f64, rutten_takt: f64) -> f64 {
+    let kvar = (massa - atet.max(0.0)).max(0.0);
+    (kvar * (1.0 - rutten_takt.clamp(0.0, 0.99))).max(0.0)
+}
+
+/// Alt 2895 (Lean 4 D-43): Nästa stegs lokala smittnivå i `[0, 1]` med avklingning `gamma` och utsläpp `utslapp`.
+#[inline]
+pub fn smitta_steg_cell(gamma: f64, smitta: f64, utslapp: f64) -> f64 {
+    (gamma.clamp(0.0, 0.999) * smitta.max(0.0) + utslapp.max(0.0)).clamp(0.0, 1.0)
 }
 
 /// Alt 2894 (Lean 4 D-42): Andel av växtligheten i markskiktet (0–1 m ormbunkar/örter) som funktion av krontäcke `kron ∈ [0, 1]`.
@@ -374,6 +432,9 @@ impl B2Param {
             hj_fri_storlek: false,
             hj_kappa_override: -1.0,
             vaxt_tva_skikt: false,
+            kadaver_aktiv: false,
+            start_asatare: 0,
+            trex_as_aktiv: false,
         }
     }
 
@@ -428,6 +489,9 @@ impl Default for B2Param {
             hj_fri_storlek: false,
             hj_kappa_override: -1.0,
             vaxt_tva_skikt: false,
+            kadaver_aktiv: false,
+            start_asatare: 0,
+            trex_as_aktiv: false,
         }
     }
 }
@@ -3825,6 +3889,72 @@ impl SimB2 {
         s[36] = wx;
         s[37] = wy;
         s[38] = (energi / self.param.trex_e_dela).clamp(0.0, 2.0);
+        s
+    }
+
+    /// Alt 2895: Storleksviktade *T. rex*-sinnen där varje bytesdjur syns i proportion till sin kroppsstorlek
+    /// (`syn_vikt_trex`: 1,0 för 4–8 tons jättar, 0,25 för 340 kg *Thescelosaurus* i ormbunkar), helt konsekvent
+    /// med doftavgivning och mötesval (identisk med `bygg_trex_sinnen` när alla vikter == 1,0).
+    pub fn bygg_trex_sinnen_vikt(
+        &self,
+        i: usize,
+        j: usize,
+        energi: f64,
+        byte_vikt: &[f64],
+        antal_trex: &[u16],
+    ) -> [f64; S_TREX] {
+        let mut s = [0.0; S_TREX];
+        let (wx, wy) = vind_vektor(self.vind_dir);
+        for k in 0..A_N {
+            let (ni, nj) = self.granne(i, j, k);
+            let c = self.idx(ni, nj);
+            let b_c = byte_vikt[c].clamp(0.0, 12.0) / 12.0;
+            let sikt_b = if k == 0 || !self.param.skymd_sikt {
+                b_c
+            } else {
+                b_c * synbarhet(self.kron[c])
+            };
+            s[k] = sikt_b;
+            s[9 + k] = self.lukt_byte[c];
+            s[18 + k] = self.kron[c];
+            s[27 + k] = antal_trex[c] as f64;
+        }
+        s[36] = wx;
+        s[37] = wy;
+        s[38] = (energi / self.param.trex_e_dela).clamp(0.0, 2.0);
+        s
+    }
+
+    /// Alt 2895: Generiska 39-kanaliga asätarsinnen för *Didelphodon vorax* (exakt samma `S_TREX = 39`-layout
+    /// för samma generiska `HjDjup`-hjärna, `0` handkodade asätarregler): synlig kadavermassa, vindburen asdoft,
+    /// krontäcke, *T. rex*-närvaro, vindriktning och egen energi.
+    pub fn bygg_asatare_sinnen(
+        &self,
+        i: usize,
+        j: usize,
+        energi_norm: f64,
+        as_massa: &[f64],
+        lukt_as: &[f64],
+        antal_trex: &[u16],
+    ) -> [f64; S_TREX] {
+        let mut s = [0.0; S_TREX];
+        let (wx, wy) = vind_vektor(self.vind_dir);
+        for k in 0..A_N {
+            let (ni, nj) = self.granne(i, j, k);
+            let c = self.idx(ni, nj);
+            let a_c = (as_massa[c] / 120.0).clamp(0.0, 1.0);
+            s[k] = if k == 0 || !self.param.skymd_sikt {
+                a_c
+            } else {
+                a_c * synbarhet(self.kron[c])
+            };
+            s[9 + k] = lukt_as[c];
+            s[18 + k] = self.kron[c];
+            s[27 + k] = antal_trex[c] as f64;
+        }
+        s[36] = wx;
+        s[37] = wy;
+        s[38] = energi_norm.clamp(0.0, 2.0);
         s
     }
 

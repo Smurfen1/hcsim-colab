@@ -17069,7 +17069,71 @@ pub struct TreArtUtfall2738 {
     pub v_mark_medel_pct: f64,
     #[serde(default)]
     pub v_hog_medel_pct: f64,
+    // Alt 2895 (Lean 4 D-43): passiva mätare för kadaver, revben/skelettstadier, lokal smitta och asätaren *Didelphodon vorax*
+    #[serde(default)]
+    pub n_asatare_slut: usize,
+    #[serde(default)]
+    pub utdod_asatare: bool,
+    #[serde(default)]
+    pub asatare_medel: f64,
+    #[serde(default)]
+    pub asatare_neuroner_snitt: f64,
+    #[serde(default)]
+    pub kadaver_antal_medel: f64,
+    #[serde(default)]
+    pub kadaver_atna_andel_pct: f64,
+    #[serde(default)]
+    pub kadaver_revben_sedda_pct: f64,
+    #[serde(default)]
+    pub smitta_medel: f64,
+    #[serde(default)]
+    pub sjuk_steg_andel_pct: f64,
+    #[serde(default)]
+    pub dod_sjukdom_andel_pct: f64,
     pub sek: f64,
+}
+
+/// Alt 2895 (Lean 4 D-43): Verkligt kadaver på marken med stegvis nedbrytning
+/// (`farsk -> halvaten -> revben_skelett -> benrester`) och förruttnelse.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Kadaver2895 {
+    pub uid: u64,
+    pub art_id: usize,
+    pub i: usize,
+    pub j: usize,
+    pub start_massa: f64,
+    pub massa: f64,
+    pub alder_steg: u16,
+    pub ben_steg: u16,
+    pub sett_revben: bool,
+}
+
+struct Asatare2895 {
+    lev: bool,
+    i: usize,
+    j: usize,
+    e: f64,
+    age: i64,
+    uid: u64,
+    hj: Box<HjDjup>,
+    egen_rng: Rng,
+    e_fore_steg: f64,
+    #[allow(dead_code)]
+    mor_uid: u64,
+    #[allow(dead_code)]
+    far_uid: u64,
+}
+
+#[inline]
+fn kadaver_start_massa(json_art: usize, dodad_av_trex: bool) -> f64 {
+    let hel = match json_art {
+        0 => 120.0, // Edmontosaurus
+        2 => 150.0, // Triceratops
+        1 => 140.0, // T. rex
+        3 => 36.0,  // Thescelosaurus
+        _ => 6.0,   // Didelphodon
+    };
+    if dodad_av_trex { hel * 0.55 } else { hel }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -17260,9 +17324,10 @@ fn kor_flerart_med_param_cb(
     mut bild_cb: Option<Ar0V3BildCb<'_>>,
 ) -> Result<TreArtUtfall2738, String> {
     use crate::skedeb2::{
-        holling_betesfaktor, holling_betesfaktor_abs, holling_betesfaktor_allom, mark_skikt_andel,
-        revir_interferens_faktor, revir_strid_kostnad, skott_stimulering_faktor,
-        vaksamhet_anfallschans, DIR,
+        holling_betesfaktor, holling_betesfaktor_abs, holling_betesfaktor_allom, kadaver_stadium,
+        kadaver_steg_massa, lukt_steg_scalar, mark_skikt_andel, revir_interferens_faktor,
+        revir_strid_kostnad, skott_stimulering_faktor, smitta_steg_cell, vaksamhet_anfallschans,
+        KadaverStadium, DIR,
     };
     let t0 = Instant::now();
     validera_ar0_bank(bank)?;
@@ -17317,14 +17382,17 @@ fn kor_flerart_med_param_cb(
     // Vid fri_st == true får varje art exakt samma symmetriska 5-klass-start (medel 80,0 neuroner).
     let mut byten: Vec<Byte2397> = Vec::with_capacity(sim.byten.len() * 2);
     let mut art_id: Vec<u8> = Vec::with_capacity(sim.byten.len() * 2);
+    let mut sjuk_steg: Vec<u16> = Vec::with_capacity(sim.byten.len() * 2);
     let mut k_by = 0usize;
     let mut k_per_art = [0usize; 3];
     let total_start = sim.byten.iter().filter(|d| d.lev).count();
     let n_art_b_mal = if har_art_b { (total_start * 350) / 900 } else { 0 };
+    let tillagg_art_c = har_art_c && tva_skikt;
     for d in &sim.byten {
         if !d.lev { continue; }
-        // Jämnt fördelad rumsstart utan rumslig startbias (bit-identisk med ar0_v3–v5 när har_art_c == false)
-        let a_id: u8 = if har_art_c {
+        // Jämnt fördelad rumsstart utan rumslig startbias (bit-identisk med ar0_v3–v5 när har_art_c == false).
+        // Vid tillagg_art_c behålls ar0_v5:s fulla 550 Edmo + 350 Tric så T. rex startbiomassa inte sänks!
+        let a_id: u8 = if har_art_c && !tillagg_art_c {
             // Parvis cyklisk fördelning (k_by / 2) så varje art får exakt 50 % honor / 50 % hanar och jämn rumsstart
             match (k_by / 2) % 6 {
                 0 | 2 | 4 => 0, // 50,0 % Edmontosaurus (450)
@@ -17353,7 +17421,34 @@ fn kor_flerart_med_param_cb(
             egen_rng: Rng::new(d.uid ^ skift), e_fore_steg: e0, senaste_skada: 0.0, antal_overlevda_bett: 0, mor_uid: 0, far_uid: 0,
         });
         art_id.push(a_id);
+        sjuk_steg.push(0);
         k_by += 1;
+    }
+    if tillagg_art_c && !sim.land_rutor.is_empty() {
+        let n_c_start = 150usize;
+        let land_len = sim.land_rutor.len();
+        let kr_c = kroppar[2];
+        for kc in 0..n_c_start {
+            let (ci, cj) = sim.land_rutor[(kc * land_len) / n_c_start];
+            let uid = sim.nasta_uid; sim.nasta_uid += 1;
+            let mut gen = bank.byten_gener[kc % bank.byten_gener.len()].clone();
+            if fri_st {
+                let (ne, np, nk) = P5_SYM_KLASSER[kc % P5_SYM_KLASSER.len()];
+                gen.n_dolda_enc = ne;
+                gen.n_dolda_pred = np;
+                gen.n_dolda_krit = nk;
+            }
+            let e0 = 120.0 * kr_c.e_dela_skala;
+            let age0 = (((kc * 17) % 180) as f64 * kr_c.max_liv_skala).round() as i64;
+            byten.push(Byte2397 {
+                lev: true, i: ci, j: cj, e: e0, age: age0, hona: (kc % 2) == 0,
+                markt: true, falsk_lukt: false, _uid: uid,
+                hj: ByteHjarna2397::Djup(Box::new(HjDjup::fran_gen(&gen, spec_b, uid ^ skift))),
+                egen_rng: Rng::new(uid ^ skift), e_fore_steg: e0, senaste_skada: 0.0, antal_overlevda_bett: 0, mor_uid: 0, far_uid: 0,
+            });
+            art_id.push(2);
+            sjuk_steg.push(0);
+        }
     }
 
     let mut djup_tr: Vec<Option<Box<HjDjup>>> = sim.trex.iter().enumerate().map(|(k, t)| {
@@ -17366,6 +17461,57 @@ fn kor_flerart_med_param_cb(
         }
         Some(Box::new(HjDjup::fran_gen(&g, spec_t, t.uid ^ skift ^ 0x2529_C0E0)))
     }).collect();
+
+    // Alt 2895 (Lean 4 D-43): Kadaver, vindburen asdoft, lokal smitta och asätaren *Didelphodon vorax*
+    const AS_E_START: f64 = 48.0;
+    const AS_E_DELA: f64 = 90.0;
+    const AS_E_TAK: f64 = 150.0;
+    const AS_KOST_STEG: f64 = 0.55;
+    const AS_TUGGA: f64 = 14.0;
+    let as_max_liv: i64 = ((LIV as f64) * 0.45).round().max(100.0) as i64;
+    let as_liten: i64 = ((LITEN as f64) * 0.40).round().max(40.0) as i64;
+    let kadaver_aktiv = sim.param.kadaver_aktiv;
+    let har_asatare = kadaver_aktiv && sim.param.start_asatare > 0;
+    let mut kadaver: Vec<Kadaver2895> = Vec::new();
+    let mut lukt_as = vec![0.0f64; if kadaver_aktiv { n } else { 0 }];
+    let mut smitta = vec![0.0f64; if kadaver_aktiv { n } else { 0 }];
+    let mut asatare: Vec<Asatare2895> = Vec::new();
+    if har_asatare && !sim.land_rutor.is_empty() {
+        let land_len = sim.land_rutor.len();
+        let n_as = sim.param.start_asatare;
+        for ka_i in 0..n_as {
+            let (ai, aj) = sim.land_rutor[(ka_i * land_len) / n_as];
+            let uid = sim.nasta_uid; sim.nasta_uid += 1;
+            let mut g = bank.trex_gener[ka_i % bank.trex_gener.len()].clone();
+            if fri_st {
+                let (ne, np, nk) = P5_SYM_KLASSER[ka_i % P5_SYM_KLASSER.len()];
+                g.n_dolda_enc = ne;
+                g.n_dolda_pred = np;
+                g.n_dolda_krit = nk;
+            }
+            asatare.push(Asatare2895 {
+                lev: true,
+                i: ai,
+                j: aj,
+                e: AS_E_START,
+                age: ((ka_i * 11) % 120) as i64,
+                uid,
+                hj: Box::new(HjDjup::fran_gen(&g, spec_t, uid ^ skift ^ 0x2895_A5A7)),
+                egen_rng: Rng::new(uid ^ skift ^ 0x2895_E6E4),
+                e_fore_steg: AS_E_START,
+                mor_uid: 0,
+                far_uid: 0,
+            });
+        }
+    }
+    let mut smitta_rng = Rng::new(fro ^ skift ^ 0x2895_5A17);
+    let mut utdod_asatare = false;
+    let (mut as_n_sum, mut as_n_cnt) = (0.0f64, 0u64);
+    let (mut kad_n_sum, mut kad_n_cnt) = (0.0f64, 0u64);
+    let (mut kad_aten_sum, mut kad_rutten_sum) = (0.0f64, 0.0f64);
+    let (mut kad_klara_n, mut kad_revben_n) = (0u64, 0u64);
+    let (mut smitta_med_sum, mut smitta_prov_n) = (0.0f64, 0u64);
+    let (mut sjuk_steg_n, mut dod_sjukdom_n) = (0u64, 0u64);
 
     let mut traff_rng = Rng::new(fro ^ skift ^ 0x2738_78AF);
     let mut fod_rng = Rng::new(fro ^ skift ^ 0x2738_F0D5);
@@ -17658,12 +17804,80 @@ fn kor_flerart_med_param_cb(
         // 3. Räkna agenter artvis & kontaktljudsfält per växtätarart
         let mut antal_art = [vec![0u16; n], vec![0u16; n], vec![0u16; n]];
         let mut antal_byte_tot = vec![0u16; n];
+        let mut byte_vikt = vec![0.0f64; if har_syn_vikt { n } else { 0 }];
         let mut antal_trex = vec![0u16; n];
         for (d, &a_id) in byten.iter().zip(art_id.iter()) {
             if d.lev {
                 let c = d.j * sim.b + d.i;
                 antal_art[a_id as usize][c] = antal_art[a_id as usize][c].saturating_add(1);
                 antal_byte_tot[c] = antal_byte_tot[c].saturating_add(1);
+                if har_syn_vikt {
+                    byte_vikt[c] += kroppar[a_id as usize].syn_vikt_trex;
+                }
+            }
+        }
+        // Alt 2895: Kadavermassa per ruta, vindburen asdoft `lukt_as` och lokal sjukdomssmitta `smitta`
+        let mut as_massa_ruta = vec![0.0f64; if kadaver_aktiv { n } else { 0 }];
+        if kadaver_aktiv {
+            let ant_as_nu = asatare.iter().filter(|a| a.lev).count();
+            if har_asatare && ant_as_nu == 0 { utdod_asatare = true; }
+            if i_eval {
+                as_n_sum += ant_as_nu as f64;
+                as_n_cnt += 1;
+                kad_n_sum += kadaver.len() as f64;
+                kad_n_cnt += 1;
+            }
+            for k in &kadaver {
+                if k.massa > 0.0 {
+                    as_massa_ruta[k.j * sim.b + k.i] += k.massa;
+                }
+            }
+            // Vindadvektion av asdoft (samma fysiska vind som lukt_rov/lukt_byte)
+            let (wx_d, wy_d) = DIR[(sim.vind_dir % 8) + 1];
+            let mut lukt_as_ny = vec![0.0f64; n];
+            let gam = sim.param.gamma_lukt;
+            let bet = sim.param.beta_vind;
+            for j in 0..sim.h {
+                for i in 0..sim.b {
+                    let c = j * sim.b + i;
+                    let ui = (i as i32 - wx_d).rem_euclid(sim.b as i32) as usize;
+                    let uj = (j as i32 - wy_d).rem_euclid(sim.h as i32) as usize;
+                    let uc = uj * sim.b + ui;
+                    let utslapp = (as_massa_ruta[c] / 120.0).min(1.5) * 0.70;
+                    lukt_as_ny[c] = lukt_steg_scalar(gam, bet, lukt_as[c], lukt_as[uc], utslapp).clamp(0.0, 2.0);
+                }
+            }
+            lukt_as = lukt_as_ny;
+
+            // Lokal smitta: avklingning (0,80) + utsläpp från ruttnande kött (alder >= 4 och kvar_andel > 0,08;
+            // Benrester ger exakt 0 utsläpp enligt Lean 4 D-43!) + mild smittspridning från sjuka växtätare.
+            let mut smitta_utslapp = vec![0.0f64; n];
+            for k in &kadaver {
+                let kvar_and = (k.massa / k.start_massa.max(1.0)).clamp(0.0, 1.0);
+                if k.alder_steg >= 4 && kvar_and > 0.08 {
+                    let c0 = k.j * sim.b + k.i;
+                    smitta_utslapp[c0] += 0.0032 * k.massa;
+                    for dir_k in 1..A_N {
+                        let (ni, nj) = sim.granne(k.i, k.j, dir_k);
+                        smitta_utslapp[nj * sim.b + ni] += 0.0009 * k.massa;
+                    }
+                }
+            }
+            for (idx_d, d) in byten.iter().enumerate() {
+                if d.lev && sjuk_steg[idx_d] > 0 {
+                    smitta_utslapp[d.j * sim.b + d.i] += 0.012;
+                }
+            }
+            for c in 0..n {
+                smitta[c] = smitta_steg_cell(0.80, smitta[c], smitta_utslapp[c]);
+            }
+            if i_eval && st % 18 == 0 {
+                let mut sm_s = 0.0;
+                for &(li, lj) in &sim.land_rutor {
+                    sm_s += smitta[lj * sim.b + li];
+                }
+                smitta_med_sum += sm_s / sim.land_rutor.len().max(1) as f64;
+                smitta_prov_n += 1;
             }
         }
         for t in &sim.trex {
@@ -17820,7 +18034,11 @@ fn kor_flerart_med_param_cb(
         for idx_t in 0..sim.trex.len() {
             if !sim.trex[idx_t].lev { continue; }
             let (ti, tj, te, tvila) = (sim.trex[idx_t].i, sim.trex[idx_t].j, sim.trex[idx_t].e, sim.trex[idx_t].vila);
-            let s_t = sim.bygg_trex_sinnen(ti, tj, te, &antal_byte_tot, &antal_trex);
+            let s_t = if har_syn_vikt {
+                sim.bygg_trex_sinnen_vikt(ti, tj, te, &byte_vikt, &antal_trex)
+            } else {
+                sim.bygg_trex_sinnen(ti, tj, te, &antal_byte_tot, &antal_trex)
+            };
             let anfallsbar_nu = tvila <= 1;
             let (a, hj_kost) = {
                 let t = &mut sim.trex[idx_t];
@@ -17852,6 +18070,33 @@ fn kor_flerart_med_param_cb(
                     T2670_VANDRAR
                 };
                 djur_tillst_cb.insert(sim.trex[idx_t].uid, (till, -1, (dx as i8, dy as i8), sim.trex[idx_t].vila));
+            }
+        }
+        // 5b. Alt 2895: Asätaren *Didelphodon vorax* steg (exakt samma generiska HjDjup-hjärna, 0 artregler!)
+        if har_asatare {
+            for idx_a in 0..asatare.len() {
+                if !asatare[idx_a].lev { continue; }
+                let (ai, aj, ae) = (asatare[idx_a].i, asatare[idx_a].j, asatare[idx_a].e);
+                let s_a = sim.bygg_asatare_sinnen(ai, aj, ae / AS_E_DELA, &as_massa_ruta, &lukt_as, &antal_trex);
+                let (act, hj_k) = {
+                    let av = &mut asatare[idx_a];
+                    av.e_fore_steg = av.e;
+                    (av.hj.valj_lott(&s_a, &mut av.egen_rng).0, av.hj.energikostnad())
+                };
+                let (dx, dy) = DIR[act];
+                let ni = (ai as i32 + dx).rem_euclid(sim.b as i32) as usize;
+                let nj = (aj as i32 + dy).rem_euclid(sim.h as i32) as usize;
+                let nc = nj * sim.b + ni;
+                if sim.landandel[nc] > 0.0 && !matches!(sim.vatten[nc], hckarta::Vatten::Hav) {
+                    asatare[idx_a].i = ni;
+                    asatare[idx_a].j = nj;
+                }
+                let cell_efter = asatare[idx_a].j * sim.b + asatare[idx_a].i;
+                // Liten bakgrundsföda (musslor/småkryp vid vatten, Wilson m.fl. 2016) — strikt under baskostnad
+                // (0,38 < 0,55 + hj_k) så *Didelphodon* MÅSTE hitta och rensa riktiga kadaver för att överleva och föröka sig.
+                let bakgr = if sim.vatten_avst[cell_efter] <= 2 { 0.38 } else { 0.24 };
+                asatare[idx_a].e = (asatare[idx_a].e + bakgr - AS_KOST_STEG - hj_k).min(AS_E_TAK);
+                asatare[idx_a].age += 1;
             }
         }
         // Alt 2806 (Lean 4 D-40): Intraspecifik revirkonkurrens & passiv täthetsmätning för *T. rex*
@@ -18129,6 +18374,20 @@ fn kor_flerart_med_param_cb(
                         }
                     }
                     byten[mal].lev = false;
+                    if kadaver_aktiv {
+                        let m0 = kadaver_start_massa(b_json_art, true);
+                        kadaver.push(Kadaver2895 {
+                            uid: b_uid,
+                            art_id: b_json_art,
+                            i: ti,
+                            j: tj,
+                            start_massa: m0,
+                            massa: m0,
+                            alder_steg: 0,
+                            ben_steg: 0,
+                            sett_revben: false,
+                        });
+                    }
                     let vinst = kr.trex_dod_energi;
                     sim.trex[idx_t].e = (sim.trex[idx_t].e + vinst).min(e_tak);
                     jakt_vinst_steg[idx_t] += vinst;
@@ -18170,10 +18429,135 @@ fn kor_flerart_med_param_cb(
             }
         }
 
-        // 8. Växtätarbelöning, död och artskild parning/förökning
+        // 7b. Alt 2895 (Lean 4 D-43): Opportunistisk *T. rex*-asätning, *Didelphodon*-asätning
+        // samt gradvis kadavernedbrytning (`farsk -> halvaten -> revben_skelett -> benrester`).
+        if kadaver_aktiv && !kadaver.is_empty() {
+            let mut kad_i_ruta: Vec<Vec<usize>> = vec![Vec::new(); n];
+            for (ki, k) in kadaver.iter().enumerate() {
+                if k.massa > 0.0 {
+                    kad_i_ruta[k.j * sim.b + k.i].push(ki);
+                }
+            }
+            // 7b.1 Opportunistisk asätning för hungrig *T. rex* på färska/halvätna kadaver
+            // Fysisk åtkomstgräns: högst 25 % av ett kadavers startmassa kan ätas per steg så kroppen
+            // försvinner gradvis genom `farsk -> halvaten -> revben_skelett -> benrester` (0,25 < 0,35 - 0,08).
+            let mut kad_atet_steg = vec![0.0f64; kadaver.len()];
+            if sim.param.trex_as_aktiv {
+                for idx_t in 0..sim.trex.len() {
+                    if !sim.trex[idx_t].lev || sim.trex[idx_t].vila > 0 || jakt_vinst_steg[idx_t] > 0.0 {
+                        continue;
+                    }
+                    if sim.trex[idx_t].e >= sim.param.trex_e_dela * 1.35 {
+                        continue;
+                    }
+                    let c = sim.trex[idx_t].j * sim.b + sim.trex[idx_t].i;
+                    for &ki in &kad_i_ruta[c] {
+                        let k = &mut kadaver[ki];
+                        let tak_steg = (0.25 * k.start_massa - kad_atet_steg[ki]).max(0.0);
+                        if k.massa > 15.0 && k.alder_steg <= 24 && tak_steg > 1.0 {
+                            let atet = k.massa.min(32.0).min(tak_steg);
+                            k.massa = (k.massa - atet).max(0.0);
+                            kad_atet_steg[ki] += atet;
+                            let vinst = atet * 1.15;
+                            sim.trex[idx_t].e = (sim.trex[idx_t].e + vinst).min(e_tak);
+                            jakt_vinst_steg[idx_t] += vinst;
+                            sim.trex[idx_t].vila = 8;
+                            if i_eval { kad_aten_sum += atet; }
+                            break;
+                        }
+                    }
+                }
+            }
+            // 7b.2 Specialiserade asätare (*Didelphodon vorax*) rensar kadaver stegvis ända in på revbenen
+            if har_asatare {
+                let mut as_i_ruta: Vec<Vec<usize>> = vec![Vec::new(); n];
+                for (idx_a, a) in asatare.iter().enumerate() {
+                    if a.lev {
+                        as_i_ruta[a.j * sim.b + a.i].push(idx_a);
+                    }
+                }
+                for c in 0..n {
+                    let a_list = &as_i_ruta[c];
+                    let k_list = &kad_i_ruta[c];
+                    if a_list.is_empty() || k_list.is_empty() { continue; }
+                    let mut tillgang = 0.0f64;
+                    for &ki in k_list {
+                        let tak_steg = (0.25 * kadaver[ki].start_massa - kad_atet_steg[ki]).max(0.0);
+                        tillgang += kadaver[ki].massa.min(tak_steg);
+                    }
+                    if tillgang <= 1e-9 { continue; }
+                    let behov = AS_TUGGA * a_list.len() as f64;
+                    let taget_tot = tillgang.min(behov);
+                    let mut kvar_att_ta = taget_tot;
+                    for &ki in k_list {
+                        if kvar_att_ta <= 1e-12 { break; }
+                        let tak_steg = (0.25 * kadaver[ki].start_massa - kad_atet_steg[ki]).max(0.0);
+                        let ta = kadaver[ki].massa.min(tak_steg).min(kvar_att_ta);
+                        kadaver[ki].massa = (kadaver[ki].massa - ta).max(0.0);
+                        kad_atet_steg[ki] += ta;
+                        kvar_att_ta -= ta;
+                    }
+                    if i_eval { kad_aten_sum += taget_tot; }
+                    let per_as = taget_tot / a_list.len() as f64;
+                    for &idx_a in a_list {
+                        asatare[idx_a].e = (asatare[idx_a].e + per_as * 1.85).min(AS_E_TAK);
+                    }
+                }
+            }
+            // 7b.3 Mikrobiell förruttnelse, realistiska stadier (`revben_skelett`) och bortvittring av benrester
+            let rutten_takt = (0.014 + 0.0005 * temp_c_nu.max(0.0)).clamp(0.010, 0.038);
+            let mut k_keep = 0usize;
+            for ki in 0..kadaver.len() {
+                let mut k = kadaver[ki].clone();
+                k.alder_steg = k.alder_steg.saturating_add(1);
+                let kvar_fore = (k.massa / k.start_massa.max(1.0)).clamp(0.0, 1.0);
+                if kadaver_stadium(kvar_fore) == KadaverStadium::RevbenSkelett {
+                    k.sett_revben = true;
+                }
+                if kvar_fore > 0.08 {
+                    if k.alder_steg >= 4 {
+                        let m_efter = kadaver_steg_massa(k.massa, 0.0, rutten_takt);
+                        if i_eval { kad_rutten_sum += (k.massa - m_efter).max(0.0); }
+                        k.massa = m_efter;
+                    }
+                    let kvar_efter = (k.massa / k.start_massa.max(1.0)).clamp(0.0, 1.0);
+                    if kadaver_stadium(kvar_efter) == KadaverStadium::RevbenSkelett {
+                        k.sett_revben = true;
+                    }
+                } else {
+                    k.massa = 0.0;
+                    k.ben_steg = k.ben_steg.saturating_add(1);
+                }
+                if k.ben_steg < 35 {
+                    kadaver[k_keep] = k;
+                    k_keep += 1;
+                } else if i_eval {
+                    kad_klara_n += 1;
+                    if k.sett_revben { kad_revben_n += 1; }
+                }
+            }
+            kadaver.truncate(k_keep);
+        }
+
+        // 8. Växtätarbelöning, lokal smitta/sjukdom, död och artskild parning/förökning
         for idx_d in 0..byten.len() {
             if !byten[idx_d].lev { continue; }
             let a_id = art_id[idx_d] as usize;
+            let mut var_sjuk = false;
+            if kadaver_aktiv {
+                if sjuk_steg[idx_d] > 0 {
+                    var_sjuk = true;
+                    byten[idx_d].e -= 1.8 * kroppar[a_id].kost_steg_skala;
+                    sjuk_steg[idx_d] -= 1;
+                    if i_eval { sjuk_steg_n += 1; }
+                } else {
+                    let sm_c = smitta[byten[idx_d].j * sim.b + byten[idx_d].i];
+                    if sm_c > 0.03 && smitta_rng.f() < (0.15 * sm_c).min(0.35) {
+                        sjuk_steg[idx_d] = 12;
+                        var_sjuk = true;
+                    }
+                }
+            }
             let d = &mut byten[idx_d];
             let de = d.e - d.e_fore_steg;
             let w_eff = match d.hj { ByteHjarna2397::Djup(ref hj) => hj.gen.w_skada.max(0.0), _ => 0.0 };
@@ -18184,13 +18568,35 @@ fn kor_flerart_med_param_cb(
                 if i_eval {
                     dod_tot_art[a_id] += 1;
                     dod_age_art[a_id] += d.age.max(0) as u64;
+                    if d.e <= 0.0 && var_sjuk {
+                        dod_sjukdom_n += 1;
+                    }
                     if let ByteHjarna2397::Djup(ref hj) = d.hj {
                         bkr_n[a_id] += hj.lugn_krit_n; bkr_sy[a_id] += hj.lugn_krit_sy;
                         bkr_sy2[a_id] += hj.lugn_krit_sy2; bkr_se2[a_id] += hj.lugn_krit_se2;
                     }
                 }
+                if kadaver_aktiv {
+                    let ja = json_art_for(a_id);
+                    let m0 = kadaver_start_massa(ja, false);
+                    kadaver.push(Kadaver2895 {
+                        uid: d._uid,
+                        art_id: ja,
+                        i: d.i,
+                        j: d.j,
+                        start_massa: m0,
+                        massa: m0,
+                        alder_steg: 0,
+                        ben_steg: 0,
+                        sett_revben: false,
+                    });
+                }
                 if har_cb {
-                    let orsak = if d.e <= 0.0 { "svalt" } else { "alder" };
+                    let orsak = if d.e <= 0.0 {
+                        if var_sjuk { "sjukdom" } else { "svalt" }
+                    } else {
+                        "alder"
+                    };
                     dod_ack.push(Dodsfall2670 {
                         steg: steg_efter,
                         uid: d._uid,
@@ -18253,7 +18659,9 @@ fn kor_flerart_med_param_cb(
             nya_a.push(mor_art);
         }
         byten.extend(nya_d);
+        let n_nya = nya_a.len();
         art_id.extend(nya_a);
+        sjuk_steg.resize(sjuk_steg.len() + n_nya, 0);
         if byten.len() > 6000 {
             let mut k_keep = 0usize;
             for idx_k in 0..byten.len() {
@@ -18261,12 +18669,14 @@ fn kor_flerart_med_param_cb(
                     if k_keep != idx_k {
                         byten.swap(k_keep, idx_k);
                         art_id.swap(k_keep, idx_k);
+                        sjuk_steg.swap(k_keep, idx_k);
                     }
                     k_keep += 1;
                 }
             }
             byten.truncate(k_keep);
             art_id.truncate(k_keep);
+            sjuk_steg.truncate(k_keep);
         }
 
         // 9. T. rex belöning, död, förökning & golv
@@ -18293,6 +18703,21 @@ fn kor_flerart_med_param_cb(
                     if sim.trex[idx_t].e <= 0.0 { tr_dod_svalt += 1; }
                 }
                 sim.trex[idx_t].lev = false;
+                if kadaver_aktiv {
+                    let t = &sim.trex[idx_t];
+                    let m0 = kadaver_start_massa(1, false);
+                    kadaver.push(Kadaver2895 {
+                        uid: t.uid,
+                        art_id: 1,
+                        i: t.i,
+                        j: t.j,
+                        start_massa: m0,
+                        massa: m0,
+                        alder_steg: 0,
+                        ben_steg: 0,
+                        sett_revben: false,
+                    });
+                }
                 // Alt 2821: T. rex dödsfall syns i kartbilden som i ar0_v1/v2 (bara loggning, inget slumptal)
                 if har_cb {
                     let t = &sim.trex[idx_t];
@@ -18388,6 +18813,53 @@ fn kor_flerart_med_param_cb(
             }
             sim.trex.truncate(k_keep);
             djup_tr.truncate(k_keep);
+        }
+        // 9b. Alt 2895: *Didelphodon vorax* belöning, död och fri förökning (0 tak/golv, 0 hjärnregler!)
+        if har_asatare {
+            let mut nya_as: Vec<Asatare2895> = Vec::new();
+            for idx_a in 0..asatare.len() {
+                if !asatare[idx_a].lev { continue; }
+                let r_a = asatare[idx_a].e - asatare[idx_a].e_fore_steg;
+                asatare[idx_a].hj.ge_beloning(r_a);
+                if asatare[idx_a].e <= 0.0 || asatare[idx_a].age >= as_max_liv {
+                    asatare[idx_a].lev = false;
+                    let m0 = kadaver_start_massa(4, false);
+                    kadaver.push(Kadaver2895 {
+                        uid: asatare[idx_a].uid,
+                        art_id: 4,
+                        i: asatare[idx_a].i,
+                        j: asatare[idx_a].j,
+                        start_massa: m0,
+                        massa: m0,
+                        alder_steg: 0,
+                        ben_steg: 0,
+                        sett_revben: false,
+                    });
+                } else if asatare[idx_a].age >= as_liten && asatare[idx_a].e >= AS_E_DELA {
+                    let e_fore = asatare[idx_a].e;
+                    asatare[idx_a].e = e_fore * 0.48;
+                    let barn_e = e_fore * 0.45;
+                    let uid = sim.nasta_uid; sim.nasta_uid += 1;
+                    let g_ny = GenDjup::arv(&asatare[idx_a].hj.gen, &asatare[idx_a].hj.gen, uid, spec_t);
+                    nya_as.push(Asatare2895 {
+                        lev: true,
+                        i: asatare[idx_a].i,
+                        j: asatare[idx_a].j,
+                        e: barn_e,
+                        age: 0,
+                        uid,
+                        hj: Box::new(HjDjup::fran_gen(&g_ny, spec_t, uid ^ skift ^ 0x2895_A5A7)),
+                        egen_rng: Rng::new(uid ^ skift ^ 0x2895_E6E4),
+                        e_fore_steg: barn_e,
+                        mor_uid: asatare[idx_a].uid,
+                        far_uid: asatare[idx_a].uid,
+                    });
+                }
+            }
+            asatare.extend(nya_as);
+            if asatare.len() > 1000 {
+                asatare.retain(|a| a.lev);
+            }
         }
 
         // 10. Växtprov var 18:e steg under eval
@@ -18562,6 +19034,16 @@ fn kor_flerart_med_param_cb(
     let n_art_b_slut = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 1).count();
     let n_art_c_slut = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 2).count();
     let n_trex_slut = sim.trex.iter().filter(|t| t.lev).count();
+    let n_asatare_slut = asatare.iter().filter(|a| a.lev).count();
+    let asatare_n_snitt = if n_asatare_slut > 0 {
+        asatare.iter().filter(|a| a.lev).map(|a| a.hj.aktiva_dolda_neuroner() as f64).sum::<f64>()
+            / n_asatare_slut as f64
+    } else {
+        0.0
+    };
+    let steg_alla_byten = (steg_art[0] + steg_art[1] + steg_art[2]).max(1) as f64;
+    let dod_alla_byten = (dod_tot_art[0] + dod_tot_art[1] + dod_tot_art[2]).max(1) as f64;
+    let kad_massa_tot = kad_aten_sum + kad_rutten_sum;
 
     Ok(TreArtUtfall2738 {
         fro,
@@ -18666,6 +19148,16 @@ fn kor_flerart_med_param_cb(
         art_c_v_andel_snitt: if har_art_c { v_and_art_sum[2] / steg_art[2].max(1) as f64 } else { 0.0 },
         v_mark_medel_pct: if tva_skikt { 100.0 * v_mark_med_sum / vp } else { 0.0 },
         v_hog_medel_pct: if tva_skikt { 100.0 * v_hog_med_sum / vp } else { 0.0 },
+        n_asatare_slut,
+        utdod_asatare,
+        asatare_medel: if as_n_cnt > 0 { as_n_sum / as_n_cnt as f64 } else { 0.0 },
+        asatare_neuroner_snitt: asatare_n_snitt,
+        kadaver_antal_medel: if kad_n_cnt > 0 { kad_n_sum / kad_n_cnt as f64 } else { 0.0 },
+        kadaver_atna_andel_pct: if kad_massa_tot > 1e-9 { 100.0 * kad_aten_sum / kad_massa_tot } else { 0.0 },
+        kadaver_revben_sedda_pct: if kad_klara_n > 0 { 100.0 * kad_revben_n as f64 / kad_klara_n as f64 } else { 0.0 },
+        smitta_medel: if smitta_prov_n > 0 { smitta_med_sum / smitta_prov_n as f64 } else { 0.0 },
+        sjuk_steg_andel_pct: if kadaver_aktiv { 100.0 * sjuk_steg_n as f64 / steg_alla_byten } else { 0.0 },
+        dod_sjukdom_andel_pct: if kadaver_aktiv { 100.0 * dod_sjukdom_n as f64 / dod_alla_byten } else { 0.0 },
         sek: t0.elapsed().as_secs_f64(),
     })
 }
@@ -19588,6 +20080,119 @@ pub fn kora_fyrart2894(
             m(|r| r.edmo_liv_ar), m(|r| r.art_b_liv_ar), m(|r| r.art_c_liv_ar),
             m(|r| r.v_mark_medel_pct), m(|r| r.v_hog_medel_pct), m(|r| r.v_and_medel_pct),
             m(|r| r.edmo_neuroner_snitt), m(|r| r.art_b_neuroner_snitt), m(|r| r.art_c_neuroner_snitt), m(|r| r.trex_neuroner_snitt),
+            m(|r| r.edmo_klump_index), m(|r| r.edmo_by_r2), m(|r| r.art_b_by_r2), m(|r| r.art_c_by_r2),
+            m(|r| r.vmat_auc),
+        ));
+    }
+    Ok(s)
+}
+
+/// Alt 2895 (Lean 4 D-43): Verkliga kadaver med stegvis nedbrytning (`farsk -> halvaten -> revben_skelett -> benrester`),
+/// mikrobiell förruttnelse, lokal sjukdomssmitta och autentisk Hell Creek-asätare (*Didelphodon vorax*, Wilson m.fl. 2016)
+/// plus opportunistisk *T. rex*-asätning i tvåskikts-fyrartsvärlden (`0` handkodade hjärnregler).
+pub fn kora_femart2895(
+    fron: &[u64],
+    bank_fil: &Path,
+    ar: i64,
+    tradar: usize,
+    ra_ut: Option<&Path>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let bank = las_ar0_bank(bank_fil)?;
+    let skift = 0x2895_A800u64;
+    let mut p_bas = param_ar0_v5();
+    p_bas.vaxt_tva_skikt = true;
+
+    let mut p_utan = p_bas;
+    p_utan.kadaver_aktiv = true;
+    p_utan.start_asatare = 0;
+    p_utan.trex_as_aktiv = false;
+
+    let mut p_med = p_bas;
+    p_med.kadaver_aktiv = true;
+    p_med.start_asatare = 90;
+    p_med.trex_as_aktiv = true;
+
+    let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+    let kb = Some(VaxtatareKropp::triceratops_v2());
+    let kc = Some(VaxtatareKropp::thescelosaurus_2skikt());
+    let armar: [(&str, B2Param); 3] = [
+        ("Bas_FyrArt_2skikt", p_bas),
+        ("Kadaver_UtanAsatare", p_utan),
+        ("FemArt_Didelphodon", p_med),
+    ];
+    let mut jobb: Vec<(u64, String, B2Param)> = Vec::new();
+    for &fro in fron {
+        for &(nm, par) in &armar {
+            jobb.push((fro, nm.to_string(), par));
+        }
+    }
+    let totalt = jobb.len();
+    let nasta = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let ut_arc: Arc<std::sync::Mutex<Result<Vec<TreArtUtfall2738>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let n_tr = tradar.max(1).min(totalt.max(1));
+
+    std::thread::scope(|sc| {
+        for _ in 0..n_tr {
+            let nasta = Arc::clone(&nasta);
+            let klara = Arc::clone(&klara);
+            let ut_arc = Arc::clone(&ut_arc);
+            let jobb_ref = &jobb;
+            let bank_ref = &bank;
+            sc.spawn(move || loop {
+                let idx = nasta.fetch_add(1, Ordering::Relaxed);
+                if idx >= jobb_ref.len() { break; }
+                let (fro, ref nm, par) = jobb_ref[idx];
+                let r = kor_flerart_med_param(fro, nm, bank_ref, par, true, ar, 20, ka, kb, kc, skift);
+                let done = klara.fetch_add(1, Ordering::Relaxed) + 1;
+                match r {
+                    Ok(u) => {
+                        eprintln!(
+                            "[Alt 2895 Asätare] {done}/{totalt}: frö {fro} {:20} | E={:4} B={:3} C={:4} T={:2}({:4.1}) D={:3}({:5.1}) | kad={:4.1} äten={:4.1}% revb={:5.1}% | sm={:.5} sjuk={:4.2}% sdod={:4.1}% | vM={:4.1}% vH={:4.1}% | R2={:.3}/{:.3}/{:.3} vmAUC={:.3} ({:.1}s)",
+                            u.arm,
+                            u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
+                            u.n_asatare_slut, u.asatare_medel,
+                            u.kadaver_antal_medel, u.kadaver_atna_andel_pct, u.kadaver_revben_sedda_pct,
+                            u.smitta_medel, u.sjuk_steg_andel_pct, u.dod_sjukdom_andel_pct,
+                            u.v_mark_medel_pct, u.v_hog_medel_pct,
+                            u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc, u.sek
+                        );
+                        if let Ok(mut g) = ut_arc.lock() {
+                            if let Ok(ref mut v) = *g { v.push(u); }
+                        }
+                    }
+                    Err(e) => {
+                        if let Ok(mut g) = ut_arc.lock() { *g = Err(e); }
+                    }
+                }
+            });
+        }
+    });
+
+    let mut alla = ut_arc.lock().map_err(|_| "lås")?.clone()?;
+    alla.sort_by(|a, b| a.arm.cmp(&b.arm).then_with(|| a.fro.cmp(&b.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv {}: {e}", p.display()))?;
+    }
+    let mut s = format!("# Alt 2895 Femartsvärld med kadaver, revben/skelett, smitta och Didelphodon vorax (ar={ar}, eval=20..{ar}, {:.1} s)\n", t0.elapsed().as_secs_f64());
+    for &(nm, _) in &armar {
+        let del: Vec<&TreArtUtfall2738> = alla.iter().filter(|r| r.arm == nm).collect();
+        if del.is_empty() { continue; }
+        let nf = del.len() as f64;
+        let m = |f: fn(&TreArtUtfall2738) -> f64| del.iter().map(|r| f(r)).sum::<f64>() / nf;
+        s.push_str(&format!(
+            "  {:20}: E={:6.1} B={:5.1} C={:5.1} T={:4.1}({:4.1}) D={:5.1}({:5.1}) | kad={:4.1} äten={:4.1}% revb={:5.1}% | sm={:.5} sjuk={:4.2}% sdod={:4.1}% | vM={:4.1}% vH={:4.1}% | kl={:.2}x R2={:.3}/{:.3}/{:.3} vmAUC={:.3}\n",
+            nm,
+            m(|r| r.n_edmo_slut as f64), m(|r| r.n_art_b_slut as f64), m(|r| r.n_art_c_slut as f64),
+            m(|r| r.n_trex_slut as f64), m(|r| r.trex_medel),
+            m(|r| r.n_asatare_slut as f64), m(|r| r.asatare_medel),
+            m(|r| r.kadaver_antal_medel), m(|r| r.kadaver_atna_andel_pct), m(|r| r.kadaver_revben_sedda_pct),
+            m(|r| r.smitta_medel), m(|r| r.sjuk_steg_andel_pct), m(|r| r.dod_sjukdom_andel_pct),
+            m(|r| r.v_mark_medel_pct), m(|r| r.v_hog_medel_pct),
             m(|r| r.edmo_klump_index), m(|r| r.edmo_by_r2), m(|r| r.art_b_by_r2), m(|r| r.art_c_by_r2),
             m(|r| r.vmat_auc),
         ));
@@ -22502,5 +23107,73 @@ mod tests {
         assert!(!u_fyr.utdod_edmo && !u_fyr.utdod_art_b && !u_fyr.utdod_art_c && !u_fyr.utdod_trex, "utdöd art i 4-art 2-skikt");
         assert!(u_fyr.v_mark_medel_pct < u_fyr.v_hog_medel_pct, "markskiktet ska betas hårdare än högre buskskiktet när Thesc bara når 0–1 m");
         assert!(u_fyr.n_edmo_slut >= 400 && u_fyr.n_art_b_slut >= 300 && u_fyr.n_art_c_slut >= 150 && u_fyr.n_art_c_slut <= 950 && u_fyr.n_trex_slut >= 12, "obalanserad 4-artsstam på frö 261");
+    }
+
+    /// Prov 58 (Alt 2895, Lean 4 D-43): Verifierar kadaverstadier (`farsk -> halvaten -> revben_skelett -> benrester`),
+    /// lokal smittokontraktion samt 30-års kausalt rökprov på övningskartan frö 261 (Utan asätare mot Med Didelphodon).
+    #[test]
+    fn alt2895_kadaver_smitta_och_didelphodon_rokprov_pa_fro261() {
+        use crate::skedeb2::{kadaver_stadium, kadaver_steg_massa, smitta_steg_cell, KadaverStadium};
+        // 1. D-43-invarianter: alla 4 visuella stadier + snabbare nedbrytning och lägre smitta med asätare
+        assert_eq!(kadaver_stadium(0.95), KadaverStadium::Farsk);
+        assert_eq!(kadaver_stadium(0.55), KadaverStadium::Halvaten);
+        assert_eq!(kadaver_stadium(0.20), KadaverStadium::RevbenSkelett);
+        assert_eq!(kadaver_stadium(0.05), KadaverStadium::Benrester);
+        let m_utan = kadaver_steg_massa(120.0, 0.0, 0.03);
+        let m_med = kadaver_steg_massa(120.0, 14.0, 0.03);
+        assert!(m_med < m_utan && m_med >= 0.0);
+        assert!(smitta_steg_cell(0.82, 0.5, 0.0) < 0.5);
+
+        // 2. 30-års kausalt rökprov på frö 261 (UtanAsatare vs MedDidelphodon) i 2 trådar
+        let bank_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/ar0-grundare-v1.json");
+        let bank = las_ar0_bank(&bank_path).expect("las ar0 bank");
+        let mut p_utan = param_ar0_v5();
+        p_utan.vaxt_tva_skikt = true;
+        p_utan.kadaver_aktiv = true;
+        p_utan.start_asatare = 0;
+        p_utan.trex_as_aktiv = false;
+        let mut p_med = p_utan;
+        p_med.start_asatare = 90;
+        p_med.trex_as_aktiv = true;
+
+        let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+        let kb = Some(VaxtatareKropp::triceratops_v2());
+        let kc = Some(VaxtatareKropp::thescelosaurus_2skikt());
+        let specs = [("UtanAsatare", p_utan), ("MedDidelph", p_med)];
+        let utfall: Vec<(&str, TreArtUtfall2738)> = std::thread::scope(|sc| {
+            let hs: Vec<_> = specs
+                .iter()
+                .map(|&(nm, par)| {
+                    let bank_ref = &bank;
+                    sc.spawn(move || {
+                        (
+                            nm,
+                            kor_flerart_med_param(261, nm, bank_ref, par, true, 30, 10, ka, kb, kc, 0x2895_0058).expect(nm),
+                        )
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().expect("tråd")).collect()
+        });
+        for (nm, u) in &utfall {
+            eprintln!(
+                "Prov 58 (frö 261, 30 år, {:11}): E={:4} B={:3} C={:4} T={:2}({:4.1}) D={:3}({:5.1}) | kad={:4.1} äten={:4.1}% revb={:5.1}% | sm={:.5} sjuk={:4.2}% sdod={:4.1}% | vM={:4.1}% vH={:4.1}% | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1}/{:4.1} | R2={:.3}/{:.3}/{:.3} vmAUC={:.3}",
+                nm,
+                u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
+                u.n_asatare_slut, u.asatare_medel,
+                u.kadaver_antal_medel, u.kadaver_atna_andel_pct, u.kadaver_revben_sedda_pct,
+                u.smitta_medel, u.sjuk_steg_andel_pct, u.dod_sjukdom_andel_pct,
+                u.v_mark_medel_pct, u.v_hog_medel_pct,
+                u.edmo_neuroner_snitt, u.art_b_neuroner_snitt, u.art_c_neuroner_snitt, u.trex_neuroner_snitt, u.asatare_neuroner_snitt,
+                u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc
+            );
+        }
+        let (_, u_utan) = &utfall[0];
+        let (_, u_med) = &utfall[1];
+        assert!(!u_med.utdod_edmo && !u_med.utdod_art_b && !u_med.utdod_art_c && !u_med.utdod_trex && !u_med.utdod_asatare, "utdöd art i femart");
+        assert!(u_med.n_asatare_slut >= 20, "Didelphodon-stammen för liten ({})", u_med.n_asatare_slut);
+        assert!(u_med.smitta_medel < u_utan.smitta_medel, "asätare ska sänka lokal smitta ({:.5} < {:.5})", u_med.smitta_medel, u_utan.smitta_medel);
+        assert!(u_med.kadaver_atna_andel_pct >= 20.0, "asätare ska äta minst 20 % av kadavermassan ({:.1} %)", u_med.kadaver_atna_andel_pct);
+        assert!(u_med.kadaver_revben_sedda_pct >= 50.0, "kadaver ska passera revben/skelett-stadiet ({:.1} %)", u_med.kadaver_revben_sedda_pct);
     }
 }
