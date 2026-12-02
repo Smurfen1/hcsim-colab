@@ -207,6 +207,17 @@ pub struct B2Param {
     /// Alt 2851: Valfri överskrivning av hjärnans energikostnad `κ` (`< 0.0` = använd standard `KAPPA_ENERGI_LAST`).
     #[serde(default = "default_hj_kappa_override")]
     pub hj_kappa_override: f64,
+    /// Alt 2894 (Lean 4 D-42): Två vertikala växtskikt (`v_mark` 0–1 m ormbunkar/örter + `v_hog` 1–5 m buskar/kronor)
+    /// med exakt mass- och produktionsbevarande uppdelning (`false` = 100 % bit-identiskt nuläge).
+    #[serde(default)]
+    pub vaxt_tva_skikt: bool,
+}
+
+/// Alt 2894 (Lean 4 D-42): Andel av växtligheten i markskiktet (0–1 m ormbunkar/örter) som funktion av krontäcke `kron ∈ [0, 1]`.
+/// Strikt i `[0,40, 0,70]`: öppna gläntor har 70 % markskikt / 30 % högre buskskikt, tät skog har 40 % markskikt / 60 % högre busk- och kronskikt.
+#[inline]
+pub fn mark_skikt_andel(kron: f64) -> f64 {
+    (0.70 - 0.30 * kron.clamp(0.0, 1.0)).clamp(0.40, 0.70)
 }
 
 fn default_hj_kappa_override() -> f64 { -1.0 }
@@ -362,10 +373,11 @@ impl B2Param {
             trex_autentisk_livscykel: false,
             hj_fri_storlek: false,
             hj_kappa_override: -1.0,
+            vaxt_tva_skikt: false,
         }
     }
 
-    /// Alt 2724 (blindvaliderad 5/5 i Alt 2719 på 271–275): frodig naturlig beteskurva (~46 % gräs) +
+    /// Alt 2724 (blindvaliderad 5/5 i Alt 2719 på 271–275): frodig naturlig beteskurva (~46 % växtlighet) +
     /// naturliga flockfördelar (delad vaksamhet + lokal grannvarning + kontaktläten över 1 km).
     /// 0 handkodade flockregler i hjärnan.
     pub fn v3_flock_n10() -> Self {
@@ -415,6 +427,7 @@ impl Default for B2Param {
             trex_autentisk_livscykel: false,
             hj_fri_storlek: false,
             hj_kappa_override: -1.0,
+            vaxt_tva_skikt: false,
         }
     }
 }
@@ -3695,18 +3708,47 @@ impl SimB2 {
         ljud_egen: &[f64],
         antal_trex: &[u16],
     ) -> [f64; S_B2] {
+        self.bygg_byte_sinnen_med_ljud_och_v(
+            i,
+            j,
+            energi_norm,
+            antal_egen,
+            ljud_egen,
+            antal_trex,
+            &self.v,
+            &self.vmax,
+            self.vmax_ref,
+        )
+    }
+
+    /// Alt 2894 (Lean 4 D-42): Artgeneriska 57-kanaliga växtätarsinnen över djurets eget nåbara
+    /// växtskikt (`v_syn`, `vmax_syn`, `vmax_syn_ref`). Identisk med `bygg_byte_sinnen_med_ljud`
+    /// när `v_syn = &self.v`, `vmax_syn = &self.vmax`, `vmax_syn_ref = self.vmax_ref`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bygg_byte_sinnen_med_ljud_och_v(
+        &self,
+        i: usize,
+        j: usize,
+        energi_norm: f64,
+        antal_egen: &[u16],
+        ljud_egen: &[f64],
+        antal_trex: &[u16],
+        v_syn: &[f64],
+        vmax_syn: &[f64],
+        vmax_syn_ref: f64,
+    ) -> [f64; S_B2] {
         let mut s = [0.0; S_B2];
         let (wx, wy) = vind_vektor(self.vind_dir);
         let kall_r = self.param.flock_kall_radie;
         for k in 0..A_N {
             let (ni, nj) = self.granne(i, j, k);
             let c = self.idx(ni, nj);
-            let vmax_c = self.vmax[c].max(1.0);
+            let vmax_c = vmax_syn[c].max(1.0);
             s[k] = if self.param.vaxt_flackighet > 0.0 {
-                let f_abs = (self.v[c] / self.vmax_ref.max(1.0)).max(0.0);
+                let f_abs = (v_syn[c] / vmax_syn_ref.max(1.0)).max(0.0);
                 f_abs / (f_abs + 0.5)
             } else {
-                self.v[c] / vmax_c
+                v_syn[c] / vmax_c
             };
             s[9 + k] = if kall_r > 0 {
                 let (dx_k, dy_k) = DIR[k];

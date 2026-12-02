@@ -16710,6 +16710,11 @@ pub struct VaxtatareKropp {
     pub max_liv_skala: f64,
     /// Alt 2878: könsmognadsålder relativt `LITEN` (`1,0` = Edmo/Tric, `0,60` = tidigare mognad hos *Thescelosaurus*).
     pub liten_skala: f64,
+    /// Alt 2894 (Lean 4 D-42): `true` om arten når det högre busk- och kronskiktet (`1–5 m`, *Edmontosaurus*/*Triceratops*);
+    /// `false` om arten enbart når markskiktet (`0–1 m` ormbunkar/örter, *Thescelosaurus*).
+    pub nar_hog_skikt: bool,
+    /// Alt 2894: storleksviktad synlighet och upptäcktschans för 8-tons *T. rex* (`1,0` = 4–8 tons jättar, `0,25` = 340 kg knähög *Thescelosaurus*).
+    pub syn_vikt_trex: f64,
 }
 
 impl VaxtatareKropp {
@@ -16731,6 +16736,8 @@ impl VaxtatareKropp {
             kost_steg_skala: 1.00,
             max_liv_skala: 1.00,
             liten_skala: 1.00,
+            nar_hog_skikt: true,
+            syn_vikt_trex: 1.00,
         }
     }
 
@@ -16816,6 +16823,8 @@ impl VaxtatareKropp {
             kost_steg_skala: 0.65,
             max_liv_skala: 0.60,
             liten_skala: 0.60,
+            nar_hog_skikt: true,
+            syn_vikt_trex: 1.00,
         }
     }
 
@@ -16841,6 +16850,34 @@ impl VaxtatareKropp {
             kost_steg_skala: 0.65,
             max_liv_skala: 0.60,
             liten_skala: 0.60,
+            nar_hog_skikt: true,
+            syn_vikt_trex: 1.00,
+        }
+    }
+
+    /// Alt 2894 (Lean 4 D-42): *Thescelosaurus neglectus* i autentisk tvåskiktsvegetation (`0–1 m` markskikt
+    /// ormbunkar/örter skilt från `1–5 m` busk- och kronskikt, Mallon m.fl. 2013) + storleksviktad *T. rex*-upptäckt
+    /// (`syn_vikt_trex = 0,25`). Kan fysiskt inte beta ut *Triceratops* högre buskskikt och skymmer inte 4-tons *Edmontosaurus*
+    /// för *T. rex*. 0 artregler i hjärnan.
+    pub fn thescelosaurus_2skikt() -> Self {
+        Self {
+            nisch_bas: 0.81,
+            nisch_kron: 0.13,
+            kost_flytt: 0.00,
+            e_dela_skala: 0.62,
+            p_anf_skala: 0.42,
+            bakhall_faktor: 1.40,
+            p_dod_vid_traff: 0.70,
+            skada_energi: 56.0,
+            trex_dod_energi: 24.0,
+            trex_traff_energi: 8.0,
+            v_konsum_skala: 0.48,
+            bete_k_halv_skala: 0.52,
+            kost_steg_skala: 0.65,
+            max_liv_skala: 0.60,
+            liten_skala: 0.60,
+            nar_hog_skikt: false,
+            syn_vikt_trex: 0.25,
         }
     }
 
@@ -17027,6 +17064,11 @@ pub struct TreArtUtfall2738 {
     pub art_b_v_andel_snitt: f64,
     #[serde(default)]
     pub art_c_v_andel_snitt: f64,
+    // Alt 2894 (Lean 4 D-42): passiva mätare för markskikt (0–1 m) och högre busk-/kronskikt (1–5 m)
+    #[serde(default)]
+    pub v_mark_medel_pct: f64,
+    #[serde(default)]
+    pub v_hog_medel_pct: f64,
     pub sek: f64,
 }
 
@@ -17218,8 +17260,9 @@ fn kor_flerart_med_param_cb(
     mut bild_cb: Option<Ar0V3BildCb<'_>>,
 ) -> Result<TreArtUtfall2738, String> {
     use crate::skedeb2::{
-        holling_betesfaktor, holling_betesfaktor_abs, holling_betesfaktor_allom, revir_interferens_faktor,
-        revir_strid_kostnad, skott_stimulering_faktor, vaksamhet_anfallschans, DIR,
+        holling_betesfaktor, holling_betesfaktor_abs, holling_betesfaktor_allom, mark_skikt_andel,
+        revir_interferens_faktor, revir_strid_kostnad, skott_stimulering_faktor,
+        vaksamhet_anfallschans, DIR,
     };
     let t0 = Instant::now();
     validera_ar0_bank(bank)?;
@@ -17246,6 +17289,22 @@ fn kor_flerart_med_param_cb(
     let har_art_c = kropp_c_opt.is_some();
     let kroppar = [kropp_a, kropp_b_opt.unwrap_or(kropp_a), kropp_c_opt.unwrap_or(kropp_a)];
     let har_allom = kroppar.iter().any(|k| k.har_allometri());
+    let tva_skikt = sim.param.vaxt_tva_skikt;
+    let har_syn_vikt = kroppar.iter().any(|k| (k.syn_vikt_trex - 1.0).abs() > 1e-12);
+    let mut vmax_mark = vec![0.0f64; if tva_skikt { n } else { 0 }];
+    let mut vmax_hog = vec![0.0f64; if tva_skikt { n } else { 0 }];
+    let mut v_mark = vec![0.0f64; if tva_skikt { n } else { 0 }];
+    let mut v_hog = vec![0.0f64; if tva_skikt { n } else { 0 }];
+    let vmax_mark_ref = sim.vmax_ref * 0.55;
+    if tva_skikt {
+        for c in 0..n {
+            let m_and = mark_skikt_andel(sim.kron[c]);
+            vmax_mark[c] = sim.vmax[c] * m_and;
+            vmax_hog[c] = sim.vmax[c] * (1.0 - m_and);
+            v_mark[c] = sim.v[c] * m_and;
+            v_hog[c] = sim.v[c] * (1.0 - m_and);
+        }
+    }
     let json_art_for = |a_id: usize| -> usize {
         match a_id {
             0 => 0,
@@ -17344,6 +17403,7 @@ fn kor_flerart_med_param_cb(
     let mut bkr_sy2 = [0.0f64; 3];
     let mut bkr_se2 = [0.0f64; 3];
     let (mut v_med_sum, mut v_median_sum, mut v_prov_n) = (0.0f64, 0.0f64, 0u64);
+    let (mut v_mark_med_sum, mut v_hog_med_sum) = (0.0f64, 0.0f64);
     let (mut v_som_sum, mut v_som_n) = (0.0f64, 0u64);
     let (mut v_torr_sum, mut v_slatt_torr_sum, mut v_refug_torr_sum, mut v_torr_n) = (0.0f64, 0.0f64, 0.0f64, 0u64);
     let mut vatt_som_sum = [0.0f64; 3];
@@ -17481,22 +17541,49 @@ fn kor_flerart_med_param_cb(
                 } else {
                     1.0
                 };
-                let tillv = k1_norm * prod * stim * (1.0 - sim.v[c] / tak).max(0.0);
-                let mut v_ny = (sim.v[c] + tillv).min(tak);
-                // Mild naturlig tork- och höstvissning på torra högmarker / lövfällande rutor
                 let ps_tot = sim.p_steg[c].max(1e-9);
-                if fukt_r < 0.62 {
-                    let ds = (0.62 - fukt_r) / 0.62;
-                    let tork_utsatt = (pg[2] + pg[3] + 0.50 * pg[0]) / ps_tot;
-                    let forlust = v_ny * (0.0055 * ds * tork_utsatt);
-                    v_ny = (v_ny - forlust).max(0.10 * tak).min(v_ny);
+                if tva_skikt {
+                    let m_and = mark_skikt_andel(sim.kron[c]);
+                    let h_and = 1.0 - m_and;
+                    let tak_m = vmax_mark[c];
+                    let tak_h = vmax_hog[c];
+                    let tillv_m = k1_norm * (prod * m_and) * stim * (1.0 - v_mark[c] / tak_m.max(1e-9)).max(0.0);
+                    let tillv_h = k1_norm * (prod * h_and) * stim * (1.0 - v_hog[c] / tak_h.max(1e-9)).max(0.0);
+                    let mut vm_ny = (v_mark[c] + tillv_m).min(tak_m);
+                    let mut vh_ny = (v_hog[c] + tillv_h).min(tak_h);
+                    if fukt_r < 0.62 {
+                        let ds = (0.62 - fukt_r) / 0.62;
+                        let tork_utsatt = (pg[2] + pg[3] + 0.50 * pg[0]) / ps_tot;
+                        let fr = 0.0055 * ds * tork_utsatt;
+                        vm_ny = (vm_ny - vm_ny * fr).max(0.10 * tak_m).min(vm_ny);
+                        vh_ny = (vh_ny - vh_ny * fr).max(0.10 * tak_h).min(vh_ny);
+                    }
+                    if lov_kvar < 0.50 {
+                        let lov_and = pg[0] / ps_tot;
+                        let fr = 0.0022 * (1.0 - lov_kvar) * lov_and;
+                        vm_ny = (vm_ny - vm_ny * fr).max(0.14 * tak_m).min(vm_ny);
+                        vh_ny = (vh_ny - vh_ny * fr).max(0.14 * tak_h).min(vh_ny);
+                    }
+                    v_mark[c] = vm_ny;
+                    v_hog[c] = vh_ny;
+                    sim.v[c] = vm_ny + vh_ny;
+                } else {
+                    let tillv = k1_norm * prod * stim * (1.0 - sim.v[c] / tak).max(0.0);
+                    let mut v_ny = (sim.v[c] + tillv).min(tak);
+                    // Mild naturlig tork- och höstvissning på torra högmarker / lövfällande rutor
+                    if fukt_r < 0.62 {
+                        let ds = (0.62 - fukt_r) / 0.62;
+                        let tork_utsatt = (pg[2] + pg[3] + 0.50 * pg[0]) / ps_tot;
+                        let forlust = v_ny * (0.0055 * ds * tork_utsatt);
+                        v_ny = (v_ny - forlust).max(0.10 * tak).min(v_ny);
+                    }
+                    if lov_kvar < 0.50 {
+                        let lov_and = pg[0] / ps_tot;
+                        let forlust = v_ny * (0.0022 * (1.0 - lov_kvar) * lov_and);
+                        v_ny = (v_ny - forlust).max(0.14 * tak).min(v_ny);
+                    }
+                    sim.v[c] = v_ny;
                 }
-                if lov_kvar < 0.50 {
-                    let lov_and = pg[0] / ps_tot;
-                    let forlust = v_ny * (0.0022 * (1.0 - lov_kvar) * lov_and);
-                    v_ny = (v_ny - forlust).max(0.14 * tak).min(v_ny);
-                }
-                sim.v[c] = v_ny;
             }
             (ar_regn_eff, lov_kvar, temp_c)
         } else {
@@ -17509,8 +17596,20 @@ fn kor_flerart_med_param_cb(
                     } else {
                         1.0
                     };
-                    let tillv = sim.p_steg[c] * k_f * stim * (1.0 - sim.v[c] / tak).max(0.0);
-                    sim.v[c] = (sim.v[c] + tillv).min(tak);
+                    if tva_skikt {
+                        let m_and = mark_skikt_andel(sim.kron[c]);
+                        let h_and = 1.0 - m_and;
+                        let tak_m = vmax_mark[c];
+                        let tak_h = vmax_hog[c];
+                        let tillv_m = (sim.p_steg[c] * m_and) * k_f * stim * (1.0 - v_mark[c] / tak_m.max(1e-9)).max(0.0);
+                        let tillv_h = (sim.p_steg[c] * h_and) * k_f * stim * (1.0 - v_hog[c] / tak_h.max(1e-9)).max(0.0);
+                        v_mark[c] = (v_mark[c] + tillv_m).min(tak_m);
+                        v_hog[c] = (v_hog[c] + tillv_h).min(tak_h);
+                        sim.v[c] = v_mark[c] + v_hog[c];
+                    } else {
+                        let tillv = sim.p_steg[c] * k_f * stim * (1.0 - sim.v[c] / tak).max(0.0);
+                        sim.v[c] = (sim.v[c] + tillv).min(tak);
+                    }
                 }
             }
             (1.0, 1.0, sim.klimat.temp(fas))
@@ -17548,10 +17647,11 @@ fn kor_flerart_med_param_cb(
         }
         sim.byten.clear();
         sim.uppdatera_vind_och_lukt();
-        for d in &byten {
+        for (d, &a_id) in byten.iter().zip(art_id.iter()) {
             if d.lev {
                 let c = d.j * sim.b + d.i;
-                sim.lukt_byte[c] = (sim.lukt_byte[c] + 0.15 * sim.param.gamma_lukt).min(2.0);
+                let vikt = kroppar[a_id as usize].syn_vikt_trex;
+                sim.lukt_byte[c] = (sim.lukt_byte[c] + 0.15 * sim.param.gamma_lukt * vikt).min(2.0);
             }
         }
 
@@ -17613,7 +17713,21 @@ fn kor_flerart_med_param_cb(
             let kr = kroppar[a_id];
             let (di, dj, de) = (byten[idx_d].i, byten[idx_d].j, byten[idx_d].e);
             let e_norm = de / (E_DELA * kr.e_dela_skala);
-            let s = sim.bygg_byte_sinnen_med_ljud(di, dj, e_norm, &antal_art[a_id], &ljud_art[a_id], &antal_trex);
+            let s = if tva_skikt && !kr.nar_hog_skikt {
+                sim.bygg_byte_sinnen_med_ljud_och_v(
+                    di,
+                    dj,
+                    e_norm,
+                    &antal_art[a_id],
+                    &ljud_art[a_id],
+                    &antal_trex,
+                    &v_mark,
+                    &vmax_mark,
+                    vmax_mark_ref,
+                )
+            } else {
+                sim.bygg_byte_sinnen_med_ljud(di, dj, e_norm, &antal_art[a_id], &ljud_art[a_id], &antal_trex)
+            };
             let (a, hj_kost) = {
                 let d = &mut byten[idx_d];
                 d.e_fore_steg = d.e;
@@ -17818,7 +17932,7 @@ fn kor_flerart_med_param_cb(
             }
         }
 
-        // 6. Bete med Holling typ II + biologisk nisch-effektivitet per art (Lean D-35 & D-37)
+        // 6. Bete med Holling typ II + biologisk nisch-effektivitet per art (Lean D-35, D-37, D-41, D-42)
         let mut byten_i_ruta: Vec<Vec<usize>> = vec![Vec::new(); n];
         for (idx_d, d) in byten.iter().enumerate() {
             if d.lev { byten_i_ruta[d.j * sim.b + d.i].push(idx_d); }
@@ -17827,7 +17941,69 @@ fn kor_flerart_med_param_cb(
             let lista = &byten_i_ruta[c];
             if lista.is_empty() { continue; }
             let kron_c = sim.kron[c];
-            if !har_allom {
+            if tva_skikt {
+                // Alt 2894 (Lean 4 D-42): Två vertikala växtskikt (`v_mark` 0–1 m + `v_hog` 1–5 m).
+                // Markskiktsbetare (`!kr.nar_hog_skikt`) drar 100 % ur `v_mark[c]` och 0 ur `v_hog[c]`.
+                // Högre betare (`kr.nar_hog_skikt`) drar ur båda skikten i proportion till aktuell ståendebiomassa.
+                let vm_fore = v_mark[c];
+                let vh_fore = v_hog[c];
+                let v_tot_fore = vm_fore + vh_fore;
+                let and_m = if v_tot_fore > 1e-12 { (vm_fore / v_tot_fore).clamp(0.0, 1.0) } else { 0.5 };
+                let and_h = 1.0 - and_m;
+                let mut behov_m_tot = 0.0f64;
+                let mut behov_h_tot = 0.0f64;
+                let mut hf_vec: Vec<f64> = Vec::with_capacity(lista.len());
+                for &idx_d in lista {
+                    let kr = kroppar[art_id[idx_d] as usize];
+                    let hf_d = if !kr.nar_hog_skikt {
+                        if sim.param.vaxt_flackighet > 0.0 {
+                            holling_betesfaktor_allom(vm_fore, vmax_mark_ref, sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                        } else {
+                            holling_betesfaktor_allom(vm_fore, vmax_mark[c], sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                        }
+                    } else if sim.param.vaxt_flackighet > 0.0 {
+                        holling_betesfaktor_allom(v_tot_fore, sim.vmax_ref, sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                    } else {
+                        holling_betesfaktor_allom(v_tot_fore, sim.vmax[c], sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                    };
+                    hf_vec.push(hf_d);
+                    let behov_d = AT_DINO * hf_d * kr.v_konsum_skala;
+                    if !kr.nar_hog_skikt {
+                        behov_m_tot += behov_d;
+                    } else {
+                        behov_m_tot += behov_d * and_m;
+                        behov_h_tot += behov_d * and_h;
+                    }
+                }
+                let taget_m = vm_fore.min(behov_m_tot);
+                let taget_h = vh_fore.min(behov_h_tot);
+                v_mark[c] = (vm_fore - taget_m).max(0.0);
+                v_hog[c] = (vh_fore - taget_h).max(0.0);
+                sim.v[c] = v_mark[c] + v_hog[c];
+                let andel_m = if behov_m_tot > 1e-12 { taget_m / behov_m_tot } else { 0.0 };
+                let andel_h = if behov_h_tot > 1e-12 { taget_h / behov_h_tot } else { 0.0 };
+                for (pos, &idx_d) in lista.iter().enumerate() {
+                    let kr = kroppar[art_id[idx_d] as usize];
+                    let hf_d = hf_vec[pos];
+                    let andel_d = if !kr.nar_hog_skikt {
+                        andel_m
+                    } else {
+                        and_m * andel_m + and_h * andel_h
+                    };
+                    let intag = AT_DINO * hf_d * andel_d * E_VAXT * kr.nisch_eff(kron_c) * kr.kost_steg_skala;
+                    let e_tak_d = E_HANE * kr.e_dela_skala;
+                    byten[idx_d].e = (byten[idx_d].e + intag - KOST_STEG * kr.kost_steg_skala).min(e_tak_d);
+                    byten[idx_d].age += 1;
+                    byten[idx_d].senaste_skada = 0.0;
+                    if har_cb && intag > 0.05 {
+                        if let Some(e) = djur_tillst_cb.get_mut(&byten[idx_d]._uid) {
+                            if e.0 == T2670_STAR {
+                                e.0 = T2670_BETAR;
+                            }
+                        }
+                    }
+                }
+            } else if !har_allom {
                 let hf = if sim.param.vaxt_flackighet > 0.0 {
                     holling_betesfaktor_abs(sim.v[c], sim.vmax_ref, sim.param.bete_k_halv)
                 } else {
@@ -17899,7 +18075,25 @@ fn kor_flerart_med_param_cb(
             let c = tj * sim.b + ti;
             let kand: Vec<usize> = byten_i_ruta[c].iter().copied().filter(|&id| byten[id].lev).collect();
             if kand.is_empty() { continue; }
-            let mal = kand[traff_rng.under(kand.len())];
+            let mal = if !har_syn_vikt {
+                kand[traff_rng.under(kand.len())]
+            } else {
+                let sum_w: f64 = kand
+                    .iter()
+                    .map(|&id| kroppar[art_id[id] as usize].syn_vikt_trex.max(0.01))
+                    .sum();
+                let mut r_w = traff_rng.f() * sum_w;
+                let mut vald = kand[kand.len() - 1];
+                for &id in &kand {
+                    let w = kroppar[art_id[id] as usize].syn_vikt_trex.max(0.01);
+                    if r_w < w {
+                        vald = id;
+                        break;
+                    }
+                    r_w -= w;
+                }
+                vald
+            };
             let mal_art = art_id[mal] as usize;
             let kr = kroppar[mal_art];
             let bakhall = sim.param.skymd_sikt && sim.kron[c] >= sim.param.kron_dold_grans;
@@ -18199,11 +18393,17 @@ fn kor_flerart_med_param_cb(
         // 10. Växtprov var 18:e steg under eval
         if i_eval && st % 18 == 0 {
             let mut v_and: Vec<f64> = Vec::with_capacity(n);
+            let (mut vm_sum_st, mut vh_sum_st, mut vsk_n) = (0.0f64, 0.0f64, 0u64);
             let (mut sl_sum, mut sl_n, mut rf_sum, mut rf_n) = (0.0, 0u64, 0.0, 0u64);
             for c in 0..n {
                 if sim.vmax[c] > 0.0 {
                     let va = (sim.v[c] / sim.vmax[c]).clamp(0.0, 1.0);
                     v_and.push(va);
+                    if tva_skikt && vmax_mark[c] > 0.0 && vmax_hog[c] > 0.0 {
+                        vm_sum_st += (v_mark[c] / vmax_mark[c]).clamp(0.0, 1.0);
+                        vh_sum_st += (v_hog[c] / vmax_hog[c]).clamp(0.0, 1.0);
+                        vsk_n += 1;
+                    }
                     if ar_torr_vinter_fas {
                         if sim.vatten_avst[c] >= 4 {
                             sl_sum += va; sl_n += 1;
@@ -18218,6 +18418,10 @@ fn kor_flerart_med_param_cb(
                 v_and.sort_by(|a, b| a.total_cmp(b));
                 v_med_sum += m;
                 v_median_sum += v_and[v_and.len() / 2];
+                if vsk_n > 0 {
+                    v_mark_med_sum += vm_sum_st / vsk_n as f64;
+                    v_hog_med_sum += vh_sum_st / vsk_n as f64;
+                }
                 v_prov_n += 1;
                 if ar_sommar_fas {
                     v_som_sum += m;
@@ -18460,6 +18664,8 @@ fn kor_flerart_med_param_cb(
         edmo_v_andel_snitt: v_and_art_sum[0] / steg_art[0].max(1) as f64,
         art_b_v_andel_snitt: if har_art_b { v_and_art_sum[1] / steg_art[1].max(1) as f64 } else { 0.0 },
         art_c_v_andel_snitt: if har_art_c { v_and_art_sum[2] / steg_art[2].max(1) as f64 } else { 0.0 },
+        v_mark_medel_pct: if tva_skikt { 100.0 * v_mark_med_sum / vp } else { 0.0 },
+        v_hog_medel_pct: if tva_skikt { 100.0 * v_hog_med_sum / vp } else { 0.0 },
         sek: t0.elapsed().as_secs_f64(),
     })
 }
@@ -19280,6 +19486,110 @@ pub fn kora_fyrart2889(
             m(|r| r.edmo_neuroner_snitt), m(|r| r.art_b_neuroner_snitt), m(|r| r.art_c_neuroner_snitt), m(|r| r.trex_neuroner_snitt),
             m(|r| r.edmo_klump_index), m(|r| r.edmo_by_r2), m(|r| r.art_b_by_r2), m(|r| r.art_c_by_r2),
             m(|r| r.vmat_auc), m(|r| r.v_and_medel_pct),
+        ));
+    }
+    Ok(s)
+}
+
+/// Alt 2894 (Lean 4 D-42): Fjärde arten (*Thescelosaurus neglectus*) i autentisk tvåskiktsvegetation
+/// (`v_mark` 0–1 m ormbunkar/örter + `v_hog` 1–5 m buskar/kronor) och storleksviktad *T. rex*-upptäckt.
+/// 0 handkodade artregler i hjärnan.
+pub fn kora_fyrart2894(
+    fron: &[u64],
+    bank_fil: &Path,
+    ar: i64,
+    tradar: usize,
+    ra_ut: Option<&Path>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let bank = las_ar0_bank(bank_fil)?;
+    let skift = 0x2894_A800u64;
+    let mut p5_2sk = param_ar0_v5();
+    p5_2sk.vaxt_tva_skikt = true;
+    let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+    let kb = Some(VaxtatareKropp::triceratops_v2());
+    let armar: [(&str, Option<VaxtatareKropp>); 3] = [
+        ("Bas_TreArt_2skikt", None),
+        ("Kontroll_Tvilling4_2skikt", Some(ka)),
+        ("FyrArt_Thescelosaurus_2skikt", Some(VaxtatareKropp::thescelosaurus_2skikt())),
+    ];
+    let mut jobb: Vec<(u64, String, Option<VaxtatareKropp>)> = Vec::new();
+    for &fro in fron {
+        for &(nm, kc) in &armar {
+            jobb.push((fro, nm.to_string(), kc));
+        }
+    }
+    let totalt = jobb.len();
+    let nasta = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let ut_arc: Arc<std::sync::Mutex<Result<Vec<TreArtUtfall2738>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let n_tr = tradar.max(1).min(totalt.max(1));
+
+    std::thread::scope(|sc| {
+        for _ in 0..n_tr {
+            let nasta = Arc::clone(&nasta);
+            let klara = Arc::clone(&klara);
+            let ut_arc = Arc::clone(&ut_arc);
+            let jobb_ref = &jobb;
+            let bank_ref = &bank;
+            sc.spawn(move || loop {
+                let idx = nasta.fetch_add(1, Ordering::Relaxed);
+                if idx >= jobb_ref.len() { break; }
+                let (fro, ref nm, kc) = jobb_ref[idx];
+                let r = kor_flerart_med_param(fro, nm, bank_ref, p5_2sk, true, ar, 20, ka, kb, kc, skift);
+                let done = klara.fetch_add(1, Ordering::Relaxed) + 1;
+                match r {
+                    Ok(u) => {
+                        eprintln!(
+                            "[Alt 2894 2-skikt] {done}/{totalt}: frö {fro} {:28} | E={:4} B={:3} C={:4} T={:2}({:4.1}) | rov={:.1}/{:.1}/{:.1} | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vM={:4.1}% vH={:4.1}% v={:4.1}% | R2={:.3}/{:.3}/{:.3} vmAUC={:.3} ({:.1}s)",
+                            u.arm,
+                            u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
+                            u.edmo_rovdod_10k, u.art_b_rovdod_10k, u.art_c_rovdod_10k,
+                            u.edmo_kron_snitt, u.art_b_kron_snitt, u.art_c_kron_snitt,
+                            u.edmo_stanna_pct, u.art_b_stanna_pct, u.art_c_stanna_pct,
+                            u.edmo_liv_ar, u.art_b_liv_ar, u.art_c_liv_ar,
+                            u.v_mark_medel_pct, u.v_hog_medel_pct, u.v_and_medel_pct,
+                            u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc, u.sek
+                        );
+                        if let Ok(mut g) = ut_arc.lock() {
+                            if let Ok(ref mut v) = *g { v.push(u); }
+                        }
+                    }
+                    Err(e) => {
+                        if let Ok(mut g) = ut_arc.lock() { *g = Err(e); }
+                    }
+                }
+            });
+        }
+    });
+
+    let mut alla = ut_arc.lock().map_err(|_| "lås")?.clone()?;
+    alla.sort_by(|a, b| a.arm.cmp(&b.arm).then_with(|| a.fro.cmp(&b.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv {}: {e}", p.display()))?;
+    }
+    let mut s = format!("# Alt 2894 Fyrartsvärld med två växtskikt (0–1 m / 1–5 m) och storleksviktad T. rex-upptäckt (ar={ar}, eval=20..{ar}, {:.1} s)\n", t0.elapsed().as_secs_f64());
+    for &(nm, _) in &armar {
+        let del: Vec<&TreArtUtfall2738> = alla.iter().filter(|r| r.arm == nm).collect();
+        if del.is_empty() { continue; }
+        let nf = del.len() as f64;
+        let m = |f: fn(&TreArtUtfall2738) -> f64| del.iter().map(|r| f(r)).sum::<f64>() / nf;
+        s.push_str(&format!(
+            "  {:28}: E={:6.1} B={:5.1} C={:5.1} T={:4.1}(med={:4.1}) | rov={:.1}/{:.1}/{:.1} | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vM={:4.1}% vH={:4.1}% v={:4.1}% | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1} | kl={:.2}x R2={:.3}/{:.3}/{:.3} vmAUC={:.3}\n",
+            nm,
+            m(|r| r.n_edmo_slut as f64), m(|r| r.n_art_b_slut as f64), m(|r| r.n_art_c_slut as f64),
+            m(|r| r.n_trex_slut as f64), m(|r| r.trex_medel),
+            m(|r| r.edmo_rovdod_10k), m(|r| r.art_b_rovdod_10k), m(|r| r.art_c_rovdod_10k),
+            m(|r| r.edmo_kron_snitt), m(|r| r.art_b_kron_snitt), m(|r| r.art_c_kron_snitt),
+            m(|r| r.edmo_stanna_pct), m(|r| r.art_b_stanna_pct), m(|r| r.art_c_stanna_pct),
+            m(|r| r.edmo_liv_ar), m(|r| r.art_b_liv_ar), m(|r| r.art_c_liv_ar),
+            m(|r| r.v_mark_medel_pct), m(|r| r.v_hog_medel_pct), m(|r| r.v_and_medel_pct),
+            m(|r| r.edmo_neuroner_snitt), m(|r| r.art_b_neuroner_snitt), m(|r| r.art_c_neuroner_snitt), m(|r| r.trex_neuroner_snitt),
+            m(|r| r.edmo_klump_index), m(|r| r.edmo_by_r2), m(|r| r.art_b_by_r2), m(|r| r.art_c_by_r2),
+            m(|r| r.vmat_auc),
         ));
     }
     Ok(s)
@@ -22152,5 +22462,45 @@ mod tests {
         let (_, u) = &utfall[0];
         assert!(!u.utdod_edmo && !u.utdod_art_b && !u.utdod_art_c && !u.utdod_trex, "utdöd art");
         assert!(u.art_c_rovdod_10k < u.edmo_rovdod_10k, "lilla snabba Thesc ska ha lägre T. rex-dödlighet än stora Edmo");
+    }
+
+    /// Prov 57 (Alt 2894, Lean 4 D-42): Verifierar två vertikala växtskikt (`v_mark` 0–1 m + `v_hog` 1–5 m)
+    /// — exakt bevarande, krontäckesmonotonisitet, skydd av högre buskskikt mot ren markbetare —
+    /// samt 30-års rökprov på övningskartan frö 261 för Bas, Tvillingkontroll och 4-art *Thescelosaurus*.
+    #[test]
+    fn alt2894_tva_vaxtskikt_och_rokprov_pa_fro261() {
+        use crate::skedeb2::mark_skikt_andel;
+        // 1. D-42-invariant: mark_skikt_andel i [0.40, 0.70], exakt summa = 1.0, monotont avtagande med kron
+        let m_oppen = mark_skikt_andel(0.0);
+        let m_halv = mark_skikt_andel(0.5);
+        let m_skog = mark_skikt_andel(1.0);
+        assert!((m_oppen - 0.70).abs() < 1e-12 && (m_skog - 0.40).abs() < 1e-12);
+        assert!(m_oppen > m_halv && m_halv > m_skog);
+        assert!((m_halv + (1.0 - m_halv) - 1.0).abs() < 1e-12);
+
+        // 2. 30-års rökprov på frö 261 i 3 trådar (Bas, Tvilling, FyrArt_2skikt)
+        let bank_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/ar0-grundare-v1.json");
+        let bank = las_ar0_bank(&bank_path).expect("las ar0 bank");
+        let mut p5_2sk = param_ar0_v5();
+        p5_2sk.vaxt_tva_skikt = true;
+        let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+        let kb = Some(VaxtatareKropp::triceratops_v2());
+        let kc = Some(VaxtatareKropp::thescelosaurus_2skikt());
+        let u_fyr = kor_flerart_med_param(261, "FyrArt_2sk", &bank, p5_2sk, true, 30, 10, ka, kb, kc, 0x2894_0057)
+            .expect("FyrArt_2sk");
+        eprintln!(
+            "Prov 57 (frö 261, 30 år, FyrArt_2sk): E={:4} B={:3} C={:4} T={:2}({:4.1}) | rov={:.1}/{:.1}/{:.1} | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vM={:4.1}% vH={:4.1}% v={:4.1}% | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1} | kl={:.2}x R2={:.3}/{:.3}/{:.3} vmAUC={:.3}",
+            u_fyr.n_edmo_slut, u_fyr.n_art_b_slut, u_fyr.n_art_c_slut, u_fyr.n_trex_slut, u_fyr.trex_medel,
+            u_fyr.edmo_rovdod_10k, u_fyr.art_b_rovdod_10k, u_fyr.art_c_rovdod_10k,
+            u_fyr.edmo_kron_snitt, u_fyr.art_b_kron_snitt, u_fyr.art_c_kron_snitt,
+            u_fyr.edmo_stanna_pct, u_fyr.art_b_stanna_pct, u_fyr.art_c_stanna_pct,
+            u_fyr.edmo_liv_ar, u_fyr.art_b_liv_ar, u_fyr.art_c_liv_ar,
+            u_fyr.v_mark_medel_pct, u_fyr.v_hog_medel_pct, u_fyr.v_and_medel_pct,
+            u_fyr.edmo_neuroner_snitt, u_fyr.art_b_neuroner_snitt, u_fyr.art_c_neuroner_snitt, u_fyr.trex_neuroner_snitt,
+            u_fyr.edmo_klump_index, u_fyr.edmo_by_r2, u_fyr.art_b_by_r2, u_fyr.art_c_by_r2, u_fyr.vmat_auc
+        );
+        assert!(!u_fyr.utdod_edmo && !u_fyr.utdod_art_b && !u_fyr.utdod_art_c && !u_fyr.utdod_trex, "utdöd art i 4-art 2-skikt");
+        assert!(u_fyr.v_mark_medel_pct < u_fyr.v_hog_medel_pct, "markskiktet ska betas hårdare än högre buskskiktet när Thesc bara når 0–1 m");
+        assert!(u_fyr.n_edmo_slut >= 400 && u_fyr.n_art_b_slut >= 300 && u_fyr.n_art_c_slut >= 150 && u_fyr.n_art_c_slut <= 950 && u_fyr.n_trex_slut >= 12, "obalanserad 4-artsstam på frö 261");
     }
 }

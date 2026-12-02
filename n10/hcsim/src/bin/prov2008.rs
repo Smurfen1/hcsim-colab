@@ -2741,6 +2741,31 @@ fn main() {
                 }
             }
         }
+        Some("fyrart2894") => {
+            let fron_str = v("--fron").unwrap_or_else(|| "266-270".to_string());
+            let bank_fil = PathBuf::from(v("--bank").unwrap_or_else(|| "data/ar0-grundare-v1.json".to_string()));
+            let ar: i64 = v("--ar").and_then(|x| x.parse().ok()).unwrap_or(60);
+            let tradar: usize = v("--tradar").and_then(|x| x.parse().ok()).unwrap_or(15);
+            let ut_fil = v("--ut").map(PathBuf::from);
+            let ra_ut = v("--ra-ut").map(PathBuf::from);
+            let fron = tolka_fron(&fron_str).unwrap_or_else(|e| {
+                eprintln!("FEL --fron: {e}");
+                std::process::exit(2);
+            });
+            match hcsim::skedeb2_djup::kora_fyrart2894(&fron, &bank_fil, ar, tradar, ra_ut.as_deref()) {
+                Ok(t) => {
+                    if let Some(ref p) = ut_fil {
+                        if let Some(par) = p.parent() { let _ = create_dir_all(par); }
+                        let _ = std::fs::write(p, &t);
+                    }
+                    println!("{t}");
+                }
+                Err(e) => {
+                    eprintln!("FEL fyrart2894: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("trex2806") => {
             let fron_str = v("--fron").unwrap_or_else(|| "266-270".to_string());
             let bank_fil = PathBuf::from(v("--bank").unwrap_or_else(|| "data/ar0-grundare-v1.json".to_string()));
