@@ -17550,11 +17550,11 @@ fn kor_flerart_med_param_cb(
     let (mut smitta_med_sum, mut smitta_prov_n) = (0.0f64, 0u64);
     let (mut sjuk_steg_n, mut dod_sjukdom_n) = (0u64, 0u64);
 
-    // Alt 2896 (Lean 4 D-44): Mesopredatorn *Acheroraptor temertyorum* (Evans m.fl. 2013; 0 hjärnregler!)
-    const RAP_E_START: f64 = 85.0;
+    // Alt 2896 / Alt 2923 (Lean 4 D-44): Mesopredatorn *Acheroraptor temertyorum* (Evans m.fl. 2013; 0 hjärnregler!)
+    const RAP_E_START: f64 = 105.0;
     const RAP_E_DELA: f64 = 145.0;
-    const RAP_E_TAK: f64 = 280.0;
-    const RAP_KOST_STEG: f64 = 0.52;
+    const RAP_E_TAK: f64 = 290.0;
+    const RAP_KOST_STEG: f64 = 0.50;
     let rap_max_liv: i64 = ((LIV as f64) * 0.55).round().max(120.0) as i64;
     let rap_liten: i64 = ((LITEN as f64) * 0.50).round().max(50.0) as i64;
     let rap_ung_grans: i64 = (LITEN / 3).max(20); // Endast verkligt små årsungar av jätteväxtätare (< ~2 mån)
@@ -18259,20 +18259,22 @@ fn kor_flerart_med_param_cb(
                 let c = rj * sim.b + ri;
                 let n_samma = (antal_rap_efter[c] as usize).saturating_sub(1);
                 let mut n_granne = 0usize;
-                let mut n_5x5 = 0usize;
-                for dy in -2i32..=2 {
+                let mut n_revir = 0usize;
+                // Alt 2923 (Lean 4 D-44): Verkligt mesopredatorrevir ~2,75×2,75 km (±5 rutor = 11×11 rutor)
+                // -> noll broms vid låg täthet (ingen utdöd) men skarp självreglering kring 16–26 individer!
+                for dy in -5i32..=5 {
                     let nj = (rj as i32 + dy).rem_euclid(hi) as usize;
-                    for dx in -2i32..=2 {
+                    for dx in -5i32..=5 {
                         let ni = (ri as i32 + dx).rem_euclid(bi) as usize;
                         let cnt = antal_rap_efter[nj * sim.b + ni] as usize;
-                        n_5x5 += cnt;
+                        n_revir += cnt;
                         if dx.abs() <= 1 && dy.abs() <= 1 && (dx != 0 || dy != 0) {
                             n_granne += cnt;
                         }
                     }
                 }
-                rap_rival_5x5[idx_r] = n_5x5.saturating_sub(1);
-                let rkost = revir_strid_kostnad(n_samma, n_granne, 2.2, 0.45);
+                rap_rival_5x5[idx_r] = n_revir.saturating_sub(1);
+                let rkost = revir_strid_kostnad(n_samma, n_granne, 2.5, 0.55);
                 if rkost > 0.0 {
                     raptorer[idx_r].e -= rkost;
                 }
@@ -18629,7 +18631,7 @@ fn kor_flerart_med_param_cb(
                 // 1. Intraguild-hot från *T. rex* på samma ruta (fysiskt urvalstryck att undvika *T. rex*, 0 hjärnregler!)
                 if trex_nu[c] > 0 {
                     let u_tr = rap_rng.f();
-                    if u_tr < 0.10 {
+                    if u_tr < 0.08 {
                         raptorer[idx_r].lev = false;
                         if i_eval { rap_dod_av_trex += 1; }
                         if kadaver_aktiv {
@@ -18640,8 +18642,8 @@ fn kor_flerart_med_param_cb(
                             });
                         }
                         continue;
-                    } else if u_tr < 0.35 {
-                        raptorer[idx_r].e -= 28.0;
+                    } else if u_tr < 0.30 {
+                        raptorer[idx_r].e -= 24.0;
                     }
                 }
                 if raptorer[idx_r].vila > 0 { continue; }
@@ -18661,7 +18663,7 @@ fn kor_flerart_med_param_cb(
                 }
                 if kand_r.is_empty() { continue; }
                 let (typ, mal_id) = kand_r[rap_rng.under(kand_r.len())];
-                let interf = revir_interferens_faktor(rap_rival_5x5[idx_r], 1.60);
+                let interf = revir_interferens_faktor(rap_rival_5x5[idx_r], 2.60);
                 let bakhall = sim.param.skymd_sikt && sim.kron[c] >= sim.param.kron_dold_grans;
                 if typ == 0 {
                     let ma = art_id[mal_id] as usize;
@@ -18678,8 +18680,8 @@ fn kor_flerart_med_param_cb(
                     let n_gr = tot_egen_3x3.saturating_sub(1);
                     // 35 kg *Acheroraptor* mot 340 kg *Thescelosaurus* (10× tyngre!) har klart lägre dödlighet
                     // än mot nykläckta ungar och 5 kg *Didelphodon*.
-                    let p_bas = if ma == 2 { 0.07 } else { 0.14 };
-                    let p_dod = if ma == 2 { 0.35 } else { 0.50 };
+                    let p_bas = if ma == 2 { 0.055 } else { 0.10 };
+                    let p_dod = if ma == 2 { 0.32 } else { 0.45 };
                     let vaks_c = if ma == 2 { 0.20 } else { sim.param.flock_vaksam_c };
                     let p_traff = vaksamhet_anfallschans(p_bas, bakhall, 1.35, vaks_c, n_gr) * interf;
                     if rap_rng.f() < p_traff {
@@ -18700,14 +18702,14 @@ fn kor_flerart_med_param_cb(
                                     start_massa: m0, massa: m0, alder_steg: 0, ben_steg: 0, sett_revben: false,
                                 });
                             }
-                            let vinst = if ma == 2 { 58.0 } else { 42.0 };
+                            let vinst = if ma == 2 { 54.0 } else { 38.0 };
                             raptorer[idx_r].e = (raptorer[idx_r].e + vinst).min(RAP_E_TAK);
                             raptorer[idx_r].vila = 10;
                         } else {
                             byten[mal_id].senaste_skada = 1.0;
                             byten[mal_id].antal_overlevda_bett = byten[mal_id].antal_overlevda_bett.saturating_add(1);
-                            byten[mal_id].e -= 22.0;
-                            raptorer[idx_r].e = (raptorer[idx_r].e + 12.0).min(RAP_E_TAK);
+                            byten[mal_id].e -= 20.0;
+                            raptorer[idx_r].e = (raptorer[idx_r].e + 10.0).min(RAP_E_TAK);
                         }
                     }
                 } else {
@@ -20612,11 +20614,11 @@ pub fn kora_sexart2896(
     let mut p_fem = param_ar0_v5();
     p_fem.vaxt_tva_skikt = true;
     p_fem.kadaver_aktiv = true;
-    p_fem.start_asatare = 90;
+    p_fem.start_asatare = 180;
     p_fem.trex_as_aktiv = true;
 
     let mut p_sex = p_fem;
-    p_sex.start_raptor = 24;
+    p_sex.start_raptor = 28;
 
     let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
     let kb = Some(VaxtatareKropp::triceratops_v2());
@@ -23703,16 +23705,16 @@ mod tests {
         let mut p_sex = param_ar0_v5();
         p_sex.vaxt_tva_skikt = true;
         p_sex.kadaver_aktiv = true;
-        p_sex.start_asatare = 90;
+        p_sex.start_asatare = 180;
         p_sex.trex_as_aktiv = true;
-        p_sex.start_raptor = 24;
+        p_sex.start_raptor = 28;
         let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
         let kb = Some(VaxtatareKropp::triceratops_v2());
         let kc = Some(VaxtatareKropp::thescelosaurus_2skikt());
-        let u = kor_flerart_med_param(261, "SexArt_2896", &bank, p_sex, true, 30, 10, ka, kb, kc, 0x2896_0059)
-            .expect("SexArt_2896");
+        let u = kor_flerart_med_param(261, "SexArt_2923", &bank, p_sex, true, 30, 10, ka, kb, kc, 0x2923_0060)
+            .expect("SexArt_2923");
         eprintln!(
-            "Prov 59 (frö 261, 30 år, SexArt_2896): E={:4} B={:3} C={:4} T={:2}({:4.1}) D={:3}({:5.1}) R={:3}({:4.1}) | rapByte={}/{}/{} avT={} | äten={:4.1}% revb={:5.1}% sm={:.5} | vM={:4.1}% vH={:4.1}% | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1}/{:4.1}/{:4.1} | R2={:.3}/{:.3}/{:.3} vmAUC={:.3}",
+            "Prov 60 (frö 261, 30 år, SexArt_2923): E={:4} B={:3} C={:4} T={:2}({:4.1}) D={:3}({:5.1}) R={:3}({:4.1}) | rapByte={}/{}/{} avT={} | äten={:4.1}% revb={:5.1}% sm={:.5} | vM={:4.1}% vH={:4.1}% | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1}/{:4.1}/{:4.1} | R2={:.3}/{:.3}/{:.3} vmAUC={:.3}",
             u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
             u.n_asatare_slut, u.asatare_medel, u.n_raptor_slut, u.raptor_medel,
             u.raptor_dod_thesc, u.raptor_dod_ungdjur, u.raptor_dod_didelph, u.raptor_dod_av_trex,
@@ -23723,8 +23725,8 @@ mod tests {
             u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc
         );
         assert!(!u.utdod_edmo && !u.utdod_art_b && !u.utdod_art_c && !u.utdod_trex && !u.utdod_asatare && !u.utdod_raptor, "utdöd art i sexartsvärld");
-        assert!(u.n_raptor_slut >= 8 && u.n_art_c_slut >= 80 && u.n_asatare_slut >= 40, "obalanserad sexartsstam på frö 261");
-        assert!(u.raptor_dod_thesc + u.raptor_dod_ungdjur + u.raptor_dod_didelph > 20, "Acheroraptor ska aktivt jaga småbyten");
+        assert!(u.n_edmo_slut >= 450 && u.n_art_b_slut >= 220 && u.n_art_c_slut >= 150 && u.n_trex_slut >= 12 && u.n_asatare_slut >= 150 && u.n_raptor_slut >= 10 && u.n_raptor_slut <= 38, "obalanserad sexartsstam på frö 261");
+        assert!(u.raptor_dod_thesc + u.raptor_dod_ungdjur + u.raptor_dod_didelph >= 50 && u.raptor_dod_av_trex >= 1, "Acheroraptor ska jaga småbyten och möta T. rex");
         assert!(u.kadaver_revben_sedda_pct >= 90.0, "kadaver ska visa revben/skelett ({:.1} %)", u.kadaver_revben_sedda_pct);
     }
 }
