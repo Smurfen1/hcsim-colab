@@ -16819,6 +16819,31 @@ impl VaxtatareKropp {
         }
     }
 
+    /// Alt 2889 (Lean 4 D-41): *Thescelosaurus neglectus* v2 — korrigerar obalansen från `Alt 2878`:
+    /// snabb, smidig undanmanöver mot 8-tons *T. rex* (`p_anf_skala 0,35`, `p_dod 0,70`, `bakhall 1,40`
+    /// så den lilla arten inte längre drabbas hårdare per möte än 4-tons *Edmontosaurus*) kombinerat
+    /// med egen mjuk betesreglering (`nisch 0,74 + 0,14*kron`, `v_konsum 0,55`, `k_halv 0,58`, `e_dela 0,68`).
+    /// 0 artregler i hjärnan.
+    pub fn thescelosaurus_v2() -> Self {
+        Self {
+            nisch_bas: 0.79,
+            nisch_kron: 0.13,
+            kost_flytt: 0.00,
+            e_dela_skala: 0.62,
+            p_anf_skala: 0.38,
+            bakhall_faktor: 1.40,
+            p_dod_vid_traff: 0.70,
+            skada_energi: 56.0,
+            trex_dod_energi: 24.0,
+            trex_traff_energi: 8.0,
+            v_konsum_skala: 0.50,
+            bete_k_halv_skala: 0.53,
+            kost_steg_skala: 0.65,
+            max_liv_skala: 0.60,
+            liten_skala: 0.60,
+        }
+    }
+
     /// Sant om denna kropp använder allometrisk skalning (skild från 1,0-baslinjen).
     #[inline]
     pub fn har_allometri(&self) -> bool {
@@ -19146,6 +19171,108 @@ pub fn kora_fyrart2878(
             nm,
             m(|r| r.n_edmo_slut as f64), m(|r| r.n_art_b_slut as f64), m(|r| r.n_art_c_slut as f64),
             m(|r| r.n_trex_slut as f64), m(|r| r.trex_medel),
+            m(|r| r.edmo_kron_snitt), m(|r| r.art_b_kron_snitt), m(|r| r.art_c_kron_snitt),
+            m(|r| r.edmo_stanna_pct), m(|r| r.art_b_stanna_pct), m(|r| r.art_c_stanna_pct),
+            m(|r| r.edmo_liv_ar), m(|r| r.art_b_liv_ar), m(|r| r.art_c_liv_ar),
+            m(|r| r.edmo_v_andel_snitt), m(|r| r.art_b_v_andel_snitt), m(|r| r.art_c_v_andel_snitt),
+            m(|r| r.edmo_neuroner_snitt), m(|r| r.art_b_neuroner_snitt), m(|r| r.art_c_neuroner_snitt), m(|r| r.trex_neuroner_snitt),
+            m(|r| r.edmo_klump_index), m(|r| r.edmo_by_r2), m(|r| r.art_b_by_r2), m(|r| r.art_c_by_r2),
+            m(|r| r.vmat_auc), m(|r| r.v_and_medel_pct),
+        ));
+    }
+    Ok(s)
+}
+
+/// Alt 2889: Fjärde autentiska Hell Creek-dinosauriearten (*Thescelosaurus neglectus* v2) i `ar0_v5`
+/// med autentisk undanmanöver mot 8-tons *T. rex* och mjuk egen betesbalans (`0` artregler i hjärnan).
+pub fn kora_fyrart2889(
+    fron: &[u64],
+    bank_fil: &Path,
+    ar: i64,
+    tradar: usize,
+    ra_ut: Option<&Path>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let bank = las_ar0_bank(bank_fil)?;
+    let skift = 0x2889_A800u64;
+    let p5 = param_ar0_v5();
+    let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+    let kb = Some(VaxtatareKropp::triceratops_v2());
+    let armar: [(&str, Option<VaxtatareKropp>); 3] = [
+        ("Bas_TreArt_v5", None),
+        ("Kontroll_Tvilling4", Some(ka)),
+        ("FyrArt_Thescelosaurus_v2", Some(VaxtatareKropp::thescelosaurus_v2())),
+    ];
+    let mut jobb: Vec<(u64, String, Option<VaxtatareKropp>)> = Vec::new();
+    for &fro in fron {
+        for &(nm, kc) in &armar {
+            jobb.push((fro, nm.to_string(), kc));
+        }
+    }
+    let totalt = jobb.len();
+    let nasta = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let ut_arc: Arc<std::sync::Mutex<Result<Vec<TreArtUtfall2738>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let n_tr = tradar.max(1).min(totalt.max(1));
+
+    std::thread::scope(|sc| {
+        for _ in 0..n_tr {
+            let nasta = Arc::clone(&nasta);
+            let klara = Arc::clone(&klara);
+            let ut_arc = Arc::clone(&ut_arc);
+            let jobb_ref = &jobb;
+            let bank_ref = &bank;
+            sc.spawn(move || loop {
+                let idx = nasta.fetch_add(1, Ordering::Relaxed);
+                if idx >= jobb_ref.len() { break; }
+                let (fro, ref nm, kc) = jobb_ref[idx];
+                let r = kor_flerart_med_param(fro, nm, bank_ref, p5, true, ar, 20, ka, kb, kc, skift);
+                let done = klara.fetch_add(1, Ordering::Relaxed) + 1;
+                match r {
+                    Ok(u) => {
+                        eprintln!(
+                            "[Alt 2889 FyrArt v2] {done}/{totalt}: frö {fro} {:24} | E={:4} B={:3} C={:4} T={:2}({:4.1}) | rov={:.1}/{:.1}/{:.1} | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vLoc={:.2}/{:.2}/{:.2} | R2={:.3}/{:.3}/{:.3} vmAUC={:.3} v={:4.1}% ({:.1}s)",
+                            u.arm,
+                            u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
+                            u.edmo_rovdod_10k, u.art_b_rovdod_10k, u.art_c_rovdod_10k,
+                            u.edmo_kron_snitt, u.art_b_kron_snitt, u.art_c_kron_snitt,
+                            u.edmo_stanna_pct, u.art_b_stanna_pct, u.art_c_stanna_pct,
+                            u.edmo_liv_ar, u.art_b_liv_ar, u.art_c_liv_ar,
+                            u.edmo_v_andel_snitt, u.art_b_v_andel_snitt, u.art_c_v_andel_snitt,
+                            u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc, u.v_and_medel_pct, u.sek
+                        );
+                        if let Ok(mut g) = ut_arc.lock() {
+                            if let Ok(ref mut v) = *g { v.push(u); }
+                        }
+                    }
+                    Err(e) => {
+                        if let Ok(mut g) = ut_arc.lock() { *g = Err(e); }
+                    }
+                }
+            });
+        }
+    });
+
+    let mut alla = ut_arc.lock().map_err(|_| "lås")?.clone()?;
+    alla.sort_by(|a, b| a.arm.cmp(&b.arm).then_with(|| a.fro.cmp(&b.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv {}: {e}", p.display()))?;
+    }
+    let mut s = format!("# Alt 2889 Fyrartsvärld Thescelosaurus v2 i autentiska ar0_v5 (ar={ar}, eval=20..{ar}, {:.1} s)\n", t0.elapsed().as_secs_f64());
+    for &(nm, _) in &armar {
+        let del: Vec<&TreArtUtfall2738> = alla.iter().filter(|r| r.arm == nm).collect();
+        if del.is_empty() { continue; }
+        let nf = del.len() as f64;
+        let m = |f: fn(&TreArtUtfall2738) -> f64| del.iter().map(|r| f(r)).sum::<f64>() / nf;
+        s.push_str(&format!(
+            "  {:24}: E={:6.1} B={:5.1} C={:5.1} T={:4.1}(med={:4.1}) | rov={:.1}/{:.1}/{:.1} | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vLoc={:.2}/{:.2}/{:.2} | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1} | kl={:.2}x R2={:.3}/{:.3}/{:.3} vmAUC={:.3} v={:4.1}%\n",
+            nm,
+            m(|r| r.n_edmo_slut as f64), m(|r| r.n_art_b_slut as f64), m(|r| r.n_art_c_slut as f64),
+            m(|r| r.n_trex_slut as f64), m(|r| r.trex_medel),
+            m(|r| r.edmo_rovdod_10k), m(|r| r.art_b_rovdod_10k), m(|r| r.art_c_rovdod_10k),
             m(|r| r.edmo_kron_snitt), m(|r| r.art_b_kron_snitt), m(|r| r.art_c_kron_snitt),
             m(|r| r.edmo_stanna_pct), m(|r| r.art_b_stanna_pct), m(|r| r.art_c_stanna_pct),
             m(|r| r.edmo_liv_ar), m(|r| r.art_b_liv_ar), m(|r| r.art_c_liv_ar),
@@ -21970,5 +22097,60 @@ mod tests {
                 assert!(!u.utdod_art_c && u.n_art_c_slut >= 30, "{nm}: Art C dog ut ({})", u.n_art_c_slut);
             }
         }
+    }
+
+    /// Prov 56 (Alt 2889): 30-års förprov på övningskartan frö 261 för *Thescelosaurus* v2
+    /// (lägre *T. rex*-fångst + mjuk egen betesdämpning) så vi verifierar jämn stam och låg rovdödlighet
+    /// innan 60-årsförsöket på `266–270`.
+    #[test]
+    fn alt2889_fyrart_thescelosaurus_v2_rokprov_pa_fro261() {
+        let bank_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/ar0-grundare-v1.json");
+        let bank = las_ar0_bank(&bank_path).expect("las ar0 bank");
+        let p5 = param_ar0_v5();
+        let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+        let kb = Some(VaxtatareKropp::triceratops_v2());
+        let kand_a = VaxtatareKropp::thescelosaurus_v2();
+        let kand_b = VaxtatareKropp {
+            nisch_bas: 0.81,
+            nisch_kron: 0.14,
+            e_dela_skala: 0.60,
+            p_anf_skala: 0.40,
+            v_konsum_skala: 0.55,
+            bete_k_halv_skala: 0.52,
+            ..kand_a
+        };
+        let specs = [("v2A_079", kand_a), ("v2B_081", kand_b)];
+        let utfall: Vec<(&str, TreArtUtfall2738)> = std::thread::scope(|sc| {
+            let hs: Vec<_> = specs
+                .iter()
+                .map(|&(nm, kc)| {
+                    let bank_ref = &bank;
+                    sc.spawn(move || {
+                        (
+                            nm,
+                            kor_flerart_med_param(261, nm, bank_ref, p5, true, 30, 10, ka, kb, Some(kc), 0x2889_0056).expect(nm),
+                        )
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().expect("tråd")).collect()
+        });
+        for (nm, u) in &utfall {
+            eprintln!(
+                "Prov 56 (frö 261, 30 år, {:8}): E={:4} B={:3} C={:4} T={:2}({:4.1}) | rov={:.1}/{:.1}/{:.1} | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vLoc={:.2}/{:.2}/{:.2} | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1} | kl={:.2}x R2={:.3}/{:.3}/{:.3} vmAUC={:.3} v={:4.1}% maxW={:.1}",
+                nm,
+                u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
+                u.edmo_rovdod_10k, u.art_b_rovdod_10k, u.art_c_rovdod_10k,
+                u.edmo_kron_snitt, u.art_b_kron_snitt, u.art_c_kron_snitt,
+                u.edmo_stanna_pct, u.art_b_stanna_pct, u.art_c_stanna_pct,
+                u.edmo_liv_ar, u.art_b_liv_ar, u.art_c_liv_ar,
+                u.edmo_v_andel_snitt, u.art_b_v_andel_snitt, u.art_c_v_andel_snitt,
+                u.edmo_neuroner_snitt, u.art_b_neuroner_snitt, u.art_c_neuroner_snitt, u.trex_neuroner_snitt,
+                u.edmo_klump_index, u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc, u.v_and_medel_pct, u.max_abs_w_mat
+            );
+        }
+        let (_, u) = &utfall[0];
+        assert!(!u.utdod_edmo && !u.utdod_art_b && !u.utdod_art_c && !u.utdod_trex, "utdöd art");
+        assert!(u.art_c_rovdod_10k < u.edmo_rovdod_10k, "lilla snabba Thesc ska ha lägre T. rex-dödlighet än stora Edmo");
     }
 }
