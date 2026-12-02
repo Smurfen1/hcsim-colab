@@ -296,6 +296,8 @@ pub struct BildExtra2670<'a> {
     pub klimat_k1_info: Option<(f64, f64, f64)>,
     /// Alt 2821: true i `ar0_v3` så `djur_mor_uid`, `djur_far_uid` och `mor_uid`/`far_uid` i `dodsfall` skrivs (false = 100 % byte-identiskt ar0_v1/ar0_v2).
     pub har_foraldrar: bool,
+    /// Alt 2865: true i `ar0_v5` så `fri_hjarnstorlek: true` och `djur_neuroner` skrivs (false = 100 % byte-identiskt ar0_v1–ar0_v4).
+    pub har_fri_hjarnstorlek: bool,
 }
 
 /// Ögonblicksbild som bakåtkompatibel `HcKartData`-JSON för År 0-hjärna v1 (`Edmontosaurus` + `Tyrannosaurus`).
@@ -380,8 +382,14 @@ pub fn bild_json_b2_full(sim: &SimB2, djur_lista: &[Ar0BildDjur], rubrik: &str, 
     } else {
         "[\"Edmontosaurus\",\"Tyrannosaurus\"]"
     };
+    let extra_fri_hj = if extra.har_fri_hjarnstorlek {
+        let neuroner: Vec<String> = djur_lista.iter().map(|d| d.neuroner.to_string()).collect();
+        format!(",\"fri_hjarnstorlek\":true,\"djur_neuroner\":[{}]", neuroner.join(","))
+    } else {
+        String::new()
+    };
     format!(
-        "{{\"rubrik\":{},\"t\":{},\"ar\":{:.2},\"arstid\":\"{}\",\"ar_fas\":{:.4},\"dag_pa_aret\":{},\"temp_c\":{:.1},\"vat_sasong\":{},\"markerad\":true,\"b\":{},\"h\":{},\"artnamn\":{},\"v\":[{}],\"vmax\":[{}],\"landandel\":[{}],\"vatten\":[{}],\"djur\":[{}],\"djur_uid\":[{}],\"djur_art\":[{}],\"djur_alder_ar\":[{}],\"djur_hona\":[{}],\"djur_energi\":[{}],\"kron_tathet\":[{}],\"sek_till_nasta\":{:.3},\"steg_sek\":{:.3},\"var_steg\":{},\"tillstand_namn\":[{}],\"djur_tillstand\":[{}],\"djur_mal_uid\":[{}],\"djur_drag\":[{}],\"djur_vila_steg\":[{}],\"jakthandelser\":[{}],\"dodsfall\":[{}]{}{}}}",
+        "{{\"rubrik\":{},\"t\":{},\"ar\":{:.2},\"arstid\":\"{}\",\"ar_fas\":{:.4},\"dag_pa_aret\":{},\"temp_c\":{:.1},\"vat_sasong\":{},\"markerad\":true,\"b\":{},\"h\":{},\"artnamn\":{},\"v\":[{}],\"vmax\":[{}],\"landandel\":[{}],\"vatten\":[{}],\"djur\":[{}],\"djur_uid\":[{}],\"djur_art\":[{}],\"djur_alder_ar\":[{}],\"djur_hona\":[{}],\"djur_energi\":[{}],\"kron_tathet\":[{}],\"sek_till_nasta\":{:.3},\"steg_sek\":{:.3},\"var_steg\":{},\"tillstand_namn\":[{}],\"djur_tillstand\":[{}],\"djur_mal_uid\":[{}],\"djur_drag\":[{}],\"djur_vila_steg\":[{}],\"jakthandelser\":[{}],\"dodsfall\":[{}]{}{}{}}}",
         serde_json::to_string(rubrik).unwrap_or_else(|_| "\"\"".into()),
         sim.steg,
         sim.steg as f64 / STEG_PER_AR as f64,
@@ -415,7 +423,8 @@ pub fn bild_json_b2_full(sim: &SimB2, djur_lista: &[Ar0BildDjur], rubrik: &str, 
         jakt.join(","),
         dod.join(","),
         foraldrar_json,
-        extra_klimat
+        extra_klimat,
+        extra_fri_hj
     )
 }
 
@@ -553,6 +562,7 @@ fn kor_kartbild_ar0_med_param_och_takt(
             har_triceratops: false,
             klimat_k1_info: None,
             har_foraldrar: false,
+            har_fri_hjarnstorlek: false,
         };
         skriv_bild_b2(sim, djur, &rubrik, ut, &extra)?;
         // Alt 2670: varje verklig jakthändelse i journalen när en takt är satt (så att den första riktiga syns i journalctl).
@@ -685,6 +695,7 @@ pub fn kor_kartbild_ar0_v3_med_takt(
             har_triceratops: true,
             klimat_k1_info: Some(klimat_info),
             har_foraldrar: true,
+            har_fri_hjarnstorlek: false,
         };
         skriv_bild_b2(sim, djur, &rubrik, ut, &extra)?;
         if steg_sek.map_or(false, |s| s > 0.0) {
@@ -823,6 +834,7 @@ pub fn kor_kartbild_ar0_v4_med_takt(
             har_triceratops: true,
             klimat_k1_info: Some(klimat_info),
             har_foraldrar: true,
+            har_fri_hjarnstorlek: false,
         };
         skriv_bild_b2(sim, djur, &rubrik, ut, &extra)?;
         if steg_sek.map_or(false, |s| s > 0.0) {
@@ -900,8 +912,160 @@ pub fn kor_kartbild_ar0_v4_med_takt(
     Ok(utfall)
 }
 
-/// `hcsim kartbild --arm e_lar|ar0_v1|ar0_v2|ar0_v3|ar0_v4 [--spegel] --fro 261 [--var-steg 30] [--historik-s 60] --ut FIL`: kör en värld ur Alt 1463:s
-/// armar eller godkänd År 0-hjärna (`ar0_v1` Alt 2658 / `ar0_v2` Alt 2724 / `ar0_v3` Alt 2764 / `ar0_v4` Alt 2836 helt autentisk), skriver kartbilden var `var_steg` steg och sparar en bild i
+/// Alt 2865: Live-kartbild för den blindvaliderade (Alt 2851 + Alt 2857), helt autentiska
+/// Hell Creek-världen med fri evolutionär hjärnstorlek (`ar0_v5`): 3 arter, Steg K1 klimat,
+/// fläckiga ormbunks- och örtgläntor, taklös självreglerande *T. rex* samt fri hjärnstorlek
+/// från symmetrisk 5-klass-start (`[26, 52, 80, 108, 134]`, medel `80,0`, standardpris `κ = 0,0004`).
+#[allow(clippy::too_many_arguments)]
+pub fn kor_kartbild_ar0_v5_med_takt(
+    rot: &Path,
+    fro: u64,
+    var_steg: i64,
+    historik_s: u64,
+    ut: &Path,
+    slut_ar: Option<i64>,
+    bank_fil: Option<&Path>,
+    steg_sek: Option<f64>,
+) -> Result<crate::skedeb2_djup::TreArtUtfall2738, String> {
+    let bank_vag = bank_fil
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| standard_ar0_bank_vag(rot));
+    let bank = las_ar0_bank(&bank_vag)?;
+    let ar = slut_ar.unwrap_or(100);
+    let takt_text = match steg_sek {
+        Some(s) if (s - REALTID_DYGN_STEG_SEK).abs() < 1.0 => ", realtid 1 dygn = 1 dygn".to_string(),
+        Some(s) if s > 0.0 => format!(", takt {s:.1} s/steg"),
+        _ => String::new(),
+    };
+    let rubrik = format!(
+        "År 0-hjärna v5 (Alt 2865: 3 arter, klimat K1, fläckiga gläntor, fri revir-T. rex, fri hjärnstorlek, frö {}{}, startbank {})",
+        fro,
+        takt_text,
+        bank_vag.file_name().and_then(|s| s.to_str()).unwrap_or("ar0-grundare-v1.json")
+    );
+    let _ = std::fs::remove_file(historik_vag(ut));
+    let mut db: Option<crate::tidsskift::Skrivare> = None;
+    let mut hist_s = historik_s.max(1);
+    let mut senast_hist = std::time::Instant::now();
+    let mut start_t: Option<std::time::Instant> = None;
+    let total_steg = (ar.max(1)) * STEG_PER_AR;
+    let effekt_var_steg = var_steg.max(1);
+
+    let mut cb = |sim: &SimB2,
+                  djur: &[Ar0BildDjur],
+                  jakt: &[JaktHandelse2670],
+                  dod: &[Dodsfall2670],
+                  klimat_info: (f64, f64, f64)|
+     -> Result<(), String> {
+        let start = *start_t.get_or_insert_with(std::time::Instant::now);
+        let extra = BildExtra2670 {
+            sek_till_nasta: sek_till_nasta_2670(
+                start.elapsed().as_secs_f64(),
+                sim.steg,
+                effekt_var_steg,
+                steg_sek,
+                total_steg,
+            ),
+            steg_sek: steg_sek.unwrap_or(0.0),
+            var_steg: effekt_var_steg,
+            jakt,
+            dod,
+            har_triceratops: true,
+            klimat_k1_info: Some(klimat_info),
+            har_foraldrar: true,
+            har_fri_hjarnstorlek: true,
+        };
+        skriv_bild_b2(sim, djur, &rubrik, ut, &extra)?;
+        if steg_sek.map_or(false, |s| s > 0.0) {
+            for e in jakt {
+                eprintln!(
+                    "ar0_v5 jakt: steg {} {} T. rex {} -> byte {} i ruta ({}, {})",
+                    e.steg, e.typ, e.trex_uid, e.byte_uid, e.i, e.j
+                );
+            }
+        }
+        let lage = crate::tidsskift::Lage {
+            klocka: klocka_nu(),
+            t: sim.steg,
+            markerad: true,
+            v: sim.v.iter().map(|&x| x as f32).collect(),
+            djur: djur.iter().map(|d| (d.i as u8, d.j as u8, d.art_id == 1)).collect(),
+        };
+        if db.is_none() {
+            let fast = crate::tidsskift::Fast {
+                rubrik: rubrik.clone(),
+                b: sim.b,
+                h: sim.h,
+                steg_per_ar: STEG_PER_AR,
+                vmax: sim.vmax.iter().map(|&x| x as f32).collect(),
+                vatten: sim.vatten.iter().map(|&x| x as u8).collect(),
+            };
+            let mut skr = crate::tidsskift::Skrivare::ny(&crate::tidsskift::db_vag(ut), &fast)?;
+            skr.lagg_till(&lage)?;
+            db = Some(skr);
+            senast_hist = std::time::Instant::now();
+        } else if sim.steg == total_steg
+            || steg_sek.map_or(false, |s| s >= 60.0)
+            || senast_hist.elapsed().as_secs() >= hist_s
+        {
+            if let Some(ref mut skr) = db {
+                if skr.lagg_till(&lage)? {
+                    hist_s *= 2;
+                }
+            }
+            senast_hist = std::time::Instant::now();
+        }
+        if let Some(s) = steg_sek {
+            if s > 0.0 && sim.steg < total_steg {
+                if sim.steg == 0 || s >= 60.0 {
+                    let med_n = |aid: usize| -> (usize, f64) {
+                        let (mut c, mut sum) = (0usize, 0usize);
+                        for d in djur {
+                            if d.art_id == aid {
+                                c += 1;
+                                sum += d.neuroner as usize;
+                            }
+                        }
+                        (c, if c > 0 { sum as f64 / c as f64 } else { 0.0 })
+                    };
+                    let (n_e, hj_e) = med_n(0);
+                    let (n_t, hj_t) = med_n(1);
+                    let (n_b, hj_b) = med_n(2);
+                    eprintln!(
+                        "ar0_v5 realtid: steg {} (år {:.3}, regn {:.2}, löv {:.0}%), Edmo={}({:.1}n), Tric={}({:.1}n), T. rex={}({:.1}n) — väntar {:.1} s",
+                        sim.steg,
+                        sim.steg as f64 / STEG_PER_AR as f64,
+                        klimat_info.0,
+                        klimat_info.1 * 100.0,
+                        n_e, hj_e,
+                        n_b, hj_b,
+                        n_t, hj_t,
+                        s * (effekt_var_steg as f64)
+                    );
+                }
+                vanta_till_mal(start, sim.steg + effekt_var_steg, s);
+            }
+        }
+        Ok(())
+    };
+
+    let utfall = crate::skedeb2_djup::kor_ar0_v5_med_handelser_cb(fro, &bank, ar, effekt_var_steg, Some(&mut cb))?;
+    eprintln!(
+        "kartbild Ar0_v5 klar: {} (år {}, Edmo {} [{:.1}n], Tric {} [{:.1}n], T. rex {} [{:.1}n])",
+        ut.display(),
+        ar,
+        utfall.n_edmo_slut,
+        utfall.edmo_neuroner_snitt,
+        utfall.n_art_b_slut,
+        utfall.art_b_neuroner_snitt,
+        utfall.n_trex_slut,
+        utfall.trex_neuroner_snitt
+    );
+    Ok(utfall)
+}
+
+/// `hcsim kartbild --arm e_lar|ar0_v1|ar0_v2|ar0_v3|ar0_v4|ar0_v5 [--spegel] --fro 261 [--var-steg 30] [--historik-s 60] --ut FIL`: kör en värld ur Alt 1463:s
+/// armar eller godkänd År 0-hjärna (`ar0_v1` Alt 2658 / `ar0_v2` Alt 2724 / `ar0_v3` Alt 2764 / `ar0_v4` Alt 2836 / `ar0_v5` Alt 2865 fri hjärnstorlek), skriver kartbilden var `var_steg` steg och sparar en bild i
 /// tidsskiftet var `historik_s` sekund (standard 10, så att uppspelningen varje minut får bilder nog; Håkan 2026-11-22), och vid
 /// start och slut. `slut_ar` (valet `--ar N`) byter slutåret; utan det gäller försökets längd.
 pub fn kor_kartbild(rot: &Path, arm_namn: &str, spegel: bool, fro: u64, var_steg: i64, historik_s: u64, ut: &Path, slut_ar: Option<i64>) -> Result<(), String> {
@@ -919,6 +1083,10 @@ pub fn kor_kartbild(rot: &Path, arm_namn: &str, spegel: bool, fro: u64, var_steg
     }
     if arm_namn == "ar0_v4" {
         kor_kartbild_ar0_v4_med_takt(rot, fro, var_steg, historik_s, ut, slut_ar, None, None)?;
+        return Ok(());
+    }
+    if arm_namn == "ar0_v5" {
+        kor_kartbild_ar0_v5_med_takt(rot, fro, var_steg, historik_s, ut, slut_ar, None, None)?;
         return Ok(());
     }
     let arm = utforsk_armar()

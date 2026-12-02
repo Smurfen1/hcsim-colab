@@ -23,7 +23,7 @@ fn main() {
     let mut args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         eprintln!(
-            "användning:\n  hcsim kor --lat0 … --lon0 … --b … --h … --ruta-m … --t … --fro … --ar … --n0 … [--spara FIL --spara-var-ar N]\n  hcsim ar0 [--fro 261] [--ar 10] [--bank FIL] [--ut FIL]\n  hcsim fortsatt --fran FIL --ar M [--var-ar N]\n  hcsim svep [--torr]\n  hcsim hjarnprov [--torr]\n  hcsim diagnos [--torr]\n  hcsim avlasare [--torr]\n  hcsim ledprov [--torr]\n  hcsim rang [--torr]\n  hcsim tur [--torr]\n  hcsim signal [--torr] [--fron A-B] [--bara v_lar]\n  hcsim hjsignal --omrakna --logg FIL [--v-signal FIL]\n  hcsim kopier [--torr]\n  hcsim utforsk [--torr] [--omrakna]\n  hcsim kartbild [--arm e_lar|ar0_v1|ar0_v2|ar0_v3|ar0_v4] [--bank FIL] [--realtid-dygn | --steg-sek SEK] [--spegel] [--fro 261] [--var-steg 30] [--historik-s 10] [--ar N] [--ut FIL]"
+            "användning:\n  hcsim kor --lat0 … --lon0 … --b … --h … --ruta-m … --t … --fro … --ar … --n0 … [--spara FIL --spara-var-ar N]\n  hcsim ar0 [--fro 261] [--ar 10] [--bank FIL] [--ut FIL]\n  hcsim fortsatt --fran FIL --ar M [--var-ar N]\n  hcsim svep [--torr]\n  hcsim hjarnprov [--torr]\n  hcsim diagnos [--torr]\n  hcsim avlasare [--torr]\n  hcsim ledprov [--torr]\n  hcsim rang [--torr]\n  hcsim tur [--torr]\n  hcsim signal [--torr] [--fron A-B] [--bara v_lar]\n  hcsim hjsignal --omrakna --logg FIL [--v-signal FIL]\n  hcsim kopier [--torr]\n  hcsim utforsk [--torr] [--omrakna]\n  hcsim kartbild [--arm e_lar|ar0_v1|ar0_v2|ar0_v3|ar0_v4|ar0_v5] [--bank FIL] [--realtid-dygn | --steg-sek SEK] [--spegel] [--fro 261] [--var-steg 30] [--historik-s 10] [--ar N] [--ut FIL]"
         );
         std::process::exit(2);
     }
@@ -220,6 +220,18 @@ fn main() {
                 .map(|_| ())
             } else if arm == "ar0_v4" {
                 hcsim::kartbild::kor_kartbild_ar0_v4_med_takt(
+                    &rot,
+                    fro,
+                    var_steg,
+                    historik_s,
+                    &ut,
+                    slut_ar,
+                    bank.as_deref(),
+                    steg_sek,
+                )
+                .map(|_| ())
+            } else if arm == "ar0_v5" {
+                hcsim::kartbild::kor_kartbild_ar0_v5_med_takt(
                     &rot,
                     fro,
                     var_steg,

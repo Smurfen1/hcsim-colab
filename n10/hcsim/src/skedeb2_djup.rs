@@ -13425,6 +13425,8 @@ pub struct Ar0BildDjur {
     pub mor_uid: u64,
     /// Alt 2821: pappans `uid` (0 = grundare eller okänd; lika med `mor_uid` när ungen föddes utan hane och för T. rex).
     pub far_uid: u64,
+    /// Alt 2865: individens aktiva dolda hjärnceller (`80` i `ar0_v1`–`ar0_v4`, fritt evolverande i `ar0_v5`).
+    pub neuroner: u16,
 }
 
 /// Alt 2670 (Regel 16): namnen på tillståndskoderna i `Ar0BildDjur::tillstand` och `djur_tillstand` i kartbilden.
@@ -13687,6 +13689,7 @@ fn samla_ar0_bild_djur(sim: &SimB2, byten: &[Byte2397], logg: Option<&StegLogg26
                 vila_steg,
                 mor_uid: d.mor_uid,
                 far_uid: d.far_uid,
+                neuroner: 80,
             });
         }
     }
@@ -13708,6 +13711,7 @@ fn samla_ar0_bild_djur(sim: &SimB2, byten: &[Byte2397], logg: Option<&StegLogg26
                 vila_steg,
                 mor_uid: t.mor_uid,
                 far_uid: t.far_uid,
+                neuroner: 80,
             });
         }
     }
@@ -16696,6 +16700,16 @@ pub struct VaxtatareKropp {
     pub skada_energi: f64,
     pub trex_dod_energi: f64,
     pub trex_traff_energi: f64,
+    /// Alt 2878 (Lean 4 D-41): allometrisk biomassaåtgång per tugga (`1,0` = Edmo/Tric, `0,35` = 340 kg *Thescelosaurus*).
+    pub v_konsum_skala: f64,
+    /// Alt 2878 (Lean 4 D-41): Jarman-Bell halvmättnadsskala (`1,0` = Edmo/Tric, `0,55` = små markskiktsbetare i glesare ormbunkar/örter).
+    pub bete_k_halv_skala: f64,
+    /// Alt 2878: basal energiförbrukning per steg skalad med kroppsstorlek (`1,0` = Edmo/Tric, `0,65` = *Thescelosaurus*).
+    pub kost_steg_skala: f64,
+    /// Alt 2878: maximal livslängd relativt `LIV` (`1,0` = Edmo/Tric, `0,60` = snabbare livscykel hos *Thescelosaurus*).
+    pub max_liv_skala: f64,
+    /// Alt 2878: könsmognadsålder relativt `LITEN` (`1,0` = Edmo/Tric, `0,60` = tidigare mognad hos *Thescelosaurus*).
+    pub liten_skala: f64,
 }
 
 impl VaxtatareKropp {
@@ -16712,6 +16726,11 @@ impl VaxtatareKropp {
             skada_energi: 48.0,
             trex_dod_energi: 85.0,
             trex_traff_energi: 20.0,
+            v_konsum_skala: 1.00,
+            bete_k_halv_skala: 1.00,
+            kost_steg_skala: 1.00,
+            max_liv_skala: 1.00,
+            liten_skala: 1.00,
         }
     }
 
@@ -16737,6 +16756,7 @@ impl VaxtatareKropp {
             skada_energi: 22.0,
             trex_dod_energi: 110.0,
             trex_traff_energi: -12.0,
+            ..Self::edmontosaurus_bas()
         }
     }
 
@@ -16753,6 +16773,7 @@ impl VaxtatareKropp {
             skada_energi: 48.0,
             trex_dod_energi: 85.0,
             trex_traff_energi: 20.0,
+            ..Self::edmontosaurus_bas()
         }
     }
 
@@ -16769,7 +16790,41 @@ impl VaxtatareKropp {
             skada_energi: 22.0,
             trex_dod_energi: 110.0,
             trex_traff_energi: -12.0,
+            ..Self::edmontosaurus_bas()
         }
+    }
+
+    /// Alt 2878 (Lean 4 D-41): *Thescelosaurus neglectus* — liten, snabb, tvåbent markskiktsbetare
+    /// (~339 kg, 3,7 m; Button & Zanno 2023 PMC10628235, Horner m.fl. 2011, Mallon m.fl. 2013, Gill m.fl. 2018):
+    /// lätt betesavtryck (`0,35×`), Jarman-Bell-effektivitet i glesare ormbunkar och örter (`k_halv 0,55×`),
+    /// snabb livscykel (`0,60×` livslängd/mognad), smidig i buskage (`bakhall 1,50`), saknar pansar (`p_dod 0,75`)
+    /// och ger litet köttutbyte (`24` mot `85` för 4-tons *Edmontosaurus*). 0 artregler i hjärnan.
+    pub fn thescelosaurus_v1() -> Self {
+        Self {
+            nisch_bas: 0.78,
+            nisch_kron: 0.13,
+            kost_flytt: 0.00,
+            e_dela_skala: 0.62,
+            p_anf_skala: 0.65,
+            bakhall_faktor: 1.50,
+            p_dod_vid_traff: 0.75,
+            skada_energi: 56.0,
+            trex_dod_energi: 24.0,
+            trex_traff_energi: 8.0,
+            v_konsum_skala: 0.40,
+            bete_k_halv_skala: 0.52,
+            kost_steg_skala: 0.65,
+            max_liv_skala: 0.60,
+            liten_skala: 0.60,
+        }
+    }
+
+    /// Sant om denna kropp använder allometrisk skalning (skild från 1,0-baslinjen).
+    #[inline]
+    pub fn har_allometri(&self) -> bool {
+        (self.v_konsum_skala - 1.0).abs() > 1e-12
+            || (self.bete_k_halv_skala - 1.0).abs() > 1e-12
+            || (self.kost_steg_skala - 1.0).abs() > 1e-12
     }
 
     /// Beteseffektivitet som funktion av krontäcke `kron ∈ [0, 1]` (Lean 4 D-37).
@@ -16904,6 +16959,49 @@ pub struct TreArtUtfall2738 {
     pub trex_n_pred: f64,
     #[serde(default)]
     pub trex_n_krit: f64,
+    // Alt 2878: passiva mätare för fjärde arten (*Thescelosaurus* / Art C) + lokal betestäthet per art
+    #[serde(default)]
+    pub har_art_c: bool,
+    #[serde(default)]
+    pub utdod_art_c: bool,
+    #[serde(default)]
+    pub n_art_c_slut: usize,
+    #[serde(default)]
+    pub art_c_kron_snitt: f64,
+    #[serde(default)]
+    pub art_c_stanna_pct: f64,
+    #[serde(default)]
+    pub art_c_by_gap: f64,
+    #[serde(default)]
+    pub art_c_by_r2: f64,
+    #[serde(default)]
+    pub art_c_liv_ar: f64,
+    #[serde(default)]
+    pub art_c_rovdod_10k: f64,
+    #[serde(default)]
+    pub art_c_gr3x3: f64,
+    #[serde(default)]
+    pub art_c_flock_minst6_pct: f64,
+    #[serde(default)]
+    pub art_c_vatt_sommar: f64,
+    #[serde(default)]
+    pub art_c_vatt_torr: f64,
+    #[serde(default)]
+    pub art_c_neuroner_snitt: f64,
+    #[serde(default)]
+    pub art_c_neuroner_sd: f64,
+    #[serde(default)]
+    pub art_c_n_enc: f64,
+    #[serde(default)]
+    pub art_c_n_pred: f64,
+    #[serde(default)]
+    pub art_c_n_krit: f64,
+    #[serde(default)]
+    pub edmo_v_andel_snitt: f64,
+    #[serde(default)]
+    pub art_b_v_andel_snitt: f64,
+    #[serde(default)]
+    pub art_c_v_andel_snitt: f64,
     pub sek: f64,
 }
 
@@ -16989,6 +17087,38 @@ pub fn kor_ar0_v4_med_handelser_cb(
     )
 }
 
+/// Alt 2865: Blindvaliderade (Alt 2851 + Alt 2857) helt autentiska Hell Creek-parametrar för `ar0_v5`:
+/// exakt `ar0_v4` + fri evolutionär hjärnstorlek för samtliga tre arter från symmetrisk 5-klass-start
+/// (`[26, 52, 80, 108, 134]`, medel `80,0`, standard energipris `κ = 0,0004`, `0` artregler).
+pub fn param_ar0_v5() -> B2Param {
+    param_fri2851(true, KAPPA_ENERGI_LAST)
+}
+
+/// Alt 2865: Kör blindvaliderade helt autentiska Hell Creek-världen med fri evolutionär hjärnstorlek
+/// (`ar0_v5`, Alt 2851 + Alt 2857) och full `StegLogg2670`-, föräldra- och klimat-callback.
+pub fn kor_ar0_v5_med_handelser_cb(
+    fro: u64,
+    bank: &Ar0GrundarBank,
+    ar: i64,
+    var_steg: i64,
+    bild_cb: Option<Ar0V3BildCb<'_>>,
+) -> Result<TreArtUtfall2738, String> {
+    kor_treart_med_param_cb(
+        fro,
+        "Ar0_v5",
+        bank,
+        param_ar0_v5(),
+        true,
+        ar,
+        (ar / 3).max(1),
+        VaxtatareKropp::edmontosaurus_nisch_v2(),
+        Some(VaxtatareKropp::triceratops_v2()),
+        0x2865_A800,
+        var_steg.max(1),
+        bild_cb,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn kor_treart_med_param(
     fro: u64,
@@ -17008,6 +17138,25 @@ pub fn kor_treart_med_param(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub fn kor_flerart_med_param(
+    fro: u64,
+    arm: &str,
+    bank: &Ar0GrundarBank,
+    param: B2Param,
+    har_b_act: bool,
+    ar: i64,
+    eval_start_ar: i64,
+    kropp_a: VaxtatareKropp,
+    kropp_b_opt: Option<VaxtatareKropp>,
+    kropp_c_opt: Option<VaxtatareKropp>,
+    skift: u64,
+) -> Result<TreArtUtfall2738, String> {
+    kor_flerart_med_param_cb(
+        fro, arm, bank, param, har_b_act, ar, eval_start_ar, kropp_a, kropp_b_opt, kropp_c_opt, skift, 1, None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn kor_treart_med_param_cb(
     fro: u64,
     arm: &str,
@@ -17020,11 +17169,32 @@ fn kor_treart_med_param_cb(
     kropp_b_opt: Option<VaxtatareKropp>,
     skift: u64,
     var_steg: i64,
+    bild_cb: Option<Ar0V3BildCb<'_>>,
+) -> Result<TreArtUtfall2738, String> {
+    kor_flerart_med_param_cb(
+        fro, arm, bank, param, har_b_act, ar, eval_start_ar, kropp_a, kropp_b_opt, None, skift, var_steg, bild_cb,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn kor_flerart_med_param_cb(
+    fro: u64,
+    arm: &str,
+    bank: &Ar0GrundarBank,
+    param: B2Param,
+    har_b_act: bool,
+    ar: i64,
+    eval_start_ar: i64,
+    kropp_a: VaxtatareKropp,
+    kropp_b_opt: Option<VaxtatareKropp>,
+    kropp_c_opt: Option<VaxtatareKropp>,
+    skift: u64,
+    var_steg: i64,
     mut bild_cb: Option<Ar0V3BildCb<'_>>,
 ) -> Result<TreArtUtfall2738, String> {
     use crate::skedeb2::{
-        holling_betesfaktor, holling_betesfaktor_abs, revir_interferens_faktor, revir_strid_kostnad,
-        skott_stimulering_faktor, vaksamhet_anfallschans, DIR,
+        holling_betesfaktor, holling_betesfaktor_abs, holling_betesfaktor_allom, revir_interferens_faktor,
+        revir_strid_kostnad, skott_stimulering_faktor, vaksamhet_anfallschans, DIR,
     };
     let t0 = Instant::now();
     validera_ar0_bank(bank)?;
@@ -17048,20 +17218,36 @@ fn kor_treart_med_param_cb(
     spec_t.kappa_energi = kap_eff;
 
     let har_art_b = kropp_b_opt.is_some();
-    let kroppar = [kropp_a, kropp_b_opt.unwrap_or(kropp_a)];
+    let har_art_c = kropp_c_opt.is_some();
+    let kroppar = [kropp_a, kropp_b_opt.unwrap_or(kropp_a), kropp_c_opt.unwrap_or(kropp_a)];
+    let har_allom = kroppar.iter().any(|k| k.har_allometri());
+    let json_art_for = |a_id: usize| -> usize {
+        match a_id {
+            0 => 0,
+            1 => 2,
+            _ => 3,
+        }
+    };
 
-    // Exakt samma startgener från ar0-grundare-v1.json för BÅDA växtätararterna på år 0!
+    // Exakt samma startgener från ar0-grundare-v1.json för ALLA växtätararter på år 0!
     // Vid fri_st == true får varje art exakt samma symmetriska 5-klass-start (medel 80,0 neuroner).
     let mut byten: Vec<Byte2397> = Vec::with_capacity(sim.byten.len() * 2);
     let mut art_id: Vec<u8> = Vec::with_capacity(sim.byten.len() * 2);
     let mut k_by = 0usize;
-    let mut k_per_art = [0usize; 2];
+    let mut k_per_art = [0usize; 3];
     let total_start = sim.byten.iter().filter(|d| d.lev).count();
     let n_art_b_mal = if har_art_b { (total_start * 350) / 900 } else { 0 };
     for d in &sim.byten {
         if !d.lev { continue; }
-        // Jämnt fördelad rumsstart: var ~2,6:e individ tillhör Art B så ingen rumslig startbias finns
-        let a_id: u8 = if har_art_b && ((k_by * 350) % 900) < 350 && art_id.iter().filter(|&&x| x == 1).count() < n_art_b_mal {
+        // Jämnt fördelad rumsstart utan rumslig startbias (bit-identisk med ar0_v3–v5 när har_art_c == false)
+        let a_id: u8 = if har_art_c {
+            // Parvis cyklisk fördelning (k_by / 2) så varje art får exakt 50 % honor / 50 % hanar och jämn rumsstart
+            match (k_by / 2) % 6 {
+                0 | 2 | 4 => 0, // 50,0 % Edmontosaurus (450)
+                1 | 3 => 1,     // 33,3 % Triceratops (300)
+                _ => 2,         // 16,7 % Thescelosaurus / Tvilling (150)
+            }
+        } else if har_art_b && ((k_by * 350) % 900) < 350 && art_id.iter().filter(|&&x| x == 1).count() < n_art_b_mal {
             1
         } else {
             0
@@ -17075,8 +17261,9 @@ fn kor_treart_med_param_cb(
         }
         k_per_art[a_id as usize] += 1;
         let e0 = d.e * kroppar[a_id as usize].e_dela_skala;
+        let age0 = ((d.age as f64) * kroppar[a_id as usize].max_liv_skala).round() as i64;
         byten.push(Byte2397 {
-            lev: true, i: d.i, j: d.j, e: e0, age: d.age, hona: d.hona,
+            lev: true, i: d.i, j: d.j, e: e0, age: age0, hona: d.hona,
             markt: true, falsk_lukt: false, _uid: d.uid,
             hj: ByteHjarna2397::Djup(Box::new(HjDjup::fran_gen(&gen, spec_b, d.uid ^ skift))),
             egen_rng: Rng::new(d.uid ^ skift), e_fore_steg: e0, senaste_skada: 0.0, antal_overlevda_bett: 0, mor_uid: 0, far_uid: 0,
@@ -17099,19 +17286,20 @@ fn kor_treart_med_param_cb(
     let mut traff_rng = Rng::new(fro ^ skift ^ 0x2738_78AF);
     let mut fod_rng = Rng::new(fro ^ skift ^ 0x2738_F0D5);
 
-    let (mut utdod_edmo, mut utdod_art_b, mut utdod_trex) = (false, false, false);
+    let (mut utdod_edmo, mut utdod_art_b, mut utdod_art_c, mut utdod_trex) = (false, false, false, false);
     let mut invandring = 0u64;
     let (mut oklampad_netto_sum, mut steg_tot_tr, mut max_abs_w) = (0.0f64, 0u64, 0.0f64);
     let mut d83 = DiagAck2583::ny();
     let mut trex_hornskador_n = 0u64;
 
-    // Artvisa ackumulatorer (0 = Edmontosaurus, 1 = Art B)
-    let mut steg_art = [0u64; 2];
-    let mut kron_sum = [0.0f64; 2];
-    let mut stanna_n = [0u64; 2];
-    let mut gr_sum = [0u64; 2];
-    let mut flock6_n = [0u64; 2];
-    let mut flock10_n = [0u64; 2];
+    // Artvisa ackumulatorer (0 = Edmontosaurus, 1 = Art B / Triceratops, 2 = Art C / Thescelosaurus)
+    let mut steg_art = [0u64; 3];
+    let mut kron_sum = [0.0f64; 3];
+    let mut v_and_art_sum = [0.0f64; 3];
+    let mut stanna_n = [0u64; 3];
+    let mut gr_sum = [0u64; 3];
+    let mut flock6_n = [0u64; 3];
+    let mut flock10_n = [0u64; 3];
     let (mut max_hjord_3x3_sum, mut max_hjord_5x5_sum, mut hjord_prov_n) = (0u64, 0u64, 0u64);
     let (mut klump_sum, mut klump_n) = (0.0f64, 0u64);
     let n_land_f = sim.land_rutor.len().max(9) as f64;
@@ -17119,28 +17307,28 @@ fn kor_treart_med_param_cb(
     let (mut tr_n_min, mut tr_n_max) = (usize::MAX, 0usize);
     let (mut tr_gr3_sum, mut tr_klump_sum, mut tr_klump_n, mut tr_strid_n) = (0u64, 0.0f64, 0u64, 0u64);
     let (mut tr_dod_tot, mut tr_dod_svalt) = (0u64, 0u64);
-    let mut ur_sum = [0.0f64; 2];
-    let mut ur_n = [0u64; 2];
-    let mut uh_sum = [0.0f64; 2];
-    let mut uh_n = [0u64; 2];
-    let mut dod_rov_art = [0u64; 2];
-    let mut dod_tot_art = [0u64; 2];
-    let mut dod_age_art = [0u64; 2];
-    let mut bkr_n = [0u64; 2];
-    let mut bkr_sy = [0.0f64; 2];
-    let mut bkr_sy2 = [0.0f64; 2];
-    let mut bkr_se2 = [0.0f64; 2];
+    let mut ur_sum = [0.0f64; 3];
+    let mut ur_n = [0u64; 3];
+    let mut uh_sum = [0.0f64; 3];
+    let mut uh_n = [0u64; 3];
+    let mut dod_rov_art = [0u64; 3];
+    let mut dod_tot_art = [0u64; 3];
+    let mut dod_age_art = [0u64; 3];
+    let mut bkr_n = [0u64; 3];
+    let mut bkr_sy = [0.0f64; 3];
+    let mut bkr_sy2 = [0.0f64; 3];
+    let mut bkr_se2 = [0.0f64; 3];
     let (mut v_med_sum, mut v_median_sum, mut v_prov_n) = (0.0f64, 0.0f64, 0u64);
     let (mut v_som_sum, mut v_som_n) = (0.0f64, 0u64);
     let (mut v_torr_sum, mut v_slatt_torr_sum, mut v_refug_torr_sum, mut v_torr_n) = (0.0f64, 0.0f64, 0.0f64, 0u64);
-    let mut vatt_som_sum = [0.0f64; 2];
-    let mut vatt_som_n = [0u64; 2];
-    let mut vatt_torr_sum = [0.0f64; 2];
-    let mut vatt_torr_n = [0u64; 2];
-    let mut vatt_vat_sum = [0.0f64; 2];
-    let mut vatt_vat_n = [0u64; 2];
-    let mut vatt_tr_sum = [0.0f64; 2];
-    let mut vatt_tr_n = [0u64; 2];
+    let mut vatt_som_sum = [0.0f64; 3];
+    let mut vatt_som_n = [0u64; 3];
+    let mut vatt_torr_sum = [0.0f64; 3];
+    let mut vatt_torr_n = [0u64; 3];
+    let mut vatt_vat_sum = [0.0f64; 3];
+    let mut vatt_vat_n = [0u64; 3];
+    let mut vatt_tr_sum = [0.0f64; 3];
+    let mut vatt_tr_n = [0u64; 3];
 
     let mut k1_state = crate::klimat::KlimatK1Tillstand::ny(fro ^ skift, sim.param.klimat_k1_torrar);
     let k1_norm = if sim.param.klimat_k1 {
@@ -17151,7 +17339,7 @@ fn kor_treart_med_param_cb(
     let (mut ar_regn_min, mut ar_regn_max, mut torrar_antal) = (1.0f64, 1.0f64, 0u32);
     let mut senast_raknat_ar = -1i64;
 
-    let mut ljud_art = [vec![0.0f64; n], vec![0.0f64; n]];
+    let mut ljud_art = [vec![0.0f64; n], vec![0.0f64; n], vec![0.0f64; n]];
     let har_cb = bild_cb.is_some();
     let intervall_cb = var_steg.max(1);
     let mut jakt_ack: Vec<JaktHandelse2670> = Vec::new();
@@ -17168,7 +17356,7 @@ fn kor_treart_med_param_cb(
                 i: d.i,
                 j: d.j,
                 markt: d.markt,
-                art_id: if art_id[idx_d] == 0 { 0 } else { 2 },
+                art_id: json_art_for(art_id[idx_d] as usize),
                 alder_ar: d.age as f64 / STEG_PER_AR as f64,
                 hona: d.hona,
                 energi: d.e,
@@ -17178,9 +17366,13 @@ fn kor_treart_med_param_cb(
                 vila_steg: 0,
                 mor_uid: d.mor_uid,
                 far_uid: d.far_uid,
+                neuroner: match d.hj {
+                    ByteHjarna2397::Djup(ref hj) => hj.aktiva_dolda_neuroner() as u16,
+                    _ => 80,
+                },
             });
         }
-        for t in &sim.trex {
+        for (idx_t, t) in sim.trex.iter().enumerate() {
             if !t.lev { continue; }
             djur0.push(Ar0BildDjur {
                 uid: t.uid,
@@ -17197,6 +17389,10 @@ fn kor_treart_med_param_cb(
                 vila_steg: t.vila,
                 mor_uid: t.mor_uid,
                 far_uid: t.far_uid,
+                neuroner: djup_tr[idx_t]
+                    .as_ref()
+                    .map(|hj| hj.aktiva_dolda_neuroner() as u16)
+                    .unwrap_or(80),
             });
         }
         cb(&sim, &djur0, &[], &[], (1.0, 1.0, temp0))?;
@@ -17299,9 +17495,11 @@ fn kor_treart_med_param_cb(
         let ant_tr = sim.trex.iter().filter(|t| t.lev).count();
         let ant_e = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 0).count();
         let ant_b = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 1).count();
+        let ant_c = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 2).count();
         if ant_tr == 0 { utdod_trex = true; }
         if ant_e == 0 { utdod_edmo = true; }
         if har_art_b && ant_b == 0 { utdod_art_b = true; }
+        if har_art_c && ant_c == 0 { utdod_art_c = true; }
 
         // 2. Harmlösa doftkällor & vind/lukt
         let ant_h = ant_tr.max(1);
@@ -17333,7 +17531,7 @@ fn kor_treart_med_param_cb(
         }
 
         // 3. Räkna agenter artvis & kontaktljudsfält per växtätarart
-        let mut antal_art = [vec![0u16; n], vec![0u16; n]];
+        let mut antal_art = [vec![0u16; n], vec![0u16; n], vec![0u16; n]];
         let mut antal_byte_tot = vec![0u16; n];
         let mut antal_trex = vec![0u16; n];
         for (d, &a_id) in byten.iter().zip(art_id.iter()) {
@@ -17352,6 +17550,9 @@ fn kor_treart_med_param_cb(
         SimB2::berakna_flock_ljud_buffert(sim.b, sim.h, sim.param.flock_kall_radie, &antal_art[0], &mut ljud_art[0]);
         if har_art_b {
             SimB2::berakna_flock_ljud_buffert(sim.b, sim.h, sim.param.flock_kall_radie, &antal_art[1], &mut ljud_art[1]);
+        }
+        if har_art_c {
+            SimB2::berakna_flock_ljud_buffert(sim.b, sim.h, sim.param.flock_kall_radie, &antal_art[2], &mut ljud_art[2]);
         }
         if i_eval && st % 18 == 0 {
             let (mut mx3, mut mx5) = (0u64, 0u64);
@@ -17400,6 +17601,7 @@ fn kor_treart_med_param_cb(
                 steg_art[a_id] += 1;
                 let cell_d = dj * sim.b + di;
                 kron_sum[a_id] += sim.kron[cell_d];
+                v_and_art_sum[a_id] += (sim.v[cell_d] / sim.vmax_ref.max(1.0)).clamp(0.0, 2.5);
                 if a == 0 { stanna_n[a_id] += 1; }
                 let va = sim.vatten_avst[cell_d].min(12) as f64;
                 if ar_sommar_fas {
@@ -17599,27 +17801,64 @@ fn kor_treart_med_param_cb(
         for c in 0..n {
             let lista = &byten_i_ruta[c];
             if lista.is_empty() { continue; }
-            let hf = if sim.param.vaxt_flackighet > 0.0 {
-                holling_betesfaktor_abs(sim.v[c], sim.vmax_ref, sim.param.bete_k_halv)
-            } else {
-                holling_betesfaktor(sim.v[c], sim.vmax[c], sim.param.bete_k_halv)
-            };
-            let behov = AT_DINO * hf * lista.len() as f64;
-            let taget = sim.v[c].min(behov);
-            sim.v[c] -= taget;
-            let bas_per_djur = (taget / lista.len() as f64) * E_VAXT;
             let kron_c = sim.kron[c];
-            for &idx_d in lista {
-                let kr = kroppar[art_id[idx_d] as usize];
-                let intag = bas_per_djur * kr.nisch_eff(kron_c);
-                let e_tak_d = E_HANE * kr.e_dela_skala;
-                byten[idx_d].e = (byten[idx_d].e + intag - KOST_STEG).min(e_tak_d);
-                byten[idx_d].age += 1;
-                byten[idx_d].senaste_skada = 0.0;
-                if har_cb && intag > 0.05 {
-                    if let Some(e) = djur_tillst_cb.get_mut(&byten[idx_d]._uid) {
-                        if e.0 == T2670_STAR {
-                            e.0 = T2670_BETAR;
+            if !har_allom {
+                let hf = if sim.param.vaxt_flackighet > 0.0 {
+                    holling_betesfaktor_abs(sim.v[c], sim.vmax_ref, sim.param.bete_k_halv)
+                } else {
+                    holling_betesfaktor(sim.v[c], sim.vmax[c], sim.param.bete_k_halv)
+                };
+                let behov = AT_DINO * hf * lista.len() as f64;
+                let taget = sim.v[c].min(behov);
+                sim.v[c] -= taget;
+                let bas_per_djur = (taget / lista.len() as f64) * E_VAXT;
+                for &idx_d in lista {
+                    let kr = kroppar[art_id[idx_d] as usize];
+                    let intag = bas_per_djur * kr.nisch_eff(kron_c);
+                    let e_tak_d = E_HANE * kr.e_dela_skala;
+                    byten[idx_d].e = (byten[idx_d].e + intag - KOST_STEG).min(e_tak_d);
+                    byten[idx_d].age += 1;
+                    byten[idx_d].senaste_skada = 0.0;
+                    if har_cb && intag > 0.05 {
+                        if let Some(e) = djur_tillst_cb.get_mut(&byten[idx_d]._uid) {
+                            if e.0 == T2670_STAR {
+                                e.0 = T2670_BETAR;
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Alt 2878 (Lean 4 D-41): allometrisk Jarman-Bell-betning (exakt identisk för arter med skalor = 1,0)
+                let mut behov_tot = 0.0f64;
+                for &idx_d in lista {
+                    let kr = kroppar[art_id[idx_d] as usize];
+                    let hf_d = if sim.param.vaxt_flackighet > 0.0 {
+                        holling_betesfaktor_allom(sim.v[c], sim.vmax_ref, sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                    } else {
+                        holling_betesfaktor_allom(sim.v[c], sim.vmax[c], sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                    };
+                    behov_tot += AT_DINO * hf_d * kr.v_konsum_skala;
+                }
+                let taget = sim.v[c].min(behov_tot);
+                sim.v[c] -= taget;
+                let andel = if behov_tot > 1e-12 { taget / behov_tot } else { 0.0 };
+                for &idx_d in lista {
+                    let kr = kroppar[art_id[idx_d] as usize];
+                    let hf_d = if sim.param.vaxt_flackighet > 0.0 {
+                        holling_betesfaktor_allom(sim.v[c] + taget, sim.vmax_ref, sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                    } else {
+                        holling_betesfaktor_allom(sim.v[c] + taget, sim.vmax[c], sim.param.bete_k_halv, kr.bete_k_halv_skala)
+                    };
+                    let intag = AT_DINO * hf_d * andel * E_VAXT * kr.nisch_eff(kron_c) * kr.kost_steg_skala;
+                    let e_tak_d = E_HANE * kr.e_dela_skala;
+                    byten[idx_d].e = (byten[idx_d].e + intag - KOST_STEG * kr.kost_steg_skala).min(e_tak_d);
+                    byten[idx_d].age += 1;
+                    byten[idx_d].senaste_skada = 0.0;
+                    if har_cb && intag > 0.05 {
+                        if let Some(e) = djur_tillst_cb.get_mut(&byten[idx_d]._uid) {
+                            if e.0 == T2670_STAR {
+                                e.0 = T2670_BETAR;
+                            }
                         }
                     }
                 }
@@ -17658,7 +17897,7 @@ fn kor_treart_med_param_cb(
             ) * revir_interferens_faktor(rival_5x5_steg[idx_t], sim.param.trex_revir_interferens);
             let t_uid = sim.trex[idx_t].uid;
             let b_uid = byten[mal]._uid;
-            let b_json_art = if mal_art == 0 { 0 } else { 2 };
+            let b_json_art = json_art_for(mal_art);
             if traff_rng.f() < p_traff {
                 if traff_rng.f() < kr.p_dod_vid_traff {
                     if i_eval {
@@ -17721,7 +17960,8 @@ fn kor_treart_med_param_cb(
             let w_eff = match d.hj { ByteHjarna2397::Djup(ref hj) => hj.gen.w_skada.max(0.0), _ => 0.0 };
             let r_t = de - w_eff * d.senaste_skada;
             if let ByteHjarna2397::Djup(ref mut hj) = d.hj { hj.ge_beloning(r_t); }
-            if d.e <= 0.0 || d.age >= LIV {
+            let max_liv_d = ((LIV as f64) * kroppar[a_id].max_liv_skala).round().max(100.0) as i64;
+            if d.e <= 0.0 || d.age >= max_liv_d {
                 if i_eval {
                     dod_tot_art[a_id] += 1;
                     dod_age_art[a_id] += d.age.max(0) as u64;
@@ -17735,7 +17975,7 @@ fn kor_treart_med_param_cb(
                     dod_ack.push(Dodsfall2670 {
                         steg: steg_efter,
                         uid: d._uid,
-                        art_id: if a_id == 0 { 0 } else { 2 },
+                        art_id: json_art_for(a_id),
                         orsak,
                         av_uid: -1,
                         i: d.i,
@@ -17748,20 +17988,25 @@ fn kor_treart_med_param_cb(
             }
         }
         let honor: Vec<usize> = byten.iter().enumerate()
-            .filter(|&(k, d)| d.lev && d.hona && d.age >= LITEN && d.e >= E_DELA * kroppar[art_id[k] as usize].e_dela_skala)
+            .filter(|&(k, d)| {
+                let kr = kroppar[art_id[k] as usize];
+                let min_liten = ((LITEN as f64) * kr.liten_skala).round().max(50.0) as i64;
+                d.lev && d.hona && d.age >= min_liten && d.e >= E_DELA * kr.e_dela_skala
+            })
             .map(|(k, _)| k).collect();
         let mut nya_d: Vec<Byte2397> = Vec::new();
         let mut nya_a: Vec<u8> = Vec::new();
         for idx_mor in honor {
             let mor_art = art_id[idx_mor];
             let kr = kroppar[mor_art as usize];
+            let min_liten_far = ((LITEN as f64) * kr.liten_skala).round().max(50.0) as i64;
             let (mi, mj) = (byten[idx_mor].i, byten[idx_mor].j);
             let mut far_opt = None;
             for k in 0..A_N {
                 let (ni, nj) = sim.granne(mi, mj, k);
                 for &cand in &byten_i_ruta[nj * sim.b + ni] {
                     let dc = &byten[cand];
-                    if dc.lev && !dc.hona && dc.age >= LITEN && art_id[cand] == mor_art {
+                    if dc.lev && !dc.hona && dc.age >= min_liten_far && art_id[cand] == mor_art {
                         far_opt = Some(cand);
                         break;
                     }
@@ -17975,7 +18220,7 @@ fn kor_treart_med_param_cb(
                         i: d.i,
                         j: d.j,
                         markt: d.markt,
-                        art_id: if art_id[idx_d] == 0 { 0 } else { 2 },
+                        art_id: json_art_for(art_id[idx_d] as usize),
                         alder_ar: d.age as f64 / STEG_PER_AR as f64,
                         hona: d.hona,
                         energi: d.e,
@@ -17985,9 +18230,13 @@ fn kor_treart_med_param_cb(
                         vila_steg: vila,
                         mor_uid: d.mor_uid,
                         far_uid: d.far_uid,
+                        neuroner: match d.hj {
+                            ByteHjarna2397::Djup(ref hj) => hj.aktiva_dolda_neuroner() as u16,
+                            _ => 80,
+                        },
                     });
                 }
-                for t in &sim.trex {
+                for (idx_t, t) in sim.trex.iter().enumerate() {
                     if !t.lev { continue; }
                     let (till, mal, drag, vila) = djur_tillst_cb
                         .get(&t.uid)
@@ -18008,6 +18257,10 @@ fn kor_treart_med_param_cb(
                         vila_steg: vila,
                         mor_uid: t.mor_uid,
                         far_uid: t.far_uid,
+                        neuroner: djup_tr[idx_t]
+                            .as_ref()
+                            .map(|hj| hj.aktiva_dolda_neuroner() as u16)
+                            .unwrap_or(80),
                     });
                 }
                 cb(&sim, &djur_ut, &jakt_ack, &dod_ack, (ar_regn_nu, lov_kvar_nu, temp_c_nu))?;
@@ -18017,11 +18270,12 @@ fn kor_treart_med_param_cb(
         }
     }
 
-    // Slutinsamling av levande individer (inkl. evolverade hjärnstorlekar per art i Alt 2851)
-    let mut n_tot_art: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-    let mut n_enc_sum = [0.0f64; 3];
-    let mut n_pred_sum = [0.0f64; 3];
-    let mut n_krit_sum = [0.0f64; 3];
+    // Slutinsamling av levande individer (inkl. evolverade hjärnstorlekar per art i Alt 2851 / Alt 2878)
+    // Index 0 = Edmo, 1 = Art B (Tric), 2 = Art C (Thesc), 3 = T. rex
+    let mut n_tot_art: [Vec<f64>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    let mut n_enc_sum = [0.0f64; 4];
+    let mut n_pred_sum = [0.0f64; 4];
+    let mut n_krit_sum = [0.0f64; 4];
     for (idx_d, d) in byten.iter().enumerate() {
         if !d.lev { continue; }
         let a_id = art_id[idx_d] as usize;
@@ -18041,10 +18295,10 @@ fn kor_treart_med_param_cb(
                 let mut iv = Vec::new();
                 samla_hj_diag2561(hj, &mut k1, &mut k2, &mut k3, &mut k4, &mut k5, &mut max_abs_w, &mut iv);
                 d83.samla(hj, None);
-                n_tot_art[2].push(hj.aktiva_dolda_neuroner() as f64);
-                n_enc_sum[2] += hj.gen.n_dolda_enc as f64;
-                n_pred_sum[2] += hj.gen.n_dolda_pred as f64;
-                n_krit_sum[2] += hj.gen.n_dolda_krit as f64;
+                n_tot_art[3].push(hj.aktiva_dolda_neuroner() as f64);
+                n_enc_sum[3] += hj.gen.n_dolda_enc as f64;
+                n_pred_sum[3] += hj.gen.n_dolda_pred as f64;
+                n_krit_sum[3] += hj.gen.n_dolda_krit as f64;
             }
         }
     }
@@ -18058,7 +18312,8 @@ fn kor_treart_med_param_cb(
     };
     let (edmo_n_m, edmo_n_sd, edmo_ne, edmo_np, edmo_nk) = hj_stats(0);
     let (tric_n_m, tric_n_sd, tric_ne, tric_np, tric_nk) = hj_stats(1);
-    let (trex_n_m, trex_n_sd, trex_ne, trex_np, trex_nk) = hj_stats(2);
+    let (thesc_n_m, thesc_n_sd, thesc_ne, thesc_np, thesc_nk) = hj_stats(2);
+    let (trex_n_m, trex_n_sd, trex_ne, trex_np, trex_nk) = hj_stats(3);
 
     let r2_calc = |a: usize| -> f64 {
         if bkr_n[a] < 10 { return 0.0; }
@@ -18076,6 +18331,7 @@ fn kor_treart_med_param_cb(
     let vp = v_prov_n.max(1) as f64;
     let n_edmo_slut = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 0).count();
     let n_art_b_slut = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 1).count();
+    let n_art_c_slut = byten.iter().zip(art_id.iter()).filter(|(d, &a)| d.lev && a == 2).count();
     let n_trex_slut = sim.trex.iter().filter(|t| t.lev).count();
 
     Ok(TreArtUtfall2738 {
@@ -18158,6 +18414,27 @@ fn kor_treart_med_param_cb(
         trex_n_enc: trex_ne,
         trex_n_pred: trex_np,
         trex_n_krit: trex_nk,
+        har_art_c,
+        utdod_art_c,
+        n_art_c_slut,
+        art_c_kron_snitt: if har_art_c { kron_sum[2] / steg_art[2].max(1) as f64 } else { 0.0 },
+        art_c_stanna_pct: if har_art_c { 100.0 * stanna_n[2] as f64 / steg_art[2].max(1) as f64 } else { 0.0 },
+        art_c_by_gap: if har_art_c { gap_calc(2) } else { 0.0 },
+        art_c_by_r2: if har_art_c { r2_calc(2) } else { 0.0 },
+        art_c_liv_ar: if har_art_c { (dod_age_art[2] as f64 / dod_tot_art[2].max(1) as f64) / STEG_PER_AR as f64 } else { 0.0 },
+        art_c_rovdod_10k: if har_art_c { 10_000.0 * dod_rov_art[2] as f64 / steg_art[2].max(1) as f64 } else { 0.0 },
+        art_c_gr3x3: if har_art_c { gr_sum[2] as f64 / steg_art[2].max(1) as f64 } else { 0.0 },
+        art_c_flock_minst6_pct: if har_art_c { 100.0 * flock6_n[2] as f64 / steg_art[2].max(1) as f64 } else { 0.0 },
+        art_c_vatt_sommar: if har_art_c { vatt_som_sum[2] / vatt_som_n[2].max(1) as f64 } else { 0.0 },
+        art_c_vatt_torr: if har_art_c { vatt_torr_sum[2] / vatt_torr_n[2].max(1) as f64 } else { 0.0 },
+        art_c_neuroner_snitt: thesc_n_m,
+        art_c_neuroner_sd: thesc_n_sd,
+        art_c_n_enc: thesc_ne,
+        art_c_n_pred: thesc_np,
+        art_c_n_krit: thesc_nk,
+        edmo_v_andel_snitt: v_and_art_sum[0] / steg_art[0].max(1) as f64,
+        art_b_v_andel_snitt: if har_art_b { v_and_art_sum[1] / steg_art[1].max(1) as f64 } else { 0.0 },
+        art_c_v_andel_snitt: if har_art_c { v_and_art_sum[2] / steg_art[2].max(1) as f64 } else { 0.0 },
         sek: t0.elapsed().as_secs_f64(),
     })
 }
@@ -18771,6 +19048,111 @@ pub fn kora_fri2851(
             m(|r| r.n_edmo_slut as f64), m(|r| r.n_art_b_slut as f64), m(|r| r.n_trex_slut as f64), m(|r| r.trex_medel),
             m(|r| r.edmo_klump_index), m(|r| r.edmo_flock_minst6_pct),
             m(|r| r.edmo_by_r2), m(|r| r.art_b_by_r2), m(|r| r.vmat_auc), m(|r| r.v_and_medel_pct),
+        ));
+    }
+    Ok(s)
+}
+
+/// Alt 2878 (Lean 4 D-41): Fjärde autentiska Hell Creek-dinosauriearten (*Thescelosaurus neglectus*)
+/// ovanpå den blindvaliderade och live-driftsatta `ar0_v5`-världen (3 arter + Steg K1 klimat + fläckiga
+/// ormbunks- och örtgläntor + taklös revir-*T. rex* + fri evolutionär hjärnstorlek; `0` artregler i hjärnan).
+/// 3 armar:
+///   1. `Bas_TreArt_v5`: exakt `ar0_v5` (3 arter) som baslinje.
+///   2. `Kontroll_Tvilling4`: 4:e arten har EXAKT samma kropp som *Edmontosaurus* -> måste ge ~0 bias.
+///   3. `FyrArt_Thescelosaurus`: autentisk *Thescelosaurus* (339 kg, Jarman-Bell `k_halv 0,55×`, `v_konsum 0,35×`).
+pub fn kora_fyrart2878(
+    fron: &[u64],
+    bank_fil: &Path,
+    ar: i64,
+    tradar: usize,
+    ra_ut: Option<&Path>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let bank = las_ar0_bank(bank_fil)?;
+    let skift = 0x2878_A800u64;
+    let p5 = param_ar0_v5();
+    let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+    let kb = Some(VaxtatareKropp::triceratops_v2());
+    let armar: [(&str, Option<VaxtatareKropp>); 3] = [
+        ("Bas_TreArt_v5", None),
+        ("Kontroll_Tvilling4", Some(ka)),
+        ("FyrArt_Thescelosaurus", Some(VaxtatareKropp::thescelosaurus_v1())),
+    ];
+    let mut jobb: Vec<(u64, String, Option<VaxtatareKropp>)> = Vec::new();
+    for &fro in fron {
+        for &(nm, kc) in &armar {
+            jobb.push((fro, nm.to_string(), kc));
+        }
+    }
+    let totalt = jobb.len();
+    let nasta = Arc::new(AtomicUsize::new(0));
+    let klara = Arc::new(AtomicUsize::new(0));
+    let ut_arc: Arc<std::sync::Mutex<Result<Vec<TreArtUtfall2738>, String>>> =
+        Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let n_tr = tradar.max(1).min(totalt.max(1));
+
+    std::thread::scope(|sc| {
+        for _ in 0..n_tr {
+            let nasta = Arc::clone(&nasta);
+            let klara = Arc::clone(&klara);
+            let ut_arc = Arc::clone(&ut_arc);
+            let jobb_ref = &jobb;
+            let bank_ref = &bank;
+            sc.spawn(move || loop {
+                let idx = nasta.fetch_add(1, Ordering::Relaxed);
+                if idx >= jobb_ref.len() { break; }
+                let (fro, ref nm, kc) = jobb_ref[idx];
+                let r = kor_flerart_med_param(fro, nm, bank_ref, p5, true, ar, 20, ka, kb, kc, skift);
+                let done = klara.fetch_add(1, Ordering::Relaxed) + 1;
+                match r {
+                    Ok(u) => {
+                        eprintln!(
+                            "[Alt 2878 FyrArt] {done}/{totalt}: frö {fro} {:21} | E={:4} B={:3} C={:4} T={:2}({:4.1}) | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vLoc={:.2}/{:.2}/{:.2} | R2={:.3}/{:.3}/{:.3} vmAUC={:.3} v={:4.1}% ({:.1}s)",
+                            u.arm,
+                            u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
+                            u.edmo_kron_snitt, u.art_b_kron_snitt, u.art_c_kron_snitt,
+                            u.edmo_stanna_pct, u.art_b_stanna_pct, u.art_c_stanna_pct,
+                            u.edmo_liv_ar, u.art_b_liv_ar, u.art_c_liv_ar,
+                            u.edmo_v_andel_snitt, u.art_b_v_andel_snitt, u.art_c_v_andel_snitt,
+                            u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc, u.v_and_medel_pct, u.sek
+                        );
+                        if let Ok(mut g) = ut_arc.lock() {
+                            if let Ok(ref mut v) = *g { v.push(u); }
+                        }
+                    }
+                    Err(e) => {
+                        if let Ok(mut g) = ut_arc.lock() { *g = Err(e); }
+                    }
+                }
+            });
+        }
+    });
+
+    let mut alla = ut_arc.lock().map_err(|_| "lås")?.clone()?;
+    alla.sort_by(|a, b| a.arm.cmp(&b.arm).then_with(|| a.fro.cmp(&b.fro)));
+    if let Some(p) = ra_ut {
+        if let Some(par) = p.parent() { let _ = std::fs::create_dir_all(par); }
+        let js = serde_json::to_string_pretty(&alla).map_err(|e| format!("json: {e}"))?;
+        std::fs::write(p, js).map_err(|e| format!("skriv {}: {e}", p.display()))?;
+    }
+    let mut s = format!("# Alt 2878 Fyrartsvärld med Thescelosaurus i autentiska ar0_v5 (ar={ar}, eval=20..{ar}, {:.1} s)\n", t0.elapsed().as_secs_f64());
+    for &(nm, _) in &armar {
+        let del: Vec<&TreArtUtfall2738> = alla.iter().filter(|r| r.arm == nm).collect();
+        if del.is_empty() { continue; }
+        let nf = del.len() as f64;
+        let m = |f: fn(&TreArtUtfall2738) -> f64| del.iter().map(|r| f(r)).sum::<f64>() / nf;
+        s.push_str(&format!(
+            "  {:21}: E={:6.1} B={:5.1} C={:5.1} T={:4.1}(med={:4.1}) | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vLoc={:.2}/{:.2}/{:.2} | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1} | kl={:.2}x R2={:.3}/{:.3}/{:.3} vmAUC={:.3} v={:4.1}%\n",
+            nm,
+            m(|r| r.n_edmo_slut as f64), m(|r| r.n_art_b_slut as f64), m(|r| r.n_art_c_slut as f64),
+            m(|r| r.n_trex_slut as f64), m(|r| r.trex_medel),
+            m(|r| r.edmo_kron_snitt), m(|r| r.art_b_kron_snitt), m(|r| r.art_c_kron_snitt),
+            m(|r| r.edmo_stanna_pct), m(|r| r.art_b_stanna_pct), m(|r| r.art_c_stanna_pct),
+            m(|r| r.edmo_liv_ar), m(|r| r.art_b_liv_ar), m(|r| r.art_c_liv_ar),
+            m(|r| r.edmo_v_andel_snitt), m(|r| r.art_b_v_andel_snitt), m(|r| r.art_c_v_andel_snitt),
+            m(|r| r.edmo_neuroner_snitt), m(|r| r.art_b_neuroner_snitt), m(|r| r.art_c_neuroner_snitt), m(|r| r.trex_neuroner_snitt),
+            m(|r| r.edmo_klump_index), m(|r| r.edmo_by_r2), m(|r| r.art_b_by_r2), m(|r| r.art_c_by_r2),
+            m(|r| r.vmat_auc), m(|r| r.v_and_medel_pct),
         ));
     }
     Ok(s)
@@ -21085,6 +21467,7 @@ mod tests {
                 har_triceratops: true,
                 klimat_k1_info: Some(klimat_info),
                 har_foraldrar: true,
+                har_fri_hjarnstorlek: false,
             };
             let js = crate::kartbild::bild_json_b2_full(sim, djur, "Prov 49 ar0_v3", &extra);
             bilder.push(js);
@@ -21387,6 +21770,7 @@ mod tests {
                 har_triceratops: true,
                 klimat_k1_info: Some(klimat_info),
                 har_foraldrar: true,
+                har_fri_hjarnstorlek: false,
             };
             bilder.push(crate::kartbild::bild_json_b2_full(sim, djur, "Prov 52 ar0_v4", &extra));
             Ok(())
@@ -21449,6 +21833,142 @@ mod tests {
             );
             assert!(!u.utdod_edmo && !u.utdod_art_b && !u.utdod_trex, "{nm}: utdöd art");
             assert!(u.edmo_neuroner_snitt > 10.0 && u.art_b_neuroner_snitt > 10.0 && u.trex_neuroner_snitt > 10.0);
+        }
+    }
+
+    /// Prov 54 (Alt 2865): Verifierar att blindvaliderade `ar0_v5` (Alt 2851 + Alt 2857:
+    /// `ar0_v4` + fri evolutionär hjärnstorlek med symmetrisk 5-klass-start och standardpris `κ = 0,0004`)
+    /// exporterar bakåtkompatibel `kartbild-live.json` med `fri_hjarnstorlek: true` och `djur_neuroner`
+    /// i samma ordning som `djur_uid`, medan `ar0_v1`–`ar0_v4` förblir byte-identiska utan dessa fält.
+    #[test]
+    fn alt2865_ar0_v5_fri_hjarnstorlek_kartbild_och_bakatkompatibilitet() {
+        let p4 = param_ar0_v4();
+        let p5 = param_ar0_v5();
+        assert!(!p4.hj_fri_storlek, "ar0_v4 måste förbli fast 80 neuroner");
+        assert!(p5.hj_fri_storlek, "ar0_v5 måste aktivera fri evolutionär hjärnstorlek");
+        assert!((p5.hj_kappa_override - KAPPA_ENERGI_LAST).abs() < 1e-12);
+        assert_eq!(p5.max_trex, 10_000);
+        assert_eq!(p5.min_trex, 0);
+
+        let bank_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/ar0-grundare-v1.json");
+        let bank = las_ar0_bank(&bank_path).expect("las ar0 bank");
+        let mut bilder: Vec<String> = Vec::new();
+        let mut jakt_tot = 0usize;
+        let mut dod_tot = 0usize;
+        let mut cb = |sim: &SimB2,
+                      djur: &[Ar0BildDjur],
+                      jakt: &[JaktHandelse2670],
+                      dod: &[Dodsfall2670],
+                      klimat_info: (f64, f64, f64)|
+         -> Result<(), String> {
+            jakt_tot += jakt.len();
+            dod_tot += dod.len();
+            let extra = crate::kartbild::BildExtra2670 {
+                sek_till_nasta: 10.0,
+                steg_sek: 10.0,
+                var_steg: 50,
+                jakt,
+                dod,
+                har_triceratops: true,
+                klimat_k1_info: Some(klimat_info),
+                har_foraldrar: true,
+                har_fri_hjarnstorlek: true,
+            };
+            let js = crate::kartbild::bild_json_b2_full(sim, djur, "Prov 54 ar0_v5", &extra);
+            bilder.push(js);
+            // Kontrollera att v4-extra (har_fri_hjarnstorlek = false) ALDRIG läcker nya fält
+            let extra_v4 = crate::kartbild::BildExtra2670 {
+                var_steg: 50,
+                har_triceratops: true,
+                klimat_k1_info: Some(klimat_info),
+                har_foraldrar: true,
+                ..Default::default()
+            };
+            let js_v4 = crate::kartbild::bild_json_b2_full(sim, djur, "Prov 54 v4", &extra_v4);
+            assert!(!js_v4.contains("fri_hjarnstorlek") && !js_v4.contains("djur_neuroner"));
+            Ok(())
+        };
+        let u = kor_ar0_v5_med_handelser_cb(261, &bank, 2, 50, Some(&mut cb)).expect("ar0_v5");
+        assert!(bilder.len() >= 5, "för få bilder: {}", bilder.len());
+        assert_eq!(u.invandring_trex_per_ar, 0.0, "ar0_v5 får aldrig ha konstgjord invandring");
+        assert!(u.n_edmo_slut > 100 && u.n_art_b_slut > 100 && u.n_trex_slut >= 6);
+
+        let forsta: serde_json::Value = serde_json::from_str(&bilder[0]).expect("giltig json 0");
+        let n0: Vec<u64> = forsta["djur_neuroner"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
+        assert_eq!(n0.len(), forsta["djur_uid"].as_array().unwrap().len());
+        assert_eq!(*n0.iter().min().unwrap(), 26, "år 0 ska innehålla minsta startklassen 26");
+        assert_eq!(*n0.iter().max().unwrap(), 134, "år 0 ska innehålla största startklassen 134");
+        let m0 = n0.iter().sum::<u64>() as f64 / n0.len() as f64;
+        assert!((m0 - 80.0).abs() < 1.5, "symmetrisk start ska ha medel ~80,0, fick {m0:.2}");
+
+        let sista: serde_json::Value = serde_json::from_str(bilder.last().unwrap()).expect("giltig json");
+        assert_eq!(sista["fri_hjarnstorlek"].as_bool(), Some(true));
+        let n_d = sista["djur"].as_array().unwrap().len();
+        assert_eq!(sista["djur_neuroner"].as_array().unwrap().len(), n_d);
+        assert_eq!(sista["djur_mor_uid"].as_array().unwrap().len(), n_d);
+        assert_eq!(sista["djur_far_uid"].as_array().unwrap().len(), n_d);
+        assert_eq!(sista["klimat_k1"].as_bool(), Some(true));
+        assert!(jakt_tot > 0 && dod_tot > 0, "jakter ({jakt_tot}) och dödsfall ({dod_tot}) måste loggas i ar0_v5");
+    }
+
+    /// Prov 55 (Alt 2878): Verifierar Jarman-Bell-fysiken (`holling_betesfaktor_allom`, Lean 4 D-41)
+    /// samt kör ett 20-års 3-arms parallellt förprov på övningskartan frö 261 (`Bas_TreArt_v5`,
+    /// `Kontroll_Tvilling4`, `FyrArt_Thescelosaurus`).
+    #[test]
+    fn alt2878_fyrart_thescelosaurus_tvilling_och_rokprov_pa_fro261() {
+        use crate::skedeb2::{holling_betesfaktor_abs, holling_betesfaktor_allom};
+        // 1. Exakt D-41-kontroll
+        for &v in &[0.0, 20.0, 60.0, 120.0, 250.0] {
+            let a = holling_betesfaktor_abs(v, 100.0, 0.65);
+            let b = holling_betesfaktor_allom(v, 100.0, 0.65, 1.0);
+            assert!((a - b).abs() < 1e-12, "s=1 måste vara bit-identisk: {a} vs {b}");
+        }
+        let tak = 1.0 / 1.65;
+        let sparse_ed = holling_betesfaktor_allom(30.0, 100.0, 0.65, 1.0);
+        let sparse_th = holling_betesfaktor_allom(30.0, 100.0, 0.65, 0.55);
+        assert!(sparse_th > sparse_ed && sparse_th <= tak + 1e-12, "Jarman-Bell i gles växtlighet: {sparse_th} vs {sparse_ed}");
+        let lush_th = holling_betesfaktor_allom(200.0, 100.0, 0.65, 0.55);
+        assert!((lush_th - tak).abs() < 1e-12, "samma tuggtak vid rik växtlighet: {lush_th} vs {tak}");
+
+        // 2. 20-års parallellt förprov på övningskartan frö 261
+        let bank_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/ar0-grundare-v1.json");
+        let bank = las_ar0_bank(&bank_path).expect("las ar0 bank");
+        let p5 = param_ar0_v5();
+        let ka = VaxtatareKropp::edmontosaurus_nisch_v2();
+        let kb = Some(VaxtatareKropp::triceratops_v2());
+        let specs: [(&str, Option<VaxtatareKropp>); 3] = [
+            ("Bas_TreArt_v5", None),
+            ("Kontroll_Tvilling4", Some(ka)),
+            ("FyrArt_Thescelosaurus", Some(VaxtatareKropp::thescelosaurus_v1())),
+        ];
+        let utfall: Vec<(&str, TreArtUtfall2738)> = std::thread::scope(|sc| {
+            let hs: Vec<_> = specs
+                .iter()
+                .map(|&(nm, kc)| {
+                    let bank_ref = &bank;
+                    sc.spawn(move || (nm, kor_flerart_med_param(261, nm, bank_ref, p5, true, 20, 6, ka, kb, kc, 0x2878_0055).expect(nm)))
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().expect("tråd")).collect()
+        });
+        for (nm, u) in &utfall {
+            eprintln!(
+                "Prov 55 (frö 261, 20 år, {:21}): E={:4} B={:3} C={:4} T={:2}({:4.1}) | kron={:.3}/{:.3}/{:.3} st={:4.1}/{:4.1}/{:4.1}% | liv={:4.1}/{:4.1}/{:4.1}y | vLoc={:.2}/{:.2}/{:.2} | hjN={:4.1}/{:4.1}/{:4.1}/{:4.1} | kl={:.2}x R2={:.3}/{:.3}/{:.3} vmAUC={:.3} v={:4.1}% maxW={:.1}",
+                nm,
+                u.n_edmo_slut, u.n_art_b_slut, u.n_art_c_slut, u.n_trex_slut, u.trex_medel,
+                u.edmo_kron_snitt, u.art_b_kron_snitt, u.art_c_kron_snitt,
+                u.edmo_stanna_pct, u.art_b_stanna_pct, u.art_c_stanna_pct,
+                u.edmo_liv_ar, u.art_b_liv_ar, u.art_c_liv_ar,
+                u.edmo_v_andel_snitt, u.art_b_v_andel_snitt, u.art_c_v_andel_snitt,
+                u.edmo_neuroner_snitt, u.art_b_neuroner_snitt, u.art_c_neuroner_snitt, u.trex_neuroner_snitt,
+                u.edmo_klump_index, u.edmo_by_r2, u.art_b_by_r2, u.art_c_by_r2, u.vmat_auc, u.v_and_medel_pct, u.max_abs_w_mat
+            );
+        }
+        for (nm, u) in &utfall {
+            assert!(!u.utdod_edmo && !u.utdod_art_b && !u.utdod_trex, "{nm}: utdöd grundart");
+            if u.har_art_c {
+                assert!(!u.utdod_art_c && u.n_art_c_slut >= 30, "{nm}: Art C dog ut ({})", u.n_art_c_slut);
+            }
         }
     }
 }

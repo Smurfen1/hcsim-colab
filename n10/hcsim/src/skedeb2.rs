@@ -255,6 +255,20 @@ pub fn holling_betesfaktor_abs(v: f64, vmax_ref: f64, k_halv: f64) -> f64 {
     f / (f + k_halv)
 }
 
+/// Alt 2878 (Lean 4 D-41): Jarman-Bell-allometrisk Holling typ II-beteskurva för små markskiktsbetare.
+/// Behåller exakt samma tuggkapacitetstak `1/(1+k_halv)` som `holling_betesfaktor_abs`, men ger
+/// arter med mindre kroppsstorlek (`k_skala ∈ (0, 1)`) högre beteseffektivitet i glesare växtlighet.
+/// Exakt bit-identisk med `holling_betesfaktor_abs` när `k_skala == 1.0`.
+#[inline]
+pub fn holling_betesfaktor_allom(v: f64, vmax_ref: f64, k_halv: f64, k_skala: f64) -> f64 {
+    if k_halv <= 0.0 || k_skala <= 0.0 {
+        return 1.0;
+    }
+    let f = (v / vmax_ref.max(1.0)).clamp(0.0, 1.0);
+    let tak = 1.0 / (1.0 + k_halv);
+    (f / (f + k_halv * k_skala)).min(tak)
+}
+
 /// Alt 2773 (Lean 4 D-39): Naturlig skottstimulering vid måttlig avbetning av ormbunkar, örter och unga buskskott.
 /// Returnerar exakt `1.0` vid `styrka <= 0.0`, vid kalbetning (`f=0`), vid obetad mark (`f=1`) och utan djur.
 #[inline]
