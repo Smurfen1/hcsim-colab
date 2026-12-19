@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Alt 4759 (Rorelser): Generell 500 Hz styv MuJoCo C-träningsmiljö för samtliga Hell Creek-dinosaurier
+(både fyrbenta och tvåbenta) med gång, sväng (±0,35 rad/s), snabb flykt/jakt och fysisk knuffparering.
+
+Använder samma 500 Hz styva markfysik som godkänd T. rex Alt 4532/4730 och Triceratops Alt 4757:
+sim_dt=0,002, pyramidal, impratio=50, noslip=2, solref="0.004 1.0", solimp="0.95 0.99 0.001".
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+import jax
+import jax.numpy as jp
+from ml_collections import config_dict
+from mujoco_playground._src import mjx_env
+
+import pilot_playground_alt3716 as pp
+
+
+def make_alt4759_art_config(
+    ar_fyrbent: bool,
+    v_min: float,
+    v_max: float,
+    sim_dt: float = 0.002,
+    ctrl_dt: float = 0.02,
+    wz_max: float = 0.35,
+    cmd_v_norm: Optional[float] = None,
+    aktivera_knuff: bool = True,
+    knuff_min: float = 0.50,
+    knuff_max: float = 1.00,
+    knuff_prob: float = 0.45,
+    v_rask_cmd: Optional[float] = None,
+    mjx_impl: str = "jax",
+    naconmax: int = 32768,
+    njmax: int = 160,
+    tvabent_glid_ledbroms: bool = False,
+) -> config_dict.ConfigDict:
+    v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
+    cfg = pp._make_config(
+        sim_dt=sim_dt,
+        ctrl_dt=ctrl_dt,
+        v_min=v_min,
+        v_max=v_max,
+        ar_fyrbent=ar_fyrbent,
+        strict_b2=True,
+        wz_max=wz_max,
+        cmd_v_norm=v_norm_val,
+    )
+    cfg.mjx_impl = str(mjx_impl).lower()
+    cfg.naconmax = int(naconmax)
+    cfg.njmax = int(njmax)
+    cfg.tvabent_glid_ledbroms = bool(tvabent_glid_ledbroms)
+    cfg.aktivera_knuff = bool(aktivera_knuff)
+    cfg.positiv_exp_beloning = True
+    cfg.ledvis_act_scale = True
+    cfg.anvand_p0a_styrning = True
+    cfg.fyrbent_beloning_alt5095 = bool(ar_fyrbent)
+    cfg.v_rask_cmd = float(v_rask_cmd) if v_rask_cmd is not None else float(v_max)
+    cfg.episode_length = 1000
+    cfg.knuff_min = float(knuff_min)
+    cfg.knuff_max = float(knuff_max)
+    cfg.knuff_prob = float(knuff_prob)
+    sc = cfg.reward_config.scales
+    # Skärpta 500 Hz skalor från gröna T. rex Alt 4532/4730 och Triceratops Alt 4757
+    sc.tracking_lin_vel = 14.0
+    sc.tracking_ang_vel = 10.0
+    sc.feet_phase = 2.5
+    sc.feet_air_time = 7.0
+    sc.feet_min_stod = -25.0
+    sc.feet_flight = -8.0 if ar_fyrbent else -6.0
+    sc.feet_slip = -20.0
+    sc.feet_sink = -45.0
+    sc.orientation = -24.0
+    sc.base_height = -12.0
+    sc.head_height = -10.0
+    sc.action_rate = -0.04
+    return cfg
+
+
+class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
+    """Generell 500 Hz styv Hell Creek-dinosaurie med gång, sväng, flykt/jakt och knuffparering."""
+
+    def __init__(
+        self,
+        map_doc: dict,
+        config: config_dict.ConfigDict,
+        ref_ga_path: Optional[str] = None,
+        anvand_ref_residual: bool = True,
+    ):
+        super().__init__(map_doc, config, ref_ga_path=ref_ga_path, anvand_ref_residual=anvand_ref_residual)
+        self._aktivera_knuff = bool(getattr(config, "aktivera_knuff", True))
+        self._knuff_min = float(getattr(config, "knuff_min", 0.50))
+        self._knuff_max = float(getattr(config, "knuff_max", 1.00))
+        self._knuff_prob = float(getattr(config, "knuff_prob", 0.45))
+
+        # Kalibrera neutral stående startpose (act=0) så alla fötter startar på z=0 och (för tvåbenta) under CoM!
+        import math
+        import mujoco
+        import numpy as np
+
+        m = self._mj_model
+        d = mujoco.MjData(m)
+        fot_sites = map_doc["fot_sites"]
+        all_fids = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, s) for s in fot_sites]
+        sp_ids = [fid for s, fid in zip(fot_sites, all_fids) if s.endswith("_spets")]
+        ha_ids = [fid for s, fid in zip(fot_sites, all_fids) if s.endswith("_hal")]
+
+        d.qpos[:] = np.array(self._init_q, dtype=np.float64)
+        mujoco.mj_forward(m, d)
+        z_max_fot = max(float(d.site_xpos[i, 2]) for i in all_fids)
+        behov_fix = False
+        if self._ar_fyrbent and z_max_fot > 0.05:
+            # T.ex. Edmontosaurus där q=0 har alla 4 fötter plant på z=0 medan key0+pitch0 lyfte bakfötterna 11 cm
+            d.qpos[:] = m.qpos0
+            d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+            d.qpos[7:] = 0.0
+            mujoco.mj_forward(m, d)
+            z0 = min(float(d.site_xpos[i, 2]) for i in all_fids)
+            d.qpos[2] -= z0
+            mujoco.mj_forward(m, d)
+            if max(float(d.site_xpos[i, 2]) for i in all_fids) < z_max_fot - 0.03:
+                behov_fix = True
+        elif not self._ar_fyrbent and sp_ids and ha_ids:
+            cx = float(d.subtree_com[1, 0])
+            x_hal = float(np.mean([d.site_xpos[i, 0] for i in ha_ids]))
+            x_sp = float(np.mean([d.site_xpos[i, 0] for i in sp_ids]))
+            fmid0 = 0.5 * (x_hal + x_sp)
+            if abs(cx - fmid0) > 0.04 * self._hoft_m or cx > x_sp - 0.02:
+                act_namn = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(m.nu)]
+                idx = {nm: i for i, nm in enumerate(act_namn)}
+                if all(k in idx for k in ("act_bak_lar_V_pitch", "act_bak_lar_H_pitch", "act_bak_fot_V_pitch", "act_bak_fot_H_pitch")):
+                    best = (1e9, 0.0)
+                    for th in np.linspace(-0.70, 0.70, 141):
+                        d.qpos[:] = m.qpos0
+                        d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+                        d.qpos[7:] = 0.0
+                        d.qpos[7 + idx["act_bak_lar_V_pitch"]] = th
+                        d.qpos[7 + idx["act_bak_lar_H_pitch"]] = th
+                        d.qpos[7 + idx["act_bak_fot_V_pitch"]] = -th
+                        d.qpos[7 + idx["act_bak_fot_H_pitch"]] = -th
+                        mujoco.mj_forward(m, d)
+                        fmid = 0.5 * (float(np.mean([d.site_xpos[i, 0] for i in sp_ids])) + float(np.mean([d.site_xpos[i, 0] for i in ha_ids])))
+                        com_off = +0.10 * self._hoft_m if float(map_doc.get("massa_kg", 500.0)) >= 1000.0 else +0.02 * self._hoft_m
+                        err = abs(fmid - (float(d.subtree_com[1, 0]) + com_off))
+                        if err < best[0]:
+                            best = (err, float(th))
+                    th = best[1]
+                    d.qpos[:] = m.qpos0
+                    d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+                    d.qpos[7:] = 0.0
+                    d.qpos[7 + idx["act_bak_lar_V_pitch"]] = th
+                    d.qpos[7 + idx["act_bak_lar_H_pitch"]] = th
+                    d.qpos[7 + idx["act_bak_fot_V_pitch"]] = -th
+                    d.qpos[7 + idx["act_bak_fot_H_pitch"]] = -th
+                    mujoco.mj_forward(m, d)
+                    d.qpos[2] -= min(float(d.site_xpos[i, 2]) for i in all_fids)
+                    mujoco.mj_forward(m, d)
+                    behov_fix = True
+
+        if behov_fix:
+            self._init_q = jp.array(d.qpos, dtype=jp.float32)
+            self._hoft_z_ref = float(d.xpos[self._backen_id, 2])
+            self._huvud_z_ref = float(d.site_xpos[self._huvud_id, 2]) if self._huvud_id >= 0 else self._hoft_z_ref
+            self._orig_pose = d.qpos[7:].copy()
+            self._orig_pose_jp = jp.array(self._orig_pose, dtype=jp.float32)
+            q_ff_np = pp.berakna_q_grav_ff(m, d.qpos)
+            self._q_grav_ff_np = q_ff_np
+            self._q_grav_ff = jp.array(q_ff_np, dtype=jp.float32)
+            default_ctrl = np.clip(self._orig_pose + q_ff_np, m.actuator_ctrlrange[:, 0], m.actuator_ctrlrange[:, 1])
+            self._default_pose = jp.array(default_ctrl, dtype=jp.float32)
+
+        # Alt 5119 (Astra P0.2): räkna alltid om _z_start_ref_tab mot slutlig _init_q så ingen art startar i luften!
+        if self._har_ref:
+            d_ref = mujoco.MjData(m)
+            ids_ref = np.concatenate([np.asarray(self._foot_site_ids), np.asarray(self._foot_hal_ids)])
+            z_tab = []
+            for q_r in np.asarray(self._q_ref_tab):
+                d_ref.qpos[:] = np.asarray(self._init_q)
+                d_ref.qpos[7:] = q_r
+                d_ref.qvel[:] = 0.0
+                mujoco.mj_forward(m, d_ref)
+                z_min_r = float(d_ref.site_xpos[ids_ref, 2].min())
+                z_tab.append(float(d_ref.qpos[2]) - z_min_r + 0.002)
+            self._z_start_ref_tab = jp.asarray(z_tab, dtype=jp.float32)
+
+    def step(self, state: mjx_env.State, action: jax.Array) -> mjx_env.State:
+        if self._aktivera_knuff:
+            rng, k_p, k_dir, k_mag = jax.random.split(state.info["rng"], 4)
+            step_now = state.info["step"] + 1
+            knuff_nu = ((step_now % 160) == 80) & (jax.random.uniform(k_p, ()) < self._knuff_prob)
+            ang = jax.random.uniform(k_dir, (), minval=-jp.pi, maxval=jp.pi)
+            mag = jax.random.uniform(k_mag, (), minval=self._knuff_min, maxval=self._knuff_max)
+            dv = jp.where(
+                knuff_nu,
+                jp.array([mag * jp.cos(ang), mag * jp.sin(ang)], dtype=jp.float32),
+                jp.zeros((2,), dtype=jp.float32),
+            )
+            data_k = state.data.replace(qvel=state.data.qvel.at[0:2].add(dv))
+            info_k = dict(state.info)
+            info_k["rng"] = rng
+            state = state.replace(data=data_k, info=info_k)
+        return super().step(state, action)

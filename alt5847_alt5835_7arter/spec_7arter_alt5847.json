@@ -1,0 +1,86 @@
+{
+  "Tyrannosaurus_rex": {
+    "v_min": 0.9,
+    "v_max": 3.0,
+    "v_ref": 1.6,
+    "v_rask": 2.6,
+    "cmd_v_norm": 2.25,
+    "sim_dt": 0.002,
+    "cykel_s": 1.904,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 9146.049
+  },
+  "Acheroraptor_temertyorum": {
+    "v_min": 0.7,
+    "v_max": 2.6,
+    "v_ref": 1.25,
+    "v_rask": 2.2,
+    "cmd_v_norm": 1.95,
+    "sim_dt": 0.002,
+    "cykel_s": 1.053,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 131.657
+  },
+  "Dakotaraptor_steini": {
+    "v_min": 0.8,
+    "v_max": 2.8,
+    "v_ref": 1.45,
+    "v_rask": 2.4,
+    "cmd_v_norm": 2.1,
+    "sim_dt": 0.002,
+    "cykel_s": 1.283,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 531.416
+  },
+  "Dromaeosaurus_albertensis": {
+    "v_min": 0.55,
+    "v_max": 2.1,
+    "v_ref": 1.0,
+    "v_rask": 1.8,
+    "cmd_v_norm": 1.55,
+    "sim_dt": 0.001,
+    "cykel_s": 0.81,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 29.368
+  },
+  "Richardoestesia_gilmorei": {
+    "v_min": 0.65,
+    "v_max": 2.4,
+    "v_ref": 1.15,
+    "v_rask": 2.0,
+    "cmd_v_norm": 1.8,
+    "sim_dt": 0.002,
+    "cykel_s": 0.941,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 67.052
+  },
+  "Richardoestesia_isosceles": {
+    "v_min": 0.65,
+    "v_max": 2.4,
+    "v_ref": 1.15,
+    "v_rask": 2.0,
+    "cmd_v_norm": 1.8,
+    "sim_dt": 0.002,
+    "cykel_s": 0.941,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 67.052
+  },
+  "Saurornitholestes_langstoni": {
+    "v_min": 0.5,
+    "v_max": 1.85,
+    "v_ref": 0.9,
+    "v_rask": 1.6,
+    "cmd_v_norm": 1.4,
+    "sim_dt": 0.001,
+    "cykel_s": 0.713,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 12.956
+  }
+}
