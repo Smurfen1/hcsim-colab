@@ -325,7 +325,7 @@ def kor_utvardering_p0ef(
             prev_fxy = fxy.copy()
             if s >= warmup:
                 vs.append(float(lv[0]))
-                huvs.append(100.0 * huv_z / max(0.2, env._huvud_z_ref))
+                huvs.append(100.0 * huv_z / max(0.02, env._huvud_z_ref))
                 z_min = min(z_min, float(fz.min()))
                 cs = [float(fz[i]) <= kontakt_m for i in range(2)]
                 if not any(cs):

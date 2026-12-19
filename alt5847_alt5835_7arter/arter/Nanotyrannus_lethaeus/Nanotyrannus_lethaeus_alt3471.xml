@@ -1,0 +1,242 @@
+<?xml version="1.0" ?>
+<mujoco model="Nanotyrannus_lethaeus_alt3491">
+  <compiler angle="degree" coordinate="local" inertiafromgeom="false"/>
+  <option timestep="0.00151" gravity="0 0 -9.81" integrator="implicitfast" iterations="30"/>
+  <default>
+    <joint damping="0.0" limited="true"/>
+    <geom condim="3" friction="1.2 0.02 0.01" margin="0.001" contype="1" conaffinity="1"/>
+  </default>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.32 0.27 0.21" rgb2="0.26 0.22 0.17" width="512" height="512"/>
+    <material name="mark_mat" texture="grid" texrepeat="20 20" reflectance="0.1"/>
+    <material name="kropp_mat" rgba="0.42 0.37 0.30 1"/>
+    <material name="fot_mat" rgba="0.30 0.26 0.22 1"/>
+  </asset>
+  <worldbody>
+    <light pos="0 -8 12" dir="0 0.6 -0.8" diffuse="0.9 0.88 0.82"/>
+    <geom name="mark_plan" type="plane" pos="0 0 0" size="200 200 0.1" material="mark_mat" contype="1" conaffinity="1"/>
+    <body name="backen" pos="0.06467 0.00000 1.40260">
+      <inertial pos="0.00719 0.00000 0.31043" mass="100.45159" fullinertia="3.188590 3.266109 3.264824 0.000000 -0.009983 0.000000"/>
+      <freejoint name="rot_fri"/>
+      <geom name="geom_backen" type="capsule" fromto="0 0 0 0.01437 0.00000 0.31135" size="0.2018" mass="100.45159" material="kropp_mat" contype="4" conaffinity="1"/>
+      <site name="backen_site" pos="0 0 0" size="0.0281"/>
+      <body name="bak_lar_H" pos="-0.06504 -0.22904 0.00000">
+        <inertial pos="0.05715 -0.02351 -0.17000" mass="45.40007" fullinertia="1.549987 1.638676 0.712072 0.043920 0.317571 -0.130649"/>
+        <joint name="bak_lar_H_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.052010" damping="0.0"/>
+        <joint name="bak_lar_H_roll" type="hinge" axis="1 0 0" range="-10.00 10.00" armature="0.052010" damping="0.0"/>
+        <joint name="bak_lar_H_yaw" type="hinge" axis="0 0 1" range="-15.00 15.00" armature="0.052010" damping="0.0"/>
+        <geom name="geom_bak_lar_H" type="capsule" fromto="0 0 0 0.11429 -0.04702 -0.33999" size="0.1205" mass="45.40007" material="kropp_mat" contype="4" conaffinity="1"/>
+        <body name="bak_skank_H" pos="0.11274 -0.05547 -0.46393">
+          <inertial pos="-0.12436 0.01079 -0.20122" mass="23.49398" fullinertia="0.629370 0.819130 0.340850 0.016597 -0.309374 0.026855"/>
+          <joint name="bak_skank_H_pitch" type="hinge" axis="0 1 0" range="-60.00 60.00" armature="0.023858" damping="0.0"/>
+          <geom name="geom_bak_skank_H" type="capsule" fromto="0 0 0 -0.24872 0.02159 -0.40245" size="0.0768" mass="23.49398" material="kropp_mat" contype="4" conaffinity="1"/>
+          <body name="bak_fot_H" pos="-0.26173 0.02532 -0.49633">
+            <inertial pos="0.13401 -0.02871 -0.25696" mass="26.29668" fullinertia="0.816071 0.908385 0.642321 0.082576 0.327686 -0.093480"/>
+            <joint name="bak_fot_H_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.031557" damping="0.0"/>
+            <joint name="bak_fot_H_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.031557" damping="0.0"/>
+            <geom name="geom_bak_fot_H_sula" type="capsule" fromto="-0.16691 0.0 -0.40304 0.45304 0.0 -0.40304" size="0.0393" mass="15.77801" material="fot_mat" contype="2" conaffinity="1"/>
+            <geom name="geom_bak_fot_H_bredd" type="capsule" fromto="0.14307 -0.18879 -0.40304 0.14307 0.18879 -0.40304" size="0.0393" mass="10.51867" material="fot_mat" contype="2" conaffinity="1"/>
+            <site name="bak_fot_H_spets" pos="0.45304 0.0 -0.44234" size="0.0210"/>
+            <site name="bak_fot_H_hal" pos="-0.16691 0.0 -0.44234" size="0.0210"/>
+            <site name="vapen_spark_H" pos="0.17614 -0.06872 -0.35616" size="0.0646" rgba="0.95 0.25 0.15 0.65"/>
+          </body>
+        </body>
+      </body>
+      <body name="bak_lar_V" pos="-0.06504 0.22904 0.00000">
+        <inertial pos="0.05715 0.02351 -0.17000" mass="45.40007" fullinertia="1.549987 1.638676 0.712072 -0.043920 0.317571 0.130649"/>
+        <joint name="bak_lar_V_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.052010" damping="0.0"/>
+        <joint name="bak_lar_V_roll" type="hinge" axis="1 0 0" range="-10.00 10.00" armature="0.052010" damping="0.0"/>
+        <joint name="bak_lar_V_yaw" type="hinge" axis="0 0 1" range="-15.00 15.00" armature="0.052010" damping="0.0"/>
+        <geom name="geom_bak_lar_V" type="capsule" fromto="0 0 0 0.11429 0.04702 -0.33999" size="0.1205" mass="45.40007" material="kropp_mat" contype="4" conaffinity="1"/>
+        <body name="bak_skank_V" pos="0.11274 0.05547 -0.46393">
+          <inertial pos="-0.12436 -0.01079 -0.20122" mass="23.49398" fullinertia="0.629370 0.819130 0.340850 -0.016597 -0.309374 -0.026855"/>
+          <joint name="bak_skank_V_pitch" type="hinge" axis="0 1 0" range="-60.00 60.00" armature="0.023858" damping="0.0"/>
+          <geom name="geom_bak_skank_V" type="capsule" fromto="0 0 0 -0.24872 -0.02159 -0.40245" size="0.0768" mass="23.49398" material="kropp_mat" contype="4" conaffinity="1"/>
+          <body name="bak_fot_V" pos="-0.26173 -0.02532 -0.49633">
+            <inertial pos="0.13401 0.02871 -0.25696" mass="26.29668" fullinertia="0.816071 0.908385 0.642321 -0.082576 0.327686 0.093480"/>
+            <joint name="bak_fot_V_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.031557" damping="0.0"/>
+            <joint name="bak_fot_V_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.031557" damping="0.0"/>
+            <geom name="geom_bak_fot_V_sula" type="capsule" fromto="-0.16691 0.0 -0.40304 0.45304 0.0 -0.40304" size="0.0393" mass="15.77801" material="fot_mat" contype="2" conaffinity="1"/>
+            <geom name="geom_bak_fot_V_bredd" type="capsule" fromto="0.14307 -0.18879 -0.40304 0.14307 0.18879 -0.40304" size="0.0393" mass="10.51867" material="fot_mat" contype="2" conaffinity="1"/>
+            <site name="bak_fot_V_spets" pos="0.45304 0.0 -0.44234" size="0.0210"/>
+            <site name="bak_fot_V_hal" pos="-0.16691 0.0 -0.44234" size="0.0210"/>
+            <site name="vapen_spark_V" pos="0.17614 0.06872 -0.35616" size="0.0646" rgba="0.95 0.25 0.15 0.65"/>
+          </body>
+        </body>
+      </body>
+      <body name="rygg_bak" pos="0.16019 0.00000 0.33345">
+        <inertial pos="0.00902 0.00000 0.00153" mass="56.96473" fullinertia="1.037914 1.080109 1.078894 0.000000 -0.007160 0.000000"/>
+        <joint name="rygg_bak_pitch" type="hinge" axis="0 1 0" range="-5.00 5.00" armature="0.042626" damping="0.0"/>
+        <joint name="rygg_bak_yaw" type="hinge" axis="0 0 1" range="-5.00 5.00" armature="0.042626" damping="0.0"/>
+        <geom name="geom_rygg_bak" type="capsule" fromto="0 0 0 0.01803 0.00000 0.00306" size="0.1524" mass="56.96473" material="kropp_mat" contype="4" conaffinity="1"/>
+        <body name="rygg_mitt" pos="0.18014 0.00000 0.03413">
+          <inertial pos="0.09401 0.00000 0.02028" mass="93.84704" fullinertia="2.277453 3.113346 3.074378 0.000000 -0.180479 0.000000"/>
+          <joint name="rygg_mitt_pitch" type="hinge" axis="0 1 0" range="-10.00 10.00" armature="0.112869" damping="0.0"/>
+          <joint name="rygg_mitt_yaw" type="hinge" axis="0 0 1" range="-10.00 10.00" armature="0.112869" damping="0.0"/>
+          <geom name="geom_rygg_mitt" type="capsule" fromto="0 0 0 0.19801 0.00000 0.04275" size="0.1569" mass="93.84704" material="kropp_mat" contype="4" conaffinity="1"/>
+          <body name="rygg_fram" pos="0.36075 0.00000 0.07041">
+            <inertial pos="0.09510 0.00000 0.01109" mass="62.42716" fullinertia="1.429531 1.994653 1.987032 0.000000 -0.065617 0.000000"/>
+            <joint name="rygg_fram_pitch" type="hinge" axis="0 1 0" range="-10.00 10.00" armature="0.072150" damping="0.0"/>
+            <joint name="rygg_fram_yaw" type="hinge" axis="0 0 1" range="-10.00 10.00" armature="0.072150" damping="0.0"/>
+            <geom name="geom_rygg_fram" type="capsule" fromto="0 0 0 0.19969 0.00000 0.02317" size="0.1792" mass="62.42716" material="kropp_mat" contype="4" conaffinity="1"/>
+            <body name="arm_lar_H" pos="0.28988 -0.17729 -0.11142">
+              <inertial pos="-0.06518 0.00614 -0.06977" mass="1.11027" fullinertia="0.004044 0.006560 0.003673 0.000239 -0.002718 0.000256"/>
+              <joint name="arm_lar_H_pitch" type="hinge" axis="0 1 0" range="-40.00 40.00" armature="0.000190" damping="0.0"/>
+              <joint name="arm_lar_H_roll" type="hinge" axis="1 0 0" range="-20.00 20.00" armature="0.000190" damping="0.0"/>
+              <joint name="arm_lar_H_yaw" type="hinge" axis="0 0 1" range="-20.00 25.00" armature="0.000190" damping="0.0"/>
+              <geom name="geom_arm_lar_H" type="capsule" fromto="0 0 0 -0.13036 0.01228 -0.13955" size="0.0330" mass="1.11027" material="kropp_mat" contype="4" conaffinity="1"/>
+              <body name="arm_skank_H" pos="-0.13577 0.00646 -0.16856">
+                <inertial pos="0.04316 -0.03080 -0.05193" mass="0.67692" fullinertia="0.001720 0.002051 0.001417 0.000482 0.000813 -0.000580"/>
+                <joint name="arm_skank_H_pitch" type="hinge" axis="0 1 0" range="-50.00 40.00" armature="0.000069" damping="0.0"/>
+                <geom name="geom_arm_skank_H" type="capsule" fromto="0 0 0 0.08632 -0.06159 -0.10385" size="0.0253" mass="0.67692" material="kropp_mat" contype="4" conaffinity="1"/>
+                <body name="arm_hand_H" pos="0.10900 -0.07123 -0.12335">
+                  <inertial pos="0.03075 -0.00581 -0.01777" mass="0.40717" fullinertia="0.000257 0.000507 0.000430 0.000049 0.000150 -0.000028"/>
+                  <joint name="arm_hand_H_pitch" type="hinge" axis="0 1 0" range="-40.00 45.00" armature="0.000016" damping="0.0"/>
+                  <joint name="arm_hand_H_yaw" type="hinge" axis="0 0 1" range="-15.00 15.00" armature="0.000016" damping="0.0"/>
+                  <geom name="geom_arm_hand_H" type="capsule" fromto="0 0 0 0.06150 -0.01162 -0.03553" size="0.0210" mass="0.40717" material="kropp_mat" contype="4" conaffinity="1"/>
+                  <body name="arm_klo_H" pos="0.08228 -0.01354 -0.04919">
+                    <inertial pos="0.05333 -0.01352 -0.09661" mass="0.58953" fullinertia="0.003572 0.003616 0.001795 -0.000426 0.000661 0.000013"/>
+                    <joint name="arm_klo_H_pitch" type="hinge" axis="0 1 0" range="-20.00 75.00" armature="0.000120" damping="0.0"/>
+                    <geom name="geom_arm_klo_H" type="capsule" fromto="0 0 0 0.05402 0.07132 -0.29096" size="0.0152" mass="0.58953" material="kropp_mat" contype="4" conaffinity="1"/>
+                    <site name="vapen_klo1_H" pos="0.12177 0.06385 -0.14502" size="0.0163" rgba="0.95 0.25 0.15 0.65"/>
+                    <site name="vapen_klo2_H" pos="0.06689 0.01019 -0.24552" size="0.0111" rgba="0.95 0.25 0.15 0.65"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+            <body name="arm_lar_V" pos="0.28988 0.17729 -0.11142">
+              <inertial pos="-0.06518 -0.00614 -0.06977" mass="1.11027" fullinertia="0.004044 0.006560 0.003673 -0.000239 -0.002718 -0.000256"/>
+              <joint name="arm_lar_V_pitch" type="hinge" axis="0 1 0" range="-40.00 40.00" armature="0.000190" damping="0.0"/>
+              <joint name="arm_lar_V_roll" type="hinge" axis="1 0 0" range="-20.00 20.00" armature="0.000190" damping="0.0"/>
+              <joint name="arm_lar_V_yaw" type="hinge" axis="0 0 1" range="-20.00 25.00" armature="0.000190" damping="0.0"/>
+              <geom name="geom_arm_lar_V" type="capsule" fromto="0 0 0 -0.13036 -0.01228 -0.13955" size="0.0330" mass="1.11027" material="kropp_mat" contype="4" conaffinity="1"/>
+              <body name="arm_skank_V" pos="-0.13577 -0.00646 -0.16856">
+                <inertial pos="0.04316 0.03080 -0.05193" mass="0.67692" fullinertia="0.001720 0.002051 0.001417 -0.000482 0.000813 0.000580"/>
+                <joint name="arm_skank_V_pitch" type="hinge" axis="0 1 0" range="-50.00 40.00" armature="0.000069" damping="0.0"/>
+                <geom name="geom_arm_skank_V" type="capsule" fromto="0 0 0 0.08632 0.06159 -0.10385" size="0.0253" mass="0.67692" material="kropp_mat" contype="4" conaffinity="1"/>
+                <body name="arm_hand_V" pos="0.10900 0.07123 -0.12335">
+                  <inertial pos="0.03075 0.00581 -0.01777" mass="0.40717" fullinertia="0.000257 0.000507 0.000430 -0.000049 0.000150 0.000028"/>
+                  <joint name="arm_hand_V_pitch" type="hinge" axis="0 1 0" range="-40.00 45.00" armature="0.000016" damping="0.0"/>
+                  <joint name="arm_hand_V_yaw" type="hinge" axis="0 0 1" range="-15.00 15.00" armature="0.000016" damping="0.0"/>
+                  <geom name="geom_arm_hand_V" type="capsule" fromto="0 0 0 0.06150 0.01162 -0.03553" size="0.0210" mass="0.40717" material="kropp_mat" contype="4" conaffinity="1"/>
+                  <body name="arm_klo_V" pos="0.08228 0.01354 -0.04919">
+                    <inertial pos="0.05333 0.01352 -0.09661" mass="0.58953" fullinertia="0.003572 0.003616 0.001795 0.000426 0.000661 -0.000013"/>
+                    <joint name="arm_klo_V_pitch" type="hinge" axis="0 1 0" range="-20.00 75.00" armature="0.000120" damping="0.0"/>
+                    <geom name="geom_arm_klo_V" type="capsule" fromto="0 0 0 0.05402 -0.07132 -0.29096" size="0.0152" mass="0.58953" material="kropp_mat" contype="4" conaffinity="1"/>
+                    <site name="vapen_klo1_V" pos="0.12177 -0.06385 -0.14502" size="0.0163" rgba="0.95 0.25 0.15 0.65"/>
+                    <site name="vapen_klo2_V" pos="0.06689 -0.01019 -0.24552" size="0.0111" rgba="0.95 0.25 0.15 0.65"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+            <body name="hals_bas" pos="0.34676 0.00000 0.06283">
+              <inertial pos="0.06497 0.00000 0.03417" mass="28.94342" fullinertia="0.496645 0.650355 0.606933 0.000000 -0.081642 0.000000"/>
+              <joint name="hals_bas_pitch" type="hinge" axis="0 1 0" range="-20.00 20.00" armature="0.023386" damping="0.0"/>
+              <joint name="hals_bas_yaw" type="hinge" axis="0 0 1" range="-20.00 20.00" armature="0.023386" damping="0.0"/>
+              <geom name="geom_hals_bas" type="capsule" fromto="0 0 0 0.15546 0.00000 0.08286" size="0.1541" mass="28.94342" material="kropp_mat" contype="4" conaffinity="1"/>
+              <body name="hals_topp" pos="0.27393 0.00000 0.15984">
+                <inertial pos="0.06806 0.00000 0.05046" mass="25.04557" fullinertia="0.507979 0.611224 0.553837 0.000000 -0.076961 0.000000"/>
+                <joint name="hals_topp_pitch" type="hinge" axis="0 1 0" range="-20.00 20.00" armature="0.022307" damping="0.0"/>
+                <joint name="hals_topp_yaw" type="hinge" axis="0 0 1" range="-20.00 20.00" armature="0.022307" damping="0.0"/>
+                <joint name="hals_topp_roll" type="hinge" axis="1 0 0" range="-10.00 10.00" armature="0.022307" damping="0.0"/>
+                <geom name="geom_hals_topp" type="capsule" fromto="0 0 0 0.13423 0.00000 0.10003" size="0.1420" mass="25.04557" material="kropp_mat" contype="4" conaffinity="1"/>
+                <body name="huvud" pos="0.24317 0.00000 0.11662">
+                  <inertial pos="0.00620 0.00000 -0.00282" mass="89.99586" fullinertia="1.794620 1.838277 1.829231 0.000000 0.019874 0.000000"/>
+                  <joint name="huvud_pitch" type="hinge" axis="0 1 0" range="-20.00 20.00" armature="0.072828" damping="0.0"/>
+                  <joint name="huvud_yaw" type="hinge" axis="0 0 1" range="-20.00 20.00" armature="0.072828" damping="0.0"/>
+                  <joint name="huvud_roll" type="hinge" axis="1 0 0" range="-10.00 10.00" armature="0.072828" damping="0.0"/>
+                  <geom name="geom_huvud" type="capsule" fromto="0 0 0 0.07013 0.00000 0.00000" size="0.1595" mass="89.99586" material="kropp_mat" contype="4" conaffinity="1"/>
+                  <site name="huvud_site" pos="0.07013 0.00000 0.00000" size="0.0281"/>
+                  <body name="kake" pos="0.10660 0.00000 -0.03709">
+                    <inertial pos="0.30299 0.00000 -0.04783" mass="42.46755" fullinertia="0.281330 1.897177 1.854085 0.000000 0.272975 0.000000"/>
+                    <joint name="kake_pitch" type="hinge" axis="0 1 0" range="0.00 35.00" armature="0.053768" damping="0.0"/>
+                    <geom name="geom_kake" type="capsule" fromto="0 0 0 0.60598 0.00000 -0.09566" size="0.0560" mass="42.46755" material="kropp_mat" contype="4" conaffinity="1"/>
+                    <site name="vapen_bett" pos="0.30299 0.00001 -0.04783" size="0.0778" rgba="0.95 0.25 0.15 0.65"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="svans_rot" pos="-0.16278 0.00000 0.27384">
+        <inertial pos="-0.20643 0.00000 -0.06205" mass="13.16068" fullinertia="0.185749 0.258329 0.251607 0.000000 -0.022080 0.000000"/>
+        <joint name="svans_rot_pitch" type="hinge" axis="0 1 0" range="-16.00 16.00" armature="0.009276" damping="0.0"/>
+        <joint name="svans_rot_yaw" type="hinge" axis="0 0 1" range="-16.00 16.00" armature="0.009276" damping="0.0"/>
+        <geom name="geom_svans_rot" type="capsule" fromto="0 0 0 -0.24176 0.00000 -0.07297" size="0.1499" mass="13.16068" material="kropp_mat" contype="4" conaffinity="1"/>
+        <body name="svans_mitt" pos="-0.44375 0.00000 -0.11755">
+          <inertial pos="-0.30101 0.00000 -0.02586" mass="88.19996" fullinertia="1.443264 7.141957 7.108584 0.000000 -0.425991 0.000000"/>
+          <joint name="svans_mitt_pitch" type="hinge" axis="0 1 0" range="-32.00 32.00" armature="0.209251" damping="0.0"/>
+          <joint name="svans_mitt_yaw" type="hinge" axis="0 0 1" range="-32.00 32.00" armature="0.209251" damping="0.0"/>
+          <geom name="geom_svans_mitt" type="capsule" fromto="0 0 0 -0.71214 0.00000 -0.05021" size="0.1854" mass="88.19996" material="kropp_mat" contype="4" conaffinity="1"/>
+          <body name="svans_spets" pos="-0.92006 0.00000 -0.03574">
+            <inertial pos="-0.37873 0.00000 0.03647" mass="36.08718" fullinertia="0.373371 4.845209 4.802605 0.000000 0.366271 0.000000"/>
+            <joint name="svans_spets_pitch" type="hinge" axis="0 1 0" range="-35.00 35.00" armature="0.133616" damping="0.0"/>
+            <joint name="svans_spets_yaw" type="hinge" axis="0 0 1" range="-35.00 35.00" armature="0.133616" damping="0.0"/>
+            <geom name="geom_svans_spets" type="capsule" fromto="0 0 0 -1.54396 0.00000 -0.01088" size="0.0842" mass="36.08718" material="kropp_mat" contype="4" conaffinity="1"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="act_bak_lar_H_pitch" joint="bak_lar_H_pitch" kp="22938.197" kv="1301.017" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-8028.369 8028.369"/>
+    <position name="act_bak_lar_H_roll" joint="bak_lar_H_roll" kp="13107.540" kv="743.438" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-4587.639 4587.639"/>
+    <position name="act_bak_lar_H_yaw" joint="bak_lar_H_yaw" kp="9175.280" kv="520.407" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-3211.348 3211.348"/>
+    <position name="act_bak_skank_H_pitch" joint="bak_skank_H_pitch" kp="21299.754" kv="1208.087" ctrllimited="true" ctrlrange="-1.04720 1.04720" forcelimited="true" forcerange="-7454.914 7454.914"/>
+    <position name="act_bak_fot_H_pitch" joint="bak_fot_H_pitch" kp="21299.754" kv="1208.087" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-7454.914 7454.914"/>
+    <position name="act_bak_fot_H_roll" joint="bak_fot_H_roll" kp="11469.100" kv="650.509" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-4014.185 4014.185"/>
+    <position name="act_bak_lar_V_pitch" joint="bak_lar_V_pitch" kp="22938.197" kv="1301.017" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-8028.369 8028.369"/>
+    <position name="act_bak_lar_V_roll" joint="bak_lar_V_roll" kp="13107.540" kv="743.438" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-4587.639 4587.639"/>
+    <position name="act_bak_lar_V_yaw" joint="bak_lar_V_yaw" kp="9175.280" kv="520.407" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-3211.348 3211.348"/>
+    <position name="act_bak_skank_V_pitch" joint="bak_skank_V_pitch" kp="21299.754" kv="1208.087" ctrllimited="true" ctrlrange="-1.04720 1.04720" forcelimited="true" forcerange="-7454.914 7454.914"/>
+    <position name="act_bak_fot_V_pitch" joint="bak_fot_V_pitch" kp="21299.754" kv="1208.087" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-7454.914 7454.914"/>
+    <position name="act_bak_fot_V_roll" joint="bak_fot_V_roll" kp="11469.100" kv="650.509" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-4014.185 4014.185"/>
+    <position name="act_rygg_bak_pitch" joint="rygg_bak_pitch" kp="42599.509" kv="2416.174" ctrllimited="true" ctrlrange="-0.08727 0.08727" forcelimited="true" forcerange="-14909.828 14909.828"/>
+    <position name="act_rygg_bak_yaw" joint="rygg_bak_yaw" kp="11469.100" kv="650.509" ctrllimited="true" ctrlrange="-0.08727 0.08727" forcelimited="true" forcerange="-4014.185 4014.185"/>
+    <position name="act_rygg_mitt_pitch" joint="rygg_mitt_pitch" kp="29491.969" kv="1672.736" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-10322.189 10322.189"/>
+    <position name="act_rygg_mitt_yaw" joint="rygg_mitt_yaw" kp="9175.280" kv="520.407" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-3211.348 3211.348"/>
+    <position name="act_rygg_fram_pitch" joint="rygg_fram_pitch" kp="21299.754" kv="1208.087" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-7454.914 7454.914"/>
+    <position name="act_rygg_fram_yaw" joint="rygg_fram_yaw" kp="7209.149" kv="408.891" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-2523.202 2523.202"/>
+    <position name="act_arm_lar_H_pitch" joint="arm_lar_H_pitch" kp="50.854" kv="2.884" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-17.799 17.799"/>
+    <position name="act_arm_lar_H_roll" joint="arm_lar_H_roll" kp="35.597" kv="2.019" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-12.459 12.459"/>
+    <position name="act_arm_lar_H_yaw" joint="arm_lar_H_yaw" kp="35.597" kv="2.019" ctrllimited="true" ctrlrange="-0.34907 0.43633" forcelimited="true" forcerange="-12.459 12.459"/>
+    <position name="act_arm_skank_H_pitch" joint="arm_skank_H_pitch" kp="27.063" kv="1.535" ctrllimited="true" ctrlrange="-0.87266 0.69813" forcelimited="true" forcerange="-9.472 9.472"/>
+    <position name="act_arm_hand_H_pitch" joint="arm_hand_H_pitch" kp="10.514" kv="0.596" ctrllimited="true" ctrlrange="-0.69813 0.78540" forcelimited="true" forcerange="-3.680 3.680"/>
+    <position name="act_arm_hand_H_yaw" joint="arm_hand_H_yaw" kp="7.360" kv="0.417" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-2.576 2.576"/>
+    <position name="act_arm_klo_H_pitch" joint="arm_klo_H_pitch" kp="19.463" kv="1.104" ctrllimited="true" ctrlrange="-0.34907 1.30900" forcelimited="true" forcerange="-6.812 6.812"/>
+    <position name="act_arm_lar_V_pitch" joint="arm_lar_V_pitch" kp="50.854" kv="2.884" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-17.799 17.799"/>
+    <position name="act_arm_lar_V_roll" joint="arm_lar_V_roll" kp="35.597" kv="2.019" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-12.459 12.459"/>
+    <position name="act_arm_lar_V_yaw" joint="arm_lar_V_yaw" kp="35.597" kv="2.019" ctrllimited="true" ctrlrange="-0.34907 0.43633" forcelimited="true" forcerange="-12.459 12.459"/>
+    <position name="act_arm_skank_V_pitch" joint="arm_skank_V_pitch" kp="27.063" kv="1.535" ctrllimited="true" ctrlrange="-0.87266 0.69813" forcelimited="true" forcerange="-9.472 9.472"/>
+    <position name="act_arm_hand_V_pitch" joint="arm_hand_V_pitch" kp="10.514" kv="0.596" ctrllimited="true" ctrlrange="-0.69813 0.78540" forcelimited="true" forcerange="-3.680 3.680"/>
+    <position name="act_arm_hand_V_yaw" joint="arm_hand_V_yaw" kp="7.360" kv="0.417" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-2.576 2.576"/>
+    <position name="act_arm_klo_V_pitch" joint="arm_klo_V_pitch" kp="19.463" kv="1.104" ctrllimited="true" ctrlrange="-0.34907 1.30900" forcelimited="true" forcerange="-6.812 6.812"/>
+    <position name="act_hals_bas_pitch" joint="hals_bas_pitch" kp="11469.100" kv="650.509" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-4014.185 4014.185"/>
+    <position name="act_hals_bas_yaw" joint="hals_bas_yaw" kp="5898.394" kv="334.547" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-2064.438 2064.438"/>
+    <position name="act_hals_topp_pitch" joint="hals_topp_pitch" kp="8192.214" kv="464.649" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-2867.275 2867.275"/>
+    <position name="act_hals_topp_yaw" joint="hals_topp_yaw" kp="4587.640" kv="260.203" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-1605.674 1605.674"/>
+    <position name="act_hals_topp_roll" joint="hals_topp_roll" kp="3276.886" kv="185.860" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-1146.910 1146.910"/>
+    <position name="act_huvud_pitch" joint="huvud_pitch" kp="5243.017" kv="297.375" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-1835.056 1835.056"/>
+    <position name="act_huvud_yaw" joint="huvud_yaw" kp="3276.886" kv="185.860" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-1146.910 1146.910"/>
+    <position name="act_huvud_roll" joint="huvud_roll" kp="2621.509" kv="148.688" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-917.528 917.528"/>
+    <position name="act_kake_pitch" joint="kake_pitch" kp="2621.509" kv="148.688" ctrllimited="true" ctrlrange="0.00000 0.61087" forcelimited="true" forcerange="-917.528 917.528"/>
+    <position name="act_svans_rot_pitch" joint="svans_rot_pitch" kp="21299.754" kv="1208.087" ctrllimited="true" ctrlrange="-0.27925 0.27925" forcelimited="true" forcerange="-7454.914 7454.914"/>
+    <position name="act_svans_rot_yaw" joint="svans_rot_yaw" kp="9175.280" kv="520.407" ctrllimited="true" ctrlrange="-0.27925 0.27925" forcelimited="true" forcerange="-3211.348 3211.348"/>
+    <position name="act_svans_mitt_pitch" joint="svans_mitt_pitch" kp="13107.540" kv="743.438" ctrllimited="true" ctrlrange="-0.55851 0.55851" forcelimited="true" forcerange="-4587.639 4587.639"/>
+    <position name="act_svans_mitt_yaw" joint="svans_mitt_yaw" kp="6553.771" kv="371.719" ctrllimited="true" ctrlrange="-0.55851 0.55851" forcelimited="true" forcerange="-2293.820 2293.820"/>
+    <position name="act_svans_spets_pitch" joint="svans_spets_pitch" kp="5898.394" kv="334.547" ctrllimited="true" ctrlrange="-0.61087 0.61087" forcelimited="true" forcerange="-2064.438 2064.438"/>
+    <position name="act_svans_spets_yaw" joint="svans_spets_yaw" kp="3932.263" kv="223.032" ctrllimited="true" ctrlrange="-0.61087 0.61087" forcelimited="true" forcerange="-1376.292 1376.292"/>
+  </actuator>
+  <sensor>
+    <touch name="kontakt_bak_fot_H_spets" site="bak_fot_H_spets"/>
+    <touch name="kontakt_bak_fot_H_hal" site="bak_fot_H_hal"/>
+    <touch name="kontakt_bak_fot_V_spets" site="bak_fot_V_spets"/>
+    <touch name="kontakt_bak_fot_V_hal" site="bak_fot_V_hal"/>
+    <framepos name="huvud_pos" objtype="site" objname="huvud_site"/>
+    <framepos name="backen_pos" objtype="site" objname="backen_site"/>
+  </sensor>
+  <keyframe>
+    <key name="stand" qpos="0.000000 0.000000 1.401309 0.990432 0.000000 -0.137999 0.000000 -0.132733 -0.002248 0.002765 -0.008484 0.417032 0.002985 -0.132733 0.002248 -0.002765 -0.008484 0.417032 -0.002985 0.075558 0.000000 0.089309 0.000000 0.078605 -0.000000 -0.013207 0.021674 -0.000598 0.077615 0.075812 -0.000044 0.012319 -0.013207 -0.021674 0.000598 0.077615 0.075812 0.000044 0.012319 0.084673 -0.000000 0.063043 -0.000000 -0.000000 0.031843 -0.000000 -0.000000 0.045845 -0.053842 0.000000 -0.050291 0.000000 -0.021755 0.000000" ctrl="-0.081969 0.000000 0.000000 -0.000000 0.431969 0.000000 -0.081969 0.000000 0.000000 -0.000000 0.431969 0.000000 -0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 -0.000000 -0.000000 0.000000 -0.000000 -0.000000 0.000000 0.000000 -0.000000 -0.000000 0.000000 -0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000"/>
+  </keyframe>
+</mujoco>

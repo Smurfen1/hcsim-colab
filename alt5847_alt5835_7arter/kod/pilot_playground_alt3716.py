@@ -299,7 +299,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         if self._ar_fyrbent:
             m = self._mj_model
             h_dt = float(m.opt.timestep)
-            assert abs(h_dt - 0.002) < 1e-9 and m.opt.integrator == mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+            assert (abs(h_dt - 0.002) < 1e-9 or abs(h_dt - 0.001) < 1e-9) and m.opt.integrator == mujoco.mjtIntegrator.mjINT_IMPLICITFAST
             assert m.nv == m.nu + 6 and m.na == 0 and not m.ntendon
             assert np.all(m.dof_damping == 0)
             assert np.all(m.actuator_trntype == mujoco.mjtTrn.mjTRN_JOINT)
@@ -514,6 +514,19 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 ],
                 dtype=jp.float32,
             )
+            # Alt 5888 (Astra 6.3): Lugna dinosauriearmar under ostörd gång (pose_w 3.0 överarm/underarm, 4.0 hand/klo;
+            # återgår till 0.25 under 0,8 s efter knuff eller vid grepp/strid).
+            self._pose_w_lugn = jp.array(
+                [
+                    4.0 if n.startswith(("act_arm_hand_", "act_arm_klo_"))
+                    else (3.0 if n.startswith("act_arm_")
+                    else float(self._pose_w[i]))
+                    for i, n in enumerate(act_namn)
+                ],
+                dtype=jp.float32,
+            )
+            arm_act_ids = [i for i, n in enumerate(act_namn) if n.startswith("act_arm_")]
+            self._arm_act_ids = jp.array(arm_act_ids, dtype=jp.int32) if arm_act_ids else None
         else:
             self._act_scale = jp.array(
                 [0.48 if n.startswith(("act_bak_", "act_fram_")) else 0.06 for n in act_namn],
@@ -527,6 +540,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 ],
                 dtype=jp.float32,
             )
+            self._pose_w_lugn = self._pose_w
+            self._arm_act_ids = None
 
         # Alt 4855 (Astras P1/arkitektur): exakt V<->H spegelsymmetri-mappning för handling och observation
         # q_H_pitch = +q_V_pitch, q_H_roll = -q_V_roll, q_H_yaw = -q_V_yaw; mittlinje roll/yaw byter tecken!
@@ -612,6 +627,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     svans_ids.append(bid)
         self._arm_mark_ids = jp.array(arm_ids, dtype=jp.int32) if arm_ids else None
         self._svans_mark_ids = jp.array(svans_ids, dtype=jp.int32) if svans_ids else None
+        # Alt 5888 (Astra 6.3): mät huvudets verkliga pitch för T. rex (bäckenpitch ensam ser inte noslutning!)
+        self._huvud_body_id = mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "huvud")
+        self._ar_trex_head_pitch = (map_doc.get("art") == "Tyrannosaurus_rex") and (self._huvud_body_id >= 0)
+        if self._huvud_body_id >= 0:
+            d_hp = mujoco.MjData(self._mj_model)
+            d_hp.qpos[:] = np.asarray(self._init_q)
+            mujoco.mj_forward(self._mj_model, d_hp)
+            self._huvud_pitch_ref = float(d_hp.xmat[self._huvud_body_id].reshape(3, 3)[2, 0])
+        else:
+            self._huvud_pitch_ref = 0.0
 
     @property
     def xml_path(self) -> str:
@@ -777,6 +802,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "last_contact": jp.ones(self._n_feet, dtype=bool),
             "prev_foot_xy": foot_pos[:, :2],
             "vbar": data.qvel[0],
+            "knuff_kvar": jp.int32(0),
         }
         metrics = {f"reward/{k}": jp.zeros(()) for k in self._config.reward_config.scales.keys()}
         obs = self._get_obs(data, info)
@@ -929,10 +955,20 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         r_head = jp.square((huv_z - self._huvud_z_ref) / max(0.2, self._hoft_m))
         r_ang_xy = jp.sum(jp.square(angvel[:2]))
         r_lin_z = jp.square(linvel[2])
+        # Alt 5888 (Astra 6.3): lugn=1 vid ostörd gång, lugn=0 under 0,8 s (40 steg) efter knuff
+        lugn_arm = (state.info.get("knuff_kvar", jp.int32(0)) <= 0).astype(jp.float32)
+        pose_w_eff = jp.where(lugn_arm > 0.5, self._pose_w_lugn, self._pose_w)
         # K1 Fix #7 / Alt 4902 (Astras P0-B): r_pose mot kommandoanpassad referens q_pose_mal!
-        r_pose = jp.mean(self._pose_w * jp.square(data.qpos[7:] - q_pose_mal))
+        r_pose = jp.mean(pose_w_eff * jp.square(data.qpos[7:] - q_pose_mal))
         r_rate = jp.mean(jp.square(act - state.info["last_act"]))
         r_tau = jp.sum(jp.square(data.qfrc_actuator[6:] / self._tau_norm))
+        # Alt 5888 (Astra 6.3): direkt arm-lugnkostnad i den positiva belöningsgrenen (även i Omgång 1!)
+        if self._arm_act_ids is not None:
+            e_arm = data.qpos[7:][self._arm_act_ids] - q_pose_mal[self._arm_act_ids]
+            da_arm = (act - state.info["last_act"])[self._arm_act_ids]
+            c_arm_lugn = lugn_arm * (90.0 * jp.mean(jp.square(e_arm)) + 6.0 * jp.mean(jp.square(da_arm)))
+        else:
+            c_arm_lugn = jp.zeros(())
 
         arm_fall = jp.array(False)
         r_arm_svans_mark = jp.zeros(())
@@ -1032,7 +1068,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     0.12,
                     jp.where(v0 > 1.5 * self._ref_v, 0.14, 0.08),
                 )
-                C_kon = foot_z <= jp.maximum(0.015, 0.012 * self._hoft_m)
+                # Alt 5888 (Astra 6.3): små fyrfotingar (Didelphodon/Borealosuchus, hoft < 0,5 m) får 0,003*hoft_m
+                # i stället för hårdkodade 15 mm så fotlyft aldrig straffas som markglid!
+                c_kon_golv = (0.003 * self._hoft_m) if self._hoft_m < 0.5 else max(0.015, 0.012 * self._hoft_m)
+                C_kon = foot_z <= c_kon_golv
                 if "edmo5684" in self._p0a_idx:
                     C_kon = foot_z <= self._contact_z
                 n_kon = jp.sum(C_kon.astype(jp.float32))
@@ -1087,12 +1126,15 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 rew_dict["feet_sink"] = move_gate * rz_ny - r_sink_cost
             else:
                 if ar_tvabent_glid:
-                    # Alt 5781 (Rorelser): skalat fartband (vbar) + icke-mättad fartbroms +
-                    # Huber-fotglidsbroms + 5 % ledgränsmarginal + flygtidsbroms + rak-kurs/sidofart/rullbroms.
-                    v_tol_2 = jp.maximum(0.08, 0.10 * jp.abs(cmd[0]))
-                    r_vel_tight_2 = (18.0 / (1.0 + jp.square((vbar - cmd[0]) / v_tol_2))) * move_gate
-                    v_over_2 = jp.maximum(0.0, jp.abs(vbar - cmd[0]) - 0.08 * jp.maximum(0.5, jp.abs(cmd[0])))
-                    r_vel_cost_2 = 28.0 * v_over_2 * move_gate
+                    # Alt 5888 (Astra 6.3): omättade mjuka kurs-/pitch-/fartkostnader (B(x)=x^2/(1+x^2)) så girgradienten
+                    # inte slocknar vid 2,36° och rovdinosaurierna håller målfarten utan att sakta in!
+                    def _B(x):
+                        x2 = jp.square(x)
+                        return x2 / (1.0 + x2)
+                    v0_3 = jp.maximum(0.5, jp.abs(cmd[0]))
+                    dv_3 = (vbar - cmd[0]) / v0_3
+                    r_vel_tight_2 = (30.0 / (1.0 + jp.square(dv_3 / 0.14))) * move_gate
+                    r_vel_cost_2 = 42.0 * jp.maximum(0.0, jp.abs(dv_3) - 0.07) * move_gate
                     pos_sum_base = (
                         r_vel_tight_2 + r_p_yaw + r_p_slip + r_p_sink + r_p_stod
                         + r_p_sym + r_p_phase + r_p_pose + r_p_bal + r_p_stab + r_p_mjuk
@@ -1106,12 +1148,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         slip_err_2 - 0.04,
                     )
                     r_slip_cost_2 = (
-                        40.0 * jp.sum(slip_hub_2) / jp.maximum(n_kon_2, 1.0)
-                        + 26.0 * jp.max(slip_hub_2)
+                        30.0 * jp.sum(slip_hub_2) / jp.maximum(n_kon_2, 1.0)
+                        + 19.0 * jp.max(slip_hub_2)
                     ) * move_gate
-                    # Alt 5804: icke-mättad fotsjunkbroms (identisk princip med fyrfotingar, hindrar z_min=-0,84cm!)
-                    sink_m_2 = jp.maximum(0.0, -foot_z - 0.0015)
-                    r_sink_cost_2 = 900.0 * (jp.mean(sink_m_2) + jp.max(sink_m_2)) * move_gate
+                    # Alt 5888 (Astra 6.3): icke-mättad fotsjunkbroms under -2 mm
+                    sink_m_2 = jp.maximum(0.0, -foot_z - 0.002)
+                    r_sink_cost_2 = 1300.0 * (jp.mean(sink_m_2) + jp.max(sink_m_2)) * move_gate
                     jnt_span_2 = jp.maximum(0.08, self._jnt_hi - self._jnt_lo)
                     jnt_marg_2 = 0.05 * jnt_span_2
                     over_lo_2 = jp.maximum(0.0, (self._jnt_lo + jnt_marg_2) - data.qpos[7:])
@@ -1121,23 +1163,26 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     is_straight_2 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
                     r_yaw_vy_2 = (
                         is_straight_2 * (
-                            jp.minimum(14.0, 16.0 * jp.square(yaw_err / 0.044))
-                            + jp.minimum(12.0, 6.0 * jp.square(linvel[1] / 0.14))
-                            + jp.minimum(8.0, 10.0 * jp.square(grav[1] / 0.052))
+                            18.0 * _B(yaw_err / 0.052)
+                            + 14.0 * _B(linvel[1] / 0.16)
+                            + 8.0 * _B(grav[1] / 0.052)
                         )
-                        + (1.0 - is_straight_2) * jp.minimum(4.0, 2.0 * jp.square(linvel[1] / 0.20))
+                        + (1.0 - is_straight_2) * 4.0 * _B(linvel[1] / 0.20)
                     ) * move_gate
                     r_mjuk_2 = 5.0 * jp.minimum(3.0, r_rate / 0.10) * move_gate
-                    r_pitch_2 = jp.minimum(10.0, 14.0 * jp.square(grav[0] / 0.10)) * move_gate
+                    r_pitch_2 = 12.0 * _B(grav[0] / 0.10) * move_gate
+                    if self._ar_trex_head_pitch:
+                        huv_pitch_now = data.xmat[self._huvud_body_id].reshape(3, 3)[2, 0]
+                        r_pitch_2 = r_pitch_2 + 8.0 * _B((huv_pitch_now - self._huvud_pitch_ref) / 0.12) * move_gate
                     pos_sum = jp.maximum(
                         0.0,
-                        pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark,
+                        pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn,
                     )
                 else:
                     pos_sum = jp.maximum(
                         0.0,
                         r_p_vel + r_p_yaw + r_p_slip + r_p_sink + r_p_stod
-                        + r_p_sym + r_p_phase + r_p_pose + r_p_bal + r_p_stab + r_p_mjuk - r_arm_svans_mark,
+                        + r_p_sym + r_p_phase + r_p_pose + r_p_bal + r_p_stab + r_p_mjuk - r_arm_svans_mark - c_arm_lugn,
                     )
             total = (1.0 - done) * (pos_sum * self.dt) - 5.0 * done
         else:
@@ -1219,7 +1264,7 @@ def k1_cpu_nollprov(env: DinoPlaygroundEnv, namn: str, v_test: float) -> bool:
         if d.xpos[env._backen_id, 2] < 0.60 * env._hoft_z_ref or mat[2, 2] < 0.65:
             break
     dx = float(d.xpos[env._backen_id, 0]) - x0
-    huv_kvot = float(np.mean(huvs[25:])) / max(0.2, env._huvud_z_ref)
+    huv_kvot = float(np.mean(huvs[25:])) / max(0.02, env._huvud_z_ref)
     pitch_med = float(np.mean(pitchs[25:]))
 
     fel = []
@@ -1403,7 +1448,7 @@ def _eval_cpu_och_rendera(
         roll_max = float(max(rolls[sl]))
         yaw_max = float(max(yaws[sl]))
         huv_med = float(np.mean(huvs[sl]))
-        huv_kvot = huv_med / max(0.2, env._huvud_z_ref)
+        huv_kvot = huv_med / max(0.02, env._huvud_z_ref)
         fc_arr = np.array(foot_contacts_log[min(25, len(foot_contacts_log) - 1):])
         stod_per_fot = [round(100.0 * float(np.mean(fc_arr[:, i])), 1) for i in range(fc_arr.shape[1])]
         sym_diff = abs(stod_per_fot[0] - stod_per_fot[1])

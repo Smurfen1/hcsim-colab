@@ -48,6 +48,7 @@ def main():
     warmstart_path = ""
     tvabent_glid_ledbroms = False
     tag = "alt5847"
+    spec_file = "spec_7arter_alt5847.json"
     out_dir = Path(f"/content/work_alt5847_{art.lower()}")
 
     for a in sys.argv[1:]:
@@ -63,12 +64,14 @@ def main():
         elif a.startswith("--warmstart="): warmstart_path = a.split("=", 1)[1]
         elif a == "--tvabent-glid-ledbroms": tvabent_glid_ledbroms = True
         elif a.startswith("--tag="): tag = a.split("=", 1)[1]
+        elif a.startswith("--spec="): spec_file = a.split("=", 1)[1]
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    specs = json.loads((PKG_DIR / "spec_7arter_alt5847.json").read_text(encoding="utf-8"))
+    specs = json.loads((PKG_DIR / spec_file).read_text(encoding="utf-8"))
     assert art in specs, f"Okänd art {art}, val: {list(specs.keys())}"
     sp = specs[art]
     sim_dt = float(sp["sim_dt"])
+    ar_fyrbent = bool(sp.get("ar_fyrbent", False))
 
     art_dir = PKG_DIR / "arter" / art
     xml_path = str(art_dir / f"{art}_alt5847_p0.xml")
@@ -78,17 +81,17 @@ def main():
     map_doc["xml"] = xml_path
     hoft_m = float(map_doc["hoft_m"])
 
-    print(f"=== {tag.upper()} (Rorelser): {art} | massa={map_doc['massa_kg']:.1f} kg | nu={sp['nu']} | sim_dt={sim_dt} | impl={mjx_impl} | glid={tvabent_glid_ledbroms} | ws={bool(warmstart_path)} ===", flush=True)
+    print(f"=== {tag.upper()} (Rorelser): {art} | fyrbent={ar_fyrbent} | massa={map_doc['massa_kg']:.1f} kg | nu={sp['nu']} | sim_dt={sim_dt} | impl={mjx_impl} | glid={tvabent_glid_ledbroms} | ws={bool(warmstart_path)} ===", flush=True)
     print(f"JAX devices: {jax.devices()} | mujoco={mujoco.__version__}", flush=True)
 
     cfg_train = am.make_alt4759_art_config(
-        ar_fyrbent=False, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
+        ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
         wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=True,
         knuff_min=0.40, knuff_max=0.80, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
         mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
     )
     cfg_eval = am.make_alt4759_art_config(
-        ar_fyrbent=False, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
+        ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
         wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=False, v_rask_cmd=sp["v_rask"],
         mjx_impl=mjx_impl, naconmax=max(4096, naconmax // 4), njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
     )
@@ -153,7 +156,7 @@ def main():
         rew = float(metrics.get("eval/episode_reward", 0.0))
         elen = float(metrics.get("eval/avg_episode_length", 0.0))
         hist.append({"step": step_i, "tid_s": round(time.time() - t0, 1), "eval_reward": round(rew, 3), "avg_ep_len": round(elen, 1)})
-        print(f"  [alt5847-{slug}] step={step_i:>10,d} ({time.time()-t0:5.0f}s) eval_rew={rew:+8.2f} ep_len={elen:6.1f}", flush=True)
+        print(f"  [{tag}-{slug}] step={step_i:>10,d} ({time.time()-t0:5.0f}s) eval_rew={rew:+8.2f} ep_len={elen:6.1f}", flush=True)
         if rew >= best_rew[0] or not os.path.isfile(out_best):
             best_rew[0] = rew
             best_step[0] = step_i

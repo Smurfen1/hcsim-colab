@@ -413,9 +413,14 @@ def _summera_segment_inertial(
         I_tot[0][1] = I_tot[1][0] = 0.0
         I_tot[1][2] = I_tot[2][1] = 0.0
 
-    i_min = max(1e-7, 1e-4 * m_sum * max(0.05, hoft_m) ** 2)
+    i_min = max(2e-5, 1e-4 * m_sum * max(0.05, hoft_m) ** 2)
     for ax in range(3):
         I_tot[ax][ax] = max(i_min, I_tot[ax][ax])
+    # Säkerställ strikt positivt definit 3x3-tensor även för mycket lätta delsegment (t.ex. flygödlans svans_rot)
+    for i in range(3):
+        off = sum(abs(I_tot[i][j]) for j in range(3) if j != i)
+        if I_tot[i][i] <= off + 1e-5:
+            I_tot[i][i] = off + max(2e-5, i_min)
 
     com_rel = [com_w[0] - ankare_w[0], com_w[1] - ankare_w[1], com_w[2] - ankare_w[2]]
     full6 = [I_tot[0][0], I_tot[1][1], I_tot[2][2], I_tot[0][1], I_tot[0][2], I_tot[1][2]]

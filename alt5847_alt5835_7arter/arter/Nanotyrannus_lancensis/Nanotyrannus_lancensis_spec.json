@@ -1,0 +1,376 @@
+{
+  "art": "Nanotyrannus_lancensis",
+  "kroppstyp": "tvabent",
+  "xml_sha256": "e24428a7d9157eefb94989cda479e80fc90f0f6867e5a839883bf306e27ef13c",
+  "massa_kg": 703.78,
+  "sum_segment_massa_kg": 703.7801,
+  "flyttad_massa_kg": 0.0,
+  "hoft_m": 1.3257,
+  "dt_sim_s": 0.00147,
+  "stand_info": {
+    "com_x_m": 0.2588,
+    "stod_x_min_m": 0.0204,
+    "stod_x_max_m": 0.6064,
+    "stod_x_mitt_m": 0.3134,
+    "com_i_stodpolygon": true,
+    "icke_fot_under_mark": 0
+  },
+  "max_fot_lim_grad": 45.0,
+  "andel_summor": {
+    "arm_klo_H": 1.0,
+    "arm_klo_V": 1.0,
+    "arm_hand_H": 1.0,
+    "arm_hand_V": 1.0,
+    "arm_lar_H": 1.0,
+    "arm_lar_V": 1.0,
+    "arm_skank_H": 1.0,
+    "arm_skank_V": 1.0,
+    "bak_fot_H": 1.0,
+    "bak_fot_V": 1.0,
+    "bak_lar_H": 1.0,
+    "bak_lar_V": 1.0,
+    "bak_skank_H": 1.0,
+    "bak_skank_V": 1.0,
+    "hals_bas": 1.0,
+    "hals_topp": 1.0,
+    "huvud": 1.0,
+    "kake": 1.0,
+    "rygg_bak": 1.0,
+    "rygg_mitt": 1.0,
+    "rygg_fram": 1.0,
+    "svans_rot": 1.0,
+    "svans_mitt": 1.0,
+    "svans_spets": 1.000002
+  },
+  "pd_specs": [
+    {
+      "led": "bak_lar_H_pitch",
+      "max_tau": 6406.784,
+      "kp": 18305.097,
+      "kv": 1009.362,
+      "lim_grad": 45.0
+    },
+    {
+      "led": "bak_lar_H_roll",
+      "max_tau": 3661.019,
+      "kp": 10460.054,
+      "kv": 576.778,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "bak_lar_H_yaw",
+      "max_tau": 2562.713,
+      "kp": 7322.037,
+      "kv": 403.745,
+      "lim_grad": 15.0
+    },
+    {
+      "led": "bak_skank_H_pitch",
+      "max_tau": 5949.156,
+      "kp": 16997.589,
+      "kv": 937.264,
+      "lim_grad": 60.0
+    },
+    {
+      "led": "bak_fot_H_pitch",
+      "max_tau": 5949.156,
+      "kp": 16997.589,
+      "kv": 937.264,
+      "lim_grad": 45.0
+    },
+    {
+      "led": "bak_fot_H_roll",
+      "max_tau": 3203.392,
+      "kp": 9152.549,
+      "kv": 504.681,
+      "lim_grad": 4.0
+    },
+    {
+      "led": "bak_lar_V_pitch",
+      "max_tau": 6406.784,
+      "kp": 18305.097,
+      "kv": 1009.362,
+      "lim_grad": 45.0
+    },
+    {
+      "led": "bak_lar_V_roll",
+      "max_tau": 3661.019,
+      "kp": 10460.054,
+      "kv": 576.778,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "bak_lar_V_yaw",
+      "max_tau": 2562.713,
+      "kp": 7322.037,
+      "kv": 403.745,
+      "lim_grad": 15.0
+    },
+    {
+      "led": "bak_skank_V_pitch",
+      "max_tau": 5949.156,
+      "kp": 16997.589,
+      "kv": 937.264,
+      "lim_grad": 60.0
+    },
+    {
+      "led": "bak_fot_V_pitch",
+      "max_tau": 5949.156,
+      "kp": 16997.589,
+      "kv": 937.264,
+      "lim_grad": 45.0
+    },
+    {
+      "led": "bak_fot_V_roll",
+      "max_tau": 3203.392,
+      "kp": 9152.549,
+      "kv": 504.681,
+      "lim_grad": 4.0
+    },
+    {
+      "led": "rygg_bak_pitch",
+      "max_tau": 11898.312,
+      "kp": 33995.177,
+      "kv": 1874.529,
+      "lim_grad": 5.0
+    },
+    {
+      "led": "rygg_bak_yaw",
+      "max_tau": 3203.392,
+      "kp": 9152.549,
+      "kv": 504.681,
+      "lim_grad": 5.0
+    },
+    {
+      "led": "rygg_mitt_pitch",
+      "max_tau": 8237.293,
+      "kp": 23535.123,
+      "kv": 1297.751,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "rygg_mitt_yaw",
+      "max_tau": 2562.713,
+      "kp": 7322.037,
+      "kv": 403.745,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "rygg_fram_pitch",
+      "max_tau": 5949.156,
+      "kp": 16997.589,
+      "kv": 937.264,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "rygg_fram_yaw",
+      "max_tau": 2013.561,
+      "kp": 5753.031,
+      "kv": 317.228,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "arm_lar_H_pitch",
+      "max_tau": 14.252,
+      "kp": 40.72,
+      "kv": 2.245,
+      "lim_grad": 40.0
+    },
+    {
+      "led": "arm_lar_H_roll",
+      "max_tau": 9.976,
+      "kp": 28.503,
+      "kv": 1.572,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "arm_lar_H_yaw",
+      "max_tau": 9.976,
+      "kp": 28.503,
+      "kv": 1.572,
+      "lim_grad": 25.0
+    },
+    {
+      "led": "arm_skank_H_pitch",
+      "max_tau": 7.56,
+      "kp": 21.6,
+      "kv": 1.191,
+      "lim_grad": 50.0
+    },
+    {
+      "led": "arm_hand_H_pitch",
+      "max_tau": 2.93,
+      "kp": 8.371,
+      "kv": 0.462,
+      "lim_grad": 45.0
+    },
+    {
+      "led": "arm_hand_H_yaw",
+      "max_tau": 2.051,
+      "kp": 5.86,
+      "kv": 0.323,
+      "lim_grad": 15.0
+    },
+    {
+      "led": "arm_klo_H_pitch",
+      "max_tau": 5.751,
+      "kp": 16.431,
+      "kv": 0.906,
+      "lim_grad": 75.0
+    },
+    {
+      "led": "arm_lar_V_pitch",
+      "max_tau": 14.252,
+      "kp": 40.72,
+      "kv": 2.245,
+      "lim_grad": 40.0
+    },
+    {
+      "led": "arm_lar_V_roll",
+      "max_tau": 9.976,
+      "kp": 28.503,
+      "kv": 1.572,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "arm_lar_V_yaw",
+      "max_tau": 9.976,
+      "kp": 28.503,
+      "kv": 1.572,
+      "lim_grad": 25.0
+    },
+    {
+      "led": "arm_skank_V_pitch",
+      "max_tau": 7.56,
+      "kp": 21.6,
+      "kv": 1.191,
+      "lim_grad": 50.0
+    },
+    {
+      "led": "arm_hand_V_pitch",
+      "max_tau": 2.93,
+      "kp": 8.371,
+      "kv": 0.462,
+      "lim_grad": 45.0
+    },
+    {
+      "led": "arm_hand_V_yaw",
+      "max_tau": 2.051,
+      "kp": 5.86,
+      "kv": 0.323,
+      "lim_grad": 15.0
+    },
+    {
+      "led": "arm_klo_V_pitch",
+      "max_tau": 5.751,
+      "kp": 16.431,
+      "kv": 0.906,
+      "lim_grad": 75.0
+    },
+    {
+      "led": "hals_bas_pitch",
+      "max_tau": 3203.392,
+      "kp": 9152.549,
+      "kv": 504.681,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "hals_bas_yaw",
+      "max_tau": 1647.459,
+      "kp": 4707.026,
+      "kv": 259.55,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "hals_topp_pitch",
+      "max_tau": 2288.137,
+      "kp": 6537.534,
+      "kv": 360.486,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "hals_topp_yaw",
+      "max_tau": 1281.357,
+      "kp": 3661.02,
+      "kv": 201.872,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "hals_topp_roll",
+      "max_tau": 915.255,
+      "kp": 2615.014,
+      "kv": 144.195,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "huvud_pitch",
+      "max_tau": 1464.408,
+      "kp": 4184.023,
+      "kv": 230.711,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "huvud_yaw",
+      "max_tau": 915.255,
+      "kp": 2615.014,
+      "kv": 144.195,
+      "lim_grad": 20.0
+    },
+    {
+      "led": "huvud_roll",
+      "max_tau": 732.204,
+      "kp": 2092.011,
+      "kv": 115.356,
+      "lim_grad": 10.0
+    },
+    {
+      "led": "kake_pitch",
+      "max_tau": 732.204,
+      "kp": 2092.011,
+      "kv": 115.356,
+      "lim_grad": 35.0
+    },
+    {
+      "led": "svans_rot_pitch",
+      "max_tau": 5949.156,
+      "kp": 16997.589,
+      "kv": 937.264,
+      "lim_grad": 16.0
+    },
+    {
+      "led": "svans_rot_yaw",
+      "max_tau": 2562.713,
+      "kp": 7322.037,
+      "kv": 403.745,
+      "lim_grad": 16.0
+    },
+    {
+      "led": "svans_mitt_pitch",
+      "max_tau": 3661.019,
+      "kp": 10460.054,
+      "kv": 576.778,
+      "lim_grad": 32.0
+    },
+    {
+      "led": "svans_mitt_yaw",
+      "max_tau": 1830.51,
+      "kp": 5230.029,
+      "kv": 288.389,
+      "lim_grad": 32.0
+    },
+    {
+      "led": "svans_spets_pitch",
+      "max_tau": 1647.459,
+      "kp": 4707.026,
+      "kv": 259.55,
+      "lim_grad": 35.0
+    },
+    {
+      "led": "svans_spets_yaw",
+      "max_tau": 1098.306,
+      "kp": 3138.017,
+      "kv": 173.033,
+      "lim_grad": 35.0
+    }
+  ]
+}

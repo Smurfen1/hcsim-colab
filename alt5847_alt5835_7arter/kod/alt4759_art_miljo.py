@@ -125,7 +125,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             x_hal = float(np.mean([d.site_xpos[i, 0] for i in ha_ids]))
             x_sp = float(np.mean([d.site_xpos[i, 0] for i in sp_ids]))
             fmid0 = 0.5 * (x_hal + x_sp)
-            if abs(cx - fmid0) > 0.04 * self._hoft_m or cx > x_sp - 0.02:
+            if abs(cx - fmid0) > 0.025 * self._hoft_m or cx > x_sp - 0.02:
                 act_namn = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(m.nu)]
                 idx = {nm: i for i, nm in enumerate(act_namn)}
                 if all(k in idx for k in ("act_bak_lar_V_pitch", "act_bak_lar_H_pitch", "act_bak_fot_V_pitch", "act_bak_fot_H_pitch")):
@@ -198,5 +198,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             data_k = state.data.replace(qvel=state.data.qvel.at[0:2].add(dv))
             info_k = dict(state.info)
             info_k["rng"] = rng
+            k_prev = state.info.get("knuff_kvar", jp.int32(0))
+            info_k["knuff_kvar"] = jp.where(knuff_nu, jp.int32(40), jp.maximum(jp.int32(0), k_prev - jp.int32(1)))
             state = state.replace(data=data_k, info=info_k)
         return super().step(state, action)
