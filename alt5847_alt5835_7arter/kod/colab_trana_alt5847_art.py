@@ -45,6 +45,9 @@ def main():
     mjx_impl = "warp"
     naconmax = 32768
     njmax = 160
+    warmstart_path = ""
+    tvabent_glid_ledbroms = False
+    tag = "alt5847"
     out_dir = Path(f"/content/work_alt5847_{art.lower()}")
 
     for a in sys.argv[1:]:
@@ -57,6 +60,9 @@ def main():
         elif a.startswith("--naconmax="): naconmax = int(a.split("=", 1)[1])
         elif a.startswith("--njmax="): njmax = int(a.split("=", 1)[1])
         elif a.startswith("--out-dir="): out_dir = Path(a.split("=", 1)[1])
+        elif a.startswith("--warmstart="): warmstart_path = a.split("=", 1)[1]
+        elif a == "--tvabent-glid-ledbroms": tvabent_glid_ledbroms = True
+        elif a.startswith("--tag="): tag = a.split("=", 1)[1]
 
     out_dir.mkdir(parents=True, exist_ok=True)
     specs = json.loads((PKG_DIR / "spec_7arter_alt5847.json").read_text(encoding="utf-8"))
@@ -72,19 +78,19 @@ def main():
     map_doc["xml"] = xml_path
     hoft_m = float(map_doc["hoft_m"])
 
-    print(f"=== Alt 5847 (Rorelser): {art} | massa={map_doc['massa_kg']:.1f} kg | nu={sp['nu']} | sim_dt={sim_dt} | impl={mjx_impl} ===", flush=True)
+    print(f"=== {tag.upper()} (Rorelser): {art} | massa={map_doc['massa_kg']:.1f} kg | nu={sp['nu']} | sim_dt={sim_dt} | impl={mjx_impl} | glid={tvabent_glid_ledbroms} | ws={bool(warmstart_path)} ===", flush=True)
     print(f"JAX devices: {jax.devices()} | mujoco={mujoco.__version__}", flush=True)
 
     cfg_train = am.make_alt4759_art_config(
         ar_fyrbent=False, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
         wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=True,
         knuff_min=0.40, knuff_max=0.80, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
-        mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=False,
+        mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
     )
     cfg_eval = am.make_alt4759_art_config(
         ar_fyrbent=False, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
         wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=False, v_rask_cmd=sp["v_rask"],
-        mjx_impl=mjx_impl, naconmax=max(4096, naconmax // 4), njmax=njmax, tvabent_glid_ledbroms=False,
+        mjx_impl=mjx_impl, naconmax=max(4096, naconmax // 4), njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
     )
     env = am.Alt4759ArtEnv(map_doc, cfg_train, ref_ga_path=ref_ga, anvand_ref_residual=True)
     eval_env = am.Alt4759ArtEnv(map_doc, cfg_eval, ref_ga_path=ref_ga, anvand_ref_residual=True)
@@ -103,11 +109,21 @@ def main():
 
     t0 = time.time()
     slug = art.lower()
-    out_best = str(out_dir / f"{slug}_alt5847_best_params.pkl")
-    out_last = str(out_dir / f"{slug}_alt5847_last_params.pkl")
-    meta_path = str(out_dir / f"{slug}_alt5847_meta.json")
+    out_best = str(out_dir / f"{slug}_{tag}_best_params.pkl")
+    out_last = str(out_dir / f"{slug}_{tag}_last_params.pkl")
+    meta_path = str(out_dir / f"{slug}_{tag}_meta.json")
     snap_dir = out_dir / "snapshots"
     snap_dir.mkdir(exist_ok=True)
+
+    restore_params = None
+    if warmstart_path:
+        ws_p = Path(warmstart_path)
+        if not ws_p.is_absolute():
+            ws_p = PKG_DIR / warmstart_path
+        assert ws_p.is_file(), f"Saknar warmstart-fil: {ws_p}"
+        with open(ws_p, "rb") as f:
+            restore_params = pickle.load(f)
+        print(f"  [{tag}-{slug}] Laddade varmstart från {ws_p}", flush=True)
 
     best_rew = [-1e9]
     best_step = [0]
@@ -154,7 +170,7 @@ def main():
         }, indent=2, ensure_ascii=False), encoding="utf-8")
 
     wrap_fn = functools.partial(pg_wrapper.wrap_for_brax_training, full_reset=True)
-    make_inf, params, _ = brax_ppo.train(
+    train_kw = dict(
         environment=env, eval_env=eval_env, wrap_env_fn=wrap_fn,
         num_timesteps=timesteps, num_evals=num_evals, reward_scaling=1.0, episode_length=1000,
         normalize_observations=True, action_repeat=1, unroll_length=20, num_minibatches=32,
@@ -162,11 +178,15 @@ def main():
         num_envs=num_envs, batch_size=256, network_factory=make_networks,
         progress_fn=progress, policy_params_fn=save_ckpt, seed=seed,
     )
+    if restore_params is not None:
+        train_kw["restore_params"] = restore_params
+        train_kw["restore_value_fn"] = False
+    make_inf, params, _ = brax_ppo.train(**train_kw)
     with open(out_last + ".tmp", "wb") as f: pickle.dump(params, f)
     os.replace(out_last + ".tmp", out_last)
     if not os.path.isfile(out_best):
         shutil.copy2(out_last, out_best)
-    print(f"  [alt5847-{slug}] TRÄNING KLAR på {time.time()-t0:.1f}s | best_rew={best_rew[0]:+.2f}", flush=True)
+    print(f"  [{tag}-{slug}] TRÄNING KLAR på {time.time()-t0:.1f}s | best_rew={best_rew[0]:+.2f}", flush=True)
 
     # C-utvärdering på snap_06, best och last (10 rak + 5 knuffar)
     v_ref = sp["v_ref"]
@@ -178,19 +198,20 @@ def main():
         r_rak = b2.kor_utvardering_p0ef(
             eval_env, inf, [(v_ref, 0.0, 0.0, 0.80 * v_ref, 1.20 * v_ref)] * 10,
             p90_grans=0.14, max_flyg_pct=4.0, z_min_grans_m=-0.004 * hoft_m,
-            kor_11punktsgrind=True, fro_bas=5847,
+            kor_11punktsgrind=True, fro_bas=5871,
         )
         r_knuff = b2.kor_utvardering_p0ef(
             eval_env, inf, [(v_ref, 0.0, 0.0, 0.70 * v_ref, 1.50 * v_ref)] * 5,
+            knuff_tider_dv=[(350, 0.60)],
             p90_grans=0.25, max_flyg_pct=6.0, z_min_grans_m=-0.008 * hoft_m,
-            knuff_impuls_m_s=0.60, fro_bas=5860,
+            fro_bas=5880,
         )
         p90s = [max(f["p90_m_s"]) for f in r_rak["fron"] if f["steg"] >= 100 and max(f["p90_m_s"]) < 50]
         p90_m = round(float(np.mean(p90s)), 4) if p90s else 9.9
         utfall[etikett] = {"rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m}
         print(f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 g11={r_rak['klara_grind11']}/10 knuff={r_knuff['klara_20s']}/5 p90={p90_m}", flush=True)
-    (out_dir / f"{slug}_alt5847_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"KLAR_ALT5847_{art.upper()}", flush=True)
+    (out_dir / f"{slug}_{tag}_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"KLAR_{tag.upper()}_{art.upper()}", flush=True)
 
 
 if __name__ == "__main__":

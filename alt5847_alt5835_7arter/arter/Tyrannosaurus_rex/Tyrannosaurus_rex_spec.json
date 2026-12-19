@@ -1,7 +1,7 @@
 {
   "art": "Tyrannosaurus_rex",
   "kroppstyp": "tvabent",
-  "xml_sha256": "1f29b3f3aa285aca7e6925ef33f8e1699605b043ebdfa481ed66e056489bdaf0",
+  "xml_sha256": "da63fa326921ac9b267155e79d4d9b1cbeff0418036ac2809b4b10ae908520ee",
   "massa_kg": 9146.049,
   "sum_segment_massa_kg": 9146.0492,
   "flyttad_massa_kg": 0.0,
@@ -9,9 +9,9 @@
   "dt_sim_s": 0.002,
   "stand_info": {
     "com_x_m": 0.808,
-    "stod_x_min_m": 0.1879,
-    "stod_x_max_m": 1.4234,
-    "stod_x_mitt_m": 0.8057,
+    "stod_x_min_m": 0.188,
+    "stod_x_max_m": 1.4235,
+    "stod_x_mitt_m": 0.8058,
     "com_i_stodpolygon": true,
     "icke_fot_under_mark": 0
   },

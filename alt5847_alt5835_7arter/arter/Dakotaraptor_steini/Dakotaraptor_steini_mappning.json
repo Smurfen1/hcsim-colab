@@ -6,7 +6,7 @@
   "sum_segment_massa_kg": 531.4164,
   "flyttad_massa_kg": 0.0,
   "hoft_m": 1.2695,
-  "dt_sim_s": 0.002,
+  "dt_sim_s": 0.00144,
   "v_max_m_s": 6.7,
   "xml": "/home/hakan/varelser-arb/alt3471-traningslager/alt4128_hcsim_colab/alt5847_alt5835_7arter/arter/Dakotaraptor_steini/Dakotaraptor_steini_alt5847_p0.xml",
   "xml_sha256": "4c16ce5350b0066660f476a83e68d853193112125f5287df88624ce8d3291c2f",
@@ -20,6 +20,15 @@
     "bak_fot_H",
     "bak_fot_V"
   ],
+  "fot_bredd_frigang_mm": {
+    "bak_fot_H": 91.2,
+    "bak_fot_V": 91.2
+  },
+  "kraft_kalla": "kraft_nm",
+  "med_armar": true,
+  "med_vingar": false,
+  "vapen": [],
+  "grepp": null,
   "qpos_stand": [
     0.0,
     0.0,

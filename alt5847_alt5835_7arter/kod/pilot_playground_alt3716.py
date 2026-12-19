@@ -597,6 +597,21 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         self._gait_freq_base = float(1.0 / max(0.85, 2.45 * math.sqrt(max(0.1, self._hoft_m) / 9.81)))
         self._tot_mass = float(np.sum(self._mj_model.body_mass))
         self._tau_norm = float(max(10.0, self._tot_mass * 9.81 * self._hoft_m))
+        # Alt 5871 (Rorelser): markkontaktsspärr för armar/händer/klor och svans hos tvåbenta djur
+        # (hindrar att lätta arter som Saurornitholestes går på händerna eller att Dromaeosaurus släpar svansen).
+        arm_ids = []
+        svans_ids = []
+        if not self._ar_fyrbent:
+            for nm in ("arm_skank_V", "arm_skank_H", "arm_hand_V", "arm_hand_H", "arm_klo_V", "arm_klo_H"):
+                bid = mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, nm)
+                if bid >= 0:
+                    arm_ids.append(bid)
+            for nm in ("svans_mitt", "svans_spets"):
+                bid = mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, nm)
+                if bid >= 0:
+                    svans_ids.append(bid)
+        self._arm_mark_ids = jp.array(arm_ids, dtype=jp.int32) if arm_ids else None
+        self._svans_mark_ids = jp.array(svans_ids, dtype=jp.int32) if svans_ids else None
 
     @property
     def xml_path(self) -> str:
@@ -919,10 +934,23 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         r_rate = jp.mean(jp.square(act - state.info["last_act"]))
         r_tau = jp.sum(jp.square(data.qfrc_actuator[6:] / self._tau_norm))
 
+        arm_fall = jp.array(False)
+        r_arm_svans_mark = jp.zeros(())
+        if self._arm_mark_ids is not None:
+            arm_z_min = jp.min(data.xpos[self._arm_mark_ids, 2])
+            arm_golv = float(max(0.04, 0.14 * self._hoft_m))
+            r_arm_svans_mark = r_arm_svans_mark + 40.0 * jp.maximum(0.0, arm_golv - arm_z_min) / arm_golv
+            arm_fall = arm_z_min < float(max(0.02, 0.06 * self._hoft_m))
+        if self._svans_mark_ids is not None:
+            svans_z_min = jp.min(data.xpos[self._svans_mark_ids, 2])
+            svans_golv = float(max(0.04, 0.12 * self._hoft_m))
+            r_arm_svans_mark = r_arm_svans_mark + 25.0 * jp.maximum(0.0, svans_golv - svans_z_min) / svans_golv
+
         fallen = (
             (data.xpos[self._backen_id, 2] < 0.60 * self._hoft_z_ref)
             | (grav[2] < 0.65)
             | (huv_z < 0.35 * self._huvud_z_ref)
+            | arm_fall
             | jp.any(jp.isnan(data.qpos))
             | (jp.max(jp.abs(data.qvel)) > 80.0)
         )
@@ -1099,14 +1127,17 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         )
                         + (1.0 - is_straight_2) * jp.minimum(4.0, 2.0 * jp.square(linvel[1] / 0.20))
                     ) * move_gate
+                    r_mjuk_2 = 5.0 * jp.minimum(3.0, r_rate / 0.10) * move_gate
+                    r_pitch_2 = jp.minimum(10.0, 14.0 * jp.square(grav[0] / 0.10)) * move_gate
                     pos_sum = jp.maximum(
                         0.0,
-                        pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2,
+                        pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark,
                     )
                 else:
-                    pos_sum = (
+                    pos_sum = jp.maximum(
+                        0.0,
                         r_p_vel + r_p_yaw + r_p_slip + r_p_sink + r_p_stod
-                        + r_p_sym + r_p_phase + r_p_pose + r_p_bal + r_p_stab + r_p_mjuk
+                        + r_p_sym + r_p_phase + r_p_pose + r_p_bal + r_p_stab + r_p_mjuk - r_arm_svans_mark,
                     )
             total = (1.0 - done) * (pos_sum * self.dt) - 5.0 * done
         else:

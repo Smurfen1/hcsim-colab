@@ -39,7 +39,7 @@ def fmt3(v): return f"{v[0]:.5f} {v[1]:.5f} {v[2]:.5f}"
 def klassificera_ben(ben_namn: str, kroppstyp: str, med_armar: bool = False) -> str:
     """Mappar ett bennamn ur fysik.json till sitt biomekaniska huvudsegment."""
     bn = ben_namn.lower()
-    if kroppstyp == "azhdarchid":
+    if kroppstyp == "azhdarchid" and bn.startswith(("bone", "root_", "gltf_", "tail_", "jaw")):
         if bn in ("bone_82", "root_83", "gltf_created_0_rootjoint"): return "backen"
         if bn in ("bone.008_55", "tail_54"): return "svans_rot"
         if bn in ("bone.001_13", "bone.007_10", "bone.002_9"): return "hals_bas"
@@ -65,6 +65,15 @@ def klassificera_ben(ben_namn: str, kroppstyp: str, med_armar: bool = False) -> 
         return "backen"
 
     if bn == "backen": return "backen"
+    if bn.startswith("vinge_"):
+        if bn.startswith("vinge_lar_v"): return "vinge_lar_V"
+        if bn.startswith("vinge_lar_h"): return "vinge_lar_H"
+        if bn.startswith("vinge_skank_v"): return "vinge_skank_V"
+        if bn.startswith("vinge_skank_h"): return "vinge_skank_H"
+        if bn.startswith(("vinge_hand_v", "vinge_finger")) and "_v" in bn: return "vinge_hand_V"
+        if bn.startswith(("vinge_hand_h", "vinge_finger")) and "_h" in bn: return "vinge_hand_H"
+        if bn.startswith("vinge_flyg_") and "_v" in bn: return "vinge_flyg_V"
+        if bn.startswith("vinge_flyg_") and "_h" in bn: return "vinge_flyg_H"
     if med_armar and bn.startswith("arm_"):
         if bn.startswith("arm_lar_v"): return "arm_lar_V"
         if bn.startswith("arm_lar_h"): return "arm_lar_H"
@@ -100,11 +109,11 @@ def klassificera_ben(ben_namn: str, kroppstyp: str, med_armar: bool = False) -> 
 
 
 def ar_passivt_detaljben(ben_namn: str, med_armar: bool = False) -> bool:
-    """Tåfalanger, passiva tvåbent-armar och revben ska varken styra bålens kapsel eller spä ut fot-andel."""
+    """Tåfalanger, passiva tvåbent-armar, vingfingrar och revben ska varken styra bålens kapsel eller spä ut fot-andel."""
     bn = ben_namn.lower()
     if med_armar:
-        return bn.startswith(("bak_ta", "fram_ta", "revben"))
-    return bn.startswith(("bak_ta", "fram_ta", "arm_", "revben"))
+        return bn.startswith(("bak_ta", "fram_ta", "vinge_finger", "revben"))
+    return bn.startswith(("bak_ta", "fram_ta", "vinge_finger", "arm_", "revben"))
 
 
 def berakna_v_max(massa_kg: float, hoft_m: float, kroppstyp: str) -> float:
@@ -422,18 +431,25 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
     kroppar = fys["kroppar"]
     leder = fys.get("leder", {})
     ledomrade = fys.get("ledomrade_grader", {})
-    kraft_nm = fys.get("kraft_nm", {})
+    # Alt 5872 (Varelsers krav 2026-12-19 16:37): använd alltid kraft_normal_nm för träning
+    # (kraft_nm är bara provlastens maxstyrka och används enbart som reserv för äldre 11:47-paket utan kraft_normal_nm).
+    kraft_normal_nm = fys.get("kraft_normal_nm") or {}
+    kraft_nm_prov = fys.get("kraft_nm") or {}
+    kraft_kalla_namn = "kraft_normal_nm" if kraft_normal_nm else ("kraft_nm" if kraft_nm_prov else "ingen")
+    kraft_nm = kraft_normal_nm or kraft_nm_prov
+    vapen_lista = fys.get("vapen") or []
     kapslar = fys.get("kollision_kapslar", {})
     massa_tot = float(fys["massa_kg"])
-    # Alt 5845 / Alt 5835: Lås upp armar, händer och klor och läs kraft_nm automatiskt när Varelser levererat kraft_nm!
+    # Alt 5845 / Alt 5872: Lås upp armar, händer och klor när fysik.json har armar och kraftdata (eller ledgränser)
     med_armar = bool(kraft_nm) and any(k.startswith("arm_lar_") for k in kroppar)
+    har_vinge = any(k.startswith("vinge_lar_") for k in kroppar)
 
-    # Korrekt artklassning (leddjur != tvåbent!)
+    # Korrekt artklassning (leddjur != tvåbent; flygödla med vinge_* = azhdarchid)
     har_bak = any(k.startswith("bak_lar_") for k in kroppar)
     har_fram = any(k.startswith("fram_lar_") for k in kroppar)
     if art in LEDDJUR_FAMILJER or (massa_tot < 0.05 and not har_fram):
         kroppstyp = "leddjur"
-    elif any(k.startswith("Bone_L") for k in kroppar) and any(k.startswith("Bone.008_L") for k in kroppar):
+    elif har_vinge or (any(k.startswith("Bone_L") for k in kroppar) and any(k.startswith("Bone.008_L") for k in kroppar)):
         kroppstyp = "azhdarchid"
     elif har_bak and har_fram:
         kroppstyp = "fyrbent"
@@ -460,6 +476,8 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         "fram_lar_H": "rygg_fram", "fram_skank_H": "fram_lar_H", "fram_fot_H": "fram_skank_H",
         "arm_lar_V": "rygg_fram", "arm_skank_V": "arm_lar_V", "arm_hand_V": "arm_skank_V", "arm_klo_V": "arm_hand_V",
         "arm_lar_H": "rygg_fram", "arm_skank_H": "arm_lar_H", "arm_hand_H": "arm_skank_H", "arm_klo_H": "arm_hand_H",
+        "vinge_lar_V": "rygg_fram", "vinge_skank_V": "vinge_lar_V", "vinge_hand_V": "vinge_skank_V", "vinge_flyg_V": "vinge_hand_V",
+        "vinge_lar_H": "rygg_fram", "vinge_skank_H": "vinge_lar_H", "vinge_hand_H": "vinge_skank_H", "vinge_flyg_H": "vinge_hand_H",
     }
     foralder = {}
     for seg in grupper:
@@ -474,7 +492,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         hoft_m = max(0.08, float(kapslar["backen"]["huvud_m"][2]))
     else:
         hoft_m = 0.5
-    if kroppstyp == "azhdarchid":
+    if kroppstyp == "azhdarchid" and not har_vinge:
         hoft_m = 0.58
 
     v_max = berakna_v_max(massa_tot, hoft_m, kroppstyp)
@@ -517,6 +535,15 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         "arm_skank_H": [("pitch", "0 1 0", 0, 0.06)],
         "arm_hand_H":  [("pitch", "0 1 0", 0, 0.04), ("yaw", "0 0 1", 2, 0.03)],
         "arm_klo_H":   [("pitch", "0 1 0", 0, 0.03)],
+        # Alt 5872: Flygödlans vingleder (Infernodrakon: axel, armbåge, handled + lång flygvinge)
+        "vinge_lar_V":   [("pitch", "0 1 0", 0, 0.45), ("roll", "1 0 0", 1, 0.55), ("yaw", "0 0 1", 2, 0.25)],
+        "vinge_skank_V": [("pitch", "0 1 0", 0, 0.35)],
+        "vinge_hand_V":  [("pitch", "0 1 0", 0, 0.25), ("yaw", "0 0 1", 2, 0.20)],
+        "vinge_flyg_V":  [("pitch", "0 1 0", 0, 0.15), ("roll", "1 0 0", 1, 0.20)],
+        "vinge_lar_H":   [("pitch", "0 1 0", 0, 0.45), ("roll", "1 0 0", 1, 0.55), ("yaw", "0 0 1", 2, 0.25)],
+        "vinge_skank_H": [("pitch", "0 1 0", 0, 0.35)],
+        "vinge_hand_H":  [("pitch", "0 1 0", 0, 0.25), ("yaw", "0 0 1", 2, 0.20)],
+        "vinge_flyg_H":  [("pitch", "0 1 0", 0, 0.15), ("roll", "1 0 0", 1, 0.20)],
     }
 
     # Beräkna exakt maxmoment ur kraft_nm för arm-/hand-/klosegment (speglat snitt V/H för exakt symmetri)
@@ -548,7 +575,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         ks = kapslar.get(prim_ben[-1]) if prim_ben else None
         ankare = list(k0["huvud_m"]) if k0 else [0.0, 0.0, hoft_m]
         slut = list(ks["svans_m"]) if ks else v_add(ankare, [0.1, 0.0, 0.0])
-        radie = max(0.008 if seg.startswith("arm_") else 0.012, min(0.55, float(k0["radie_m"]) * 0.72 if k0 else 0.05 * hoft_m))
+        radie = max(0.008 if seg.startswith(("arm_", "vinge_")) else 0.012, min(0.55, float(k0["radie_m"]) * 0.72 if k0 else 0.05 * hoft_m))
         if seg.endswith(("_fot_V", "_fot_H")):
             radie = max(0.010, min(0.08, 0.028 * hoft_m))
             ankare = [ankare[0], ankare[1], max(radie * 1.6, ankare[2])]
@@ -569,7 +596,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
                 granser = [max(abs(asym_lo[0]), abs(asym_hi[0])), 4.0, 4.0]
             else:
                 granser = [65.0, 4.0, 4.0]
-        elif seg.startswith("arm_") and len(prim_ben) == 1 and prim_ben[0] in ledomrade:
+        elif seg.startswith(("arm_", "vinge_")) and len(prim_ben) == 1 and prim_ben[0] in ledomrade:
             lr = ledomrade[prim_ben[0]]
             for ax in range(3):
                 lo_a, hi_a = float(lr[ax][0]), float(lr[ax][1])
@@ -585,9 +612,9 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
             granser = [min(g, 35.0) for g in granser]
         if seg.endswith(("_fot_V", "_fot_H")):
             granser = [min(granser[0], 45.0), min(granser[1], 25.0), min(granser[2], 25.0)]
-        if seg.endswith(("_skank_V", "_skank_H")) and not seg.startswith("arm_"):
+        if seg.endswith(("_skank_V", "_skank_H")) and not seg.startswith(("arm_", "vinge_")):
             granser = [min(g, 60.0) for g in granser]
-        if seg.endswith(("_lar_V", "_lar_H")) and not seg.startswith("arm_"):
+        if seg.endswith(("_lar_V", "_lar_H")) and not seg.startswith(("arm_", "vinge_")):
             granser = [min(granser[0], 45.0), min(granser[1], 20.0), min(granser[2], 25.0)]
         if kroppstyp == "azhdarchid" and seg.startswith("hals"):
             granser = [min(g, 8.0) for g in granser]
@@ -627,7 +654,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         if s_mid in seg_info:
             seg_info[s_mid]["ankare_w"][1] = 0.0
             seg_info[s_mid]["slut_w"][1] = 0.0
-    for bas in ("bak_lar", "bak_skank", "bak_fot", "fram_lar", "fram_skank", "fram_fot", "arm_lar", "arm_skank", "arm_hand", "arm_klo"):
+    for bas in ("bak_lar", "bak_skank", "bak_fot", "fram_lar", "fram_skank", "fram_fot", "arm_lar", "arm_skank", "arm_hand", "arm_klo", "vinge_lar", "vinge_skank", "vinge_hand", "vinge_flyg"):
         sv, sh = f"{bas}_V", f"{bas}_H"
         if sv in seg_info and sh in seg_info:
             z_snitt = 0.5 * (seg_info[sv]["ankare_w"][2] + seg_info[sh]["ankare_w"][2])
@@ -656,7 +683,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         inf["com_rel"] = com_rel
         inf["fullinertia"] = full6
     # Spegla explicit <inertial> exakt mellan V och H (pos.y -> -pos.y, Ixy -> -Ixy, Iyz -> -Iyz)
-    for bas in ("bak_lar", "bak_skank", "bak_fot", "fram_lar", "fram_skank", "fram_fot", "arm_lar", "arm_skank", "arm_hand", "arm_klo"):
+    for bas in ("bak_lar", "bak_skank", "bak_fot", "fram_lar", "fram_skank", "fram_fot", "arm_lar", "arm_skank", "arm_hand", "arm_klo", "vinge_lar", "vinge_skank", "vinge_hand", "vinge_flyg"):
         sv, sh = f"{bas}_V", f"{bas}_H"
         if sv in seg_info and sh in seg_info:
             cv, ch = seg_info[sv]["com_rel"], seg_info[sh]["com_rel"]
@@ -697,6 +724,26 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
     act_list = []
     fot_sites = []
     fot_kroppar = []
+    fot_bredd_frigang: dict[str, float] = {}
+    vapen_per_seg: dict[str, list[dict]] = {}
+    vapen_mappade = []
+    for vp in vapen_lista:
+        if not isinstance(vp, dict):
+            continue
+        v_led = str(vp.get("led", ""))
+        v_seg = klassificera_ben(v_led, kroppstyp, med_armar=med_armar)
+        if v_seg not in seg_info:
+            v_seg = "huvud" if "huvud" in seg_info else "backen"
+        vapen_per_seg.setdefault(v_seg, []).append(vp)
+        vapen_mappade.append({
+            "namn": vp.get("namn"),
+            "led": v_led,
+            "mjcf_segment": v_seg,
+            "delens_massa_kg": vp.get("delens_massa_kg"),
+            "site": f"vapen_{vp.get('namn')}",
+        })
+    grepp_path = os.path.join(os.path.dirname(fysik_path), "grepp.json")
+    grepp_doc = json.load(open(grepp_path, encoding="utf-8")) if os.path.isfile(grepp_path) else None
 
     def bygg_kropp(seg, parent_el, parent_pos_w):
         inf = seg_info[seg]
@@ -748,19 +795,33 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
 
         if seg.endswith(("_fot_V", "_fot_H")):
             fot_kroppar.append(seg)
-            z_fot_rel = r - pos_w[2]
+            # Alt 5872 (Varelsers krav 16:37): klampa _bredd och fotradie mot verkligt V/H-fotavstånd så V och H
+            # tvärstavar aldrig går in i varandra (Anzu, Didelphodon, Edmontosaurus, Pachycephalosaurus, Torosaurus, T. rex).
+            seg_m = seg[:-2] + ("_H" if seg.endswith("_V") else "_V")
+            halv_y = abs(pos_w[1])
+            if seg_m in seg_info:
+                halv_y = 0.5 * abs(pos_w[1] - seg_info[seg_m]["ankare_w"][1])
+            r_fot = min(r, max(0.004, 0.35 * halv_y)) if halv_y > 0.0 else r
+            z_fot_rel = r_fot - pos_w[2]
             fl = max(0.05, 0.34 * hoft_m)
-            fb = max(0.03, 0.16 * hoft_m)
+            fb_raw = max(0.03, 0.16 * hoft_m)
+            if halv_y > 0.0:
+                marg_y = max(0.006, 0.12 * halv_y)
+                fb = min(fb_raw, max(0.003, halv_y - r_fot - marg_y))
+                frigang_mm = round(2.0 * (halv_y - fb - r_fot) * 1000.0, 2)
+                fot_bredd_frigang[seg] = frigang_mm
+            else:
+                fb = fb_raw
             ET.SubElement(b_el, "geom", name=f"geom_{seg}_sula", type="capsule",
                           fromto=f"{-0.35*fl:.5f} 0.0 {z_fot_rel:.5f} {0.95*fl:.5f} 0.0 {z_fot_rel:.5f}",
-                          size=f"{r:.4f}", mass=f"{0.6*m_seg:.5f}", material="fot_mat", contype="2", conaffinity="1")
+                          size=f"{r_fot:.4f}", mass=f"{0.6*m_seg:.5f}", material="fot_mat", contype="2", conaffinity="1")
             ET.SubElement(b_el, "geom", name=f"geom_{seg}_bredd", type="capsule",
                           fromto=f"{0.30*fl:.5f} {-fb:.5f} {z_fot_rel:.5f} {0.30*fl:.5f} {fb:.5f} {z_fot_rel:.5f}",
-                          size=f"{r:.4f}", mass=f"{0.4*m_seg:.5f}", material="fot_mat", contype="2", conaffinity="1")
+                          size=f"{r_fot:.4f}", mass=f"{0.4*m_seg:.5f}", material="fot_mat", contype="2", conaffinity="1")
             sp_name = f"{seg}_spets"
             hal_name = f"{seg}_hal"
-            ET.SubElement(b_el, "site", name=sp_name, pos=f"{0.95*fl:.5f} 0.0 {z_fot_rel - r:.5f}", size=f"{max(0.008, 0.015*hoft_m):.4f}")
-            ET.SubElement(b_el, "site", name=hal_name, pos=f"{-0.35*fl:.5f} 0.0 {z_fot_rel - r:.5f}", size=f"{max(0.008, 0.015*hoft_m):.4f}")
+            ET.SubElement(b_el, "site", name=sp_name, pos=f"{0.95*fl:.5f} 0.0 {z_fot_rel - r_fot:.5f}", size=f"{max(0.008, 0.015*hoft_m):.4f}")
+            ET.SubElement(b_el, "site", name=hal_name, pos=f"{-0.35*fl:.5f} 0.0 {z_fot_rel - r_fot:.5f}", size=f"{max(0.008, 0.015*hoft_m):.4f}")
             fot_sites.extend([sp_name, hal_name])
         else:
             # Låt aldrig skank-/lårkapseln sticka ned under z = radie + 0,01 m (bara fotsulor ska nudda marken)
@@ -771,6 +832,15 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
             ET.SubElement(b_el, "geom", name=f"geom_{seg}", type="capsule",
                           fromto=f"0 0 0 {fmt3(p_slut_rel)}", size=f"{r:.4f}",
                           mass=f"{m_seg:.5f}", material="kropp_mat", contype="4", conaffinity="1")
+
+        # Alt 5872: Lägg till vapen-sites (horn, klubba, näbb, bett, klor, spark) på rätt kroppssegment
+        for vp in vapen_per_seg.get(seg, []):
+            vk = vp.get("kapsel") or {}
+            vh = vk.get("huvud_m") or pos_w
+            vs = vk.get("svans_m") or vh
+            vmid = [0.5 * (vh[i] + vs[i]) - pos_w[i] for i in range(3)]
+            vrad = max(0.008, min(0.25, float(vk.get("radie_m", 0.02))))
+            ET.SubElement(b_el, "site", name=f"vapen_{vp['namn']}", pos=fmt3(vmid), size=f"{vrad:.4f}", rgba="0.95 0.25 0.15 0.65")
 
         if seg == "huvud":
             ET.SubElement(b_el, "site", name="huvud_site", pos=fmt3(p_slut_rel), size=f"{max(0.01, 0.02*hoft_m):.4f}")
@@ -861,6 +931,12 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         "xml_sha256": xml_sha256,
         "fot_sites": fot_sites,
         "fot_kroppar": fot_kroppar,
+        "fot_bredd_frigang_mm": fot_bredd_frigang,
+        "kraft_kalla": kraft_kalla_namn,
+        "med_armar": med_armar,
+        "med_vingar": har_vinge,
+        "vapen": vapen_mappade,
+        "grepp": grepp_doc,
         "qpos_stand": qpos_stand,
         "ctrl_stand": ctrl_stand,
         "stand_info": stand_info,
