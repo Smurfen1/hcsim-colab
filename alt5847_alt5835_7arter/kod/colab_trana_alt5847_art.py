@@ -96,7 +96,7 @@ def main():
 
     make_networks = functools.partial(
         b2.make_symmetric_ppo_networks,
-        obs_perm=o_perm, obs_sign=o_sign, act_perm=a_perm, act_sign=a_sign,
+        o_perm=o_perm, o_sign=o_sign, a_perm=a_perm, a_sign=a_sign,
         policy_hidden_layer_sizes=(256, 256, 128),
         value_hidden_layer_sizes=(256, 256, 128),
     )
