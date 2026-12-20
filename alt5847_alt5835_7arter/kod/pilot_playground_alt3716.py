@@ -587,7 +587,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             duty_factor=float(self._duty_factor),
         )
 
-        if map_doc.get("art")=="Edmontosaurus" and self._har_ref and self._anvand_p0a_styrning:
+        if map_doc.get("art")=="Edmontosaurus" and self._har_ref and self._anvand_p0a_styrning and not map_doc.get("fot_bredd_frigang_mm"):
             from miljo_gemensam import prepare
             self._p0a_idx["edmo5684"]=prepare(self)
         self._n_feet = len(grupper)
@@ -1068,9 +1068,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     0.12,
                     jp.where(v0 > 1.5 * self._ref_v, 0.14, 0.08),
                 )
-                # Alt 5888 (Astra 6.3): små fyrfotingar (Didelphodon/Borealosuchus, hoft < 0,5 m) får 0,003*hoft_m
-                # i stället för hårdkodade 15 mm så fotlyft aldrig straffas som markglid!
-                c_kon_golv = (0.003 * self._hoft_m) if self._hoft_m < 0.5 else max(0.015, 0.012 * self._hoft_m)
+                # Alt 5888 (Astra 6.3 + Del 2-fynd): små fyrfotingar (Didelphodon/Borealosuchus, hoft < 0,5 m) får
+                # max(0,0035 m, 0,003*hoft_m) så verklig 0,5–1,3 mm solimp-markkontakt registreras utan att fånga lyfta fötter!
+                c_kon_golv = max(0.0035, 0.003 * self._hoft_m) if self._hoft_m < 0.5 else max(0.015, 0.012 * self._hoft_m)
                 C_kon = foot_z <= c_kon_golv
                 if "edmo5684" in self._p0a_idx:
                     C_kon = foot_z <= self._contact_z

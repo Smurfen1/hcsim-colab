@@ -179,7 +179,7 @@ def kor_utvardering_p0ef(
     ref_v = float(env._ref_v)
     ref_cykel = float(env._ref_cykel_s)
     v_norm = float(env._config.cmd_v_norm)
-    kontakt_m = 0.003 * float(env._hoft_m)
+    kontakt_m = max(0.0035, 0.003 * float(env._hoft_m))
     n_ref = q_ref_tab.shape[0]
     n_steg = 1000
     warmup = 50
