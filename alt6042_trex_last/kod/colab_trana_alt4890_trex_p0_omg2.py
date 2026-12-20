@@ -207,7 +207,7 @@ def kor_utvardering_p0ef(
         d.qvel[6:] = dq_ref_tab[i0] * freq_scale0
         c0 = np.clip(q_ref_tab[i0] + grav_ff, lowers, uppers)
         if int(env._p0a_idx.get("kake", -1)) >= 0:
-            c0[int(env._p0a_idx["kake"])] = 0.0
+            c0[int(env._p0a_idx["kake"])] = float(env._p0a_idx.get("kake_stangd_rad", 0.0))
         d.ctrl[:] = c0
         mujoco.mj_forward(m, d)
 

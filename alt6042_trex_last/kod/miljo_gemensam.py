@@ -115,8 +115,14 @@ def bygg_p0a_styrindex(
         "fram_fot_roll": _par("act_fram_fot_V_roll", "act_fram_fot_H_roll"),
         "fram_lar_pitch": _par("act_fram_lar_V_pitch", "act_fram_lar_H_pitch"),
         "kake": idx.get("act_kake_pitch", -1),
+        "kake_stangd_rad": 0.0,
         "fyrbent_svang": None,
     }
+    if mj_model is not None and out["kake"] >= 0:
+        import mujoco as _mj_k
+        _kjid = _mj_k.mj_name2id(mj_model, _mj_k.mjtObj.mjOBJ_JOINT, "kake_pitch")
+        if _kjid >= 0 and float(mj_model.jnt_range[_kjid, 0]) < -1e-4:
+            out["kake_stangd_rad"] = float(mj_model.jnt_range[_kjid, 0])
     if mj_model is not None and out["fram_lar_roll"] is not None and out["lar_yaw"] is not None:
         import numpy as np
         import mujoco
@@ -298,7 +304,7 @@ def berakna_p0a_styrning(
 
     kake_i = int(p0a_idx.get("kake", -1))
     if kake_i >= 0:
-        center = _set_idx(center, kake_i, 0.0, xp)
+        center = _set_idx(center, kake_i, float(p0a_idx.get("kake_stangd_rad", 0.0)), xp)
 
     if (not ar_fyrbent) and p0a_idx.get("lar_pitch") is not None:
         iv, ih = p0a_idx["lar_pitch"]

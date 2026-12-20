@@ -592,7 +592,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             self._duty_factor = float(self._ref_duty_factor) if getattr(self, "_ref_duty_factor", None) is not None else 0.62
         self._p0a_idx = bygg_p0a_styrindex(
             act_namn,
-            mj_model=(self._mj_model if self._ar_fyrbent else None),
+            mj_model=self._mj_model,
             ref_cykel_s=float(getattr(self, "_ref_cykel_s", 1.38)),
             duty_factor=float(self._duty_factor),
         )
@@ -972,11 +972,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         r_pose = jp.mean(pose_w_eff * jp.square(data.qpos[7:] - q_pose_mal))
         r_rate = jp.mean(jp.square(act - state.info["last_act"]))
         r_tau = jp.sum(jp.square(data.qfrc_actuator[6:] / self._tau_norm))
-        # Alt 5888 (Astra 6.3): direkt arm-lugnkostnad i den positiva belöningsgrenen (även i Omgång 1!)
+        # Alt 5888 (Astra 6.3) + Alt 6042 S3: direkt arm-lugnkostnad inkl. armhastighet så armarna hålls lugna (<10°) vid ostörd gång
         if self._arm_act_ids is not None:
             e_arm = data.qpos[7:][self._arm_act_ids] - q_pose_mal[self._arm_act_ids]
+            v_arm = data.qvel[6:][self._arm_act_ids]
             da_arm = (act - state.info["last_act"])[self._arm_act_ids]
-            c_arm_lugn = lugn_arm * (90.0 * jp.mean(jp.square(e_arm)) + 6.0 * jp.mean(jp.square(da_arm)))
+            c_arm_lugn = lugn_arm * (220.0 * jp.mean(jp.square(e_arm)) + 18.0 * jp.mean(jp.square(v_arm)) + 12.0 * jp.mean(jp.square(da_arm)))
         else:
             c_arm_lugn = jp.zeros(())
 
@@ -1158,8 +1159,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         slip_err_2 - 0.04,
                     )
                     r_slip_cost_2 = (
-                        30.0 * jp.sum(slip_hub_2) / jp.maximum(n_kon_2, 1.0)
-                        + 19.0 * jp.max(slip_hub_2)
+                        36.0 * jp.sum(slip_hub_2) / jp.maximum(n_kon_2, 1.0)
+                        + 24.0 * jp.max(slip_hub_2)
                     ) * move_gate
                     # Alt 5888 (Astra 6.3): icke-mättad fotsjunkbroms under -2 mm
                     sink_m_2 = jp.maximum(0.0, -foot_z - 0.002)
@@ -1173,8 +1174,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     is_straight_2 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
                     r_yaw_vy_2 = (
                         is_straight_2 * (
-                            18.0 * _B(yaw_err / 0.052)
-                            + 14.0 * _B(linvel[1] / 0.16)
+                            26.0 * _B(yaw_err / 0.045)
+                            + 16.0 * _B(linvel[1] / 0.14)
                             + 8.0 * _B(grav[1] / 0.052)
                         )
                         + (1.0 - is_straight_2) * 4.0 * _B(linvel[1] / 0.20)
