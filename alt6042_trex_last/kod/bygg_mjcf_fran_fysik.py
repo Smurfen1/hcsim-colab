@@ -596,7 +596,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
             radie = max(0.012, min(0.85, float(k0["radie_m"])))
         else:
             radie = max(0.008 if seg.startswith(("arm_", "vinge_")) else 0.012, min(0.55, float(k0["radie_m"]) * 0.72 if k0 else 0.05 * hoft_m))
-        if seg.endswith(("_fot_V", "_fot_H")):
+        if seg.endswith(("_fot_V", "_fot_H")) or seg in ("vinge_hand_V", "vinge_hand_H"):
             radie = max(0.010, min(0.08, 0.028 * hoft_m))
             ankare = [ankare[0], ankare[1], max(radie * 1.6, ankare[2])]
         elif seg == "backen":
@@ -630,7 +630,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
                         granser[ax] += float(leder[b][ax])
         if seg.startswith(("rygg", "hals", "svans")):
             granser = [min(g, 35.0) for g in granser]
-        if seg.endswith(("_fot_V", "_fot_H")):
+        if seg.endswith(("_fot_V", "_fot_H")) or seg in ("vinge_hand_V", "vinge_hand_H"):
             granser = [min(granser[0], 45.0), min(granser[1], 25.0), min(granser[2], 25.0)]
         if seg.endswith(("_skank_V", "_skank_H")) and not seg.startswith(("arm_", "vinge_")):
             granser = [min(g, 60.0) for g in granser]
@@ -773,11 +773,12 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         m_seg = max(1e-4, inf["massa_kg"])
         com_rel = inf["com_rel"]
         fi = inf["fullinertia"]
+        fi0, fi1, fi2 = max(1e-8, fi[0]), max(1e-8, fi[1]), max(1e-8, fi[2])
         ET.SubElement(
             b_el, "inertial",
             pos=fmt3(com_rel),
-            mass=f"{m_seg:.5f}",
-            fullinertia=f"{fi[0]:.6f} {fi[1]:.6f} {fi[2]:.6f} {fi[3]:.6f} {fi[4]:.6f} {fi[5]:.6f}",
+            mass=f"{m_seg:.6g}",
+            fullinertia=f"{fi0:.9g} {fi1:.9g} {fi2:.9g} {fi[3]:.9g} {fi[4]:.9g} {fi[5]:.9g}",
         )
         L = max(0.03, v_dist(inf["ankare_w"], inf["slut_w"]))
         # Ledskalad armature mot segmentets verkliga tröghetsmoment (och identisk för V/H!)
@@ -819,7 +820,7 @@ def bygg_art_mjcf(art: str, rot_dir: str, ut_dir: str, balanserad_pd: bool = Tru
         if v_dist([0, 0, 0], p_slut_rel) < 0.015:
             p_slut_rel = [max(0.02, 0.05 * hoft_m), 0.0, 0.0]
 
-        if seg.endswith(("_fot_V", "_fot_H")):
+        if seg.endswith(("_fot_V", "_fot_H")) or seg in ("vinge_hand_V", "vinge_hand_H"):
             fot_kroppar.append(seg)
             # Alt 5872 (Varelsers krav 16:37): klampa _bredd och fotradie mot verkligt V/H-fotavstånd så V och H
             # tvärstavar aldrig går in i varandra (Anzu, Didelphodon, Edmontosaurus, Pachycephalosaurus, Torosaurus, T. rex).
