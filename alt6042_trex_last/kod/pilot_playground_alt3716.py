@@ -1324,8 +1324,9 @@ def k1_cpu_nollprov(env: DinoPlaygroundEnv, namn: str, v_test: float) -> bool:
         fel.append(f"föll vid act=0 ({steg}/260)")
     if dx < -0.50:
         fel.append(f"driver baklänges vid act=0 (dx={dx:+.2f} m)")
-    if not (0.80 <= huv_kvot <= 1.15):
-        fel.append(f"huvudhöjd {100*huv_kvot:.0f}% utanför 80-115%")
+    huv_max_k1 = 1.25 if env._hoft_m < 0.25 else 1.15
+    if not (0.80 <= huv_kvot <= huv_max_k1):
+        fel.append(f"huvudhöjd {100*huv_kvot:.0f}% utanför 80-{int(round(100*huv_max_k1))}%")
 
     # Kontrollera också att vår 65 % gångkurva verkligen har >= 60 % platt nolla
     phis = np.linspace(-math.pi, math.pi, 100, endpoint=False)

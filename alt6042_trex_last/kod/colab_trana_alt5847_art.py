@@ -50,6 +50,7 @@ def main():
     alt6058_rak_andel = 0.0
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
+    pkg_dir = PKG_DIR
     out_dir = Path(f"/content/work_alt5847_{art.lower()}")
 
     for a in sys.argv[1:]:
@@ -67,16 +68,18 @@ def main():
         elif a.startswith("--alt6058-rak-andel="): alt6058_rak_andel = float(a.split("=", 1)[1])
         elif a.startswith("--tag="): tag = a.split("=", 1)[1]
         elif a.startswith("--spec="): spec_file = a.split("=", 1)[1]
+        elif a.startswith("--pkg-dir="): pkg_dir = Path(a.split("=", 1)[1])
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    specs = json.loads((PKG_DIR / spec_file).read_text(encoding="utf-8"))
+    specs = json.loads((pkg_dir / spec_file).read_text(encoding="utf-8"))
     assert art in specs, f"Okänd art {art}, val: {list(specs.keys())}"
     sp = specs[art]
     sim_dt = float(sp["sim_dt"])
     ar_fyrbent = bool(sp.get("ar_fyrbent", False))
 
-    art_dir = PKG_DIR / "arter" / art
-    xml_path = str(art_dir / f"{art}_alt5847_p0.xml")
+    art_dir = pkg_dir / "arter" / art
+    xml_p0 = art_dir / f"{art}_alt5847_p0.xml"
+    xml_path = str(xml_p0 if xml_p0.is_file() else (art_dir / f"{art}_alt3471.xml"))
     map_path = str(art_dir / f"{art}_mappning.json")
     ref_ga = str(art_dir / f"{art}_ref_ga.npz")
     map_doc = json.loads(Path(map_path).read_text(encoding="utf-8"))
