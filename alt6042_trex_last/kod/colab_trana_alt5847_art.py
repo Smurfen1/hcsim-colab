@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Alt 5847 (Rorelser): Generell tvåbent 500–1000 Hz MuJoCo Warp P0-tränare för de 7 nya låsta
+Alt 5835-skeletten (Tyrannosaurus_rex 9 146 kg + 6 dromaeosaurider) med upplåsta armar, händer,
+klor, kraft_nm och följsam hals-/svansrörlighet (Omgång 1 utan varmstartsbroms)."""
+from __future__ import annotations
+
+import functools
+import hashlib
+import json
+import os
+import pickle
+import shutil
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+
+import jax
+import jax.numpy as jp
+import mujoco
+import numpy as np
+from brax.training.agents.ppo import train as brax_ppo
+from mujoco_playground._src import wrapper as pg_wrapper
+
+KOD_DIR = Path(__file__).resolve().parent
+PKG_DIR = KOD_DIR.parent
+sys.path.insert(0, str(KOD_DIR))
+
+import alt4759_art_miljo as am
+import colab_trana_alt4890_trex_p0_omg2 as b2
+import pilot_playground_alt3716 as pp
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    art = args[0]
+    timesteps = int(args[1]) if len(args) > 1 else 26_214_400
+    num_envs = int(args[2]) if len(args) > 2 else 1024
+    lr = 2.0e-4
+    ent = 0.002
+    num_evals = 10
+    knuff_prob = 0.45
+    seed = 5847
+    mjx_impl = "warp"
+    naconmax = 32768
+    njmax = 160
+    warmstart_path = ""
+    tvabent_glid_ledbroms = False
+    tag = "alt5847"
+    spec_file = "spec_7arter_alt5847.json"
+    out_dir = Path(f"/content/work_alt5847_{art.lower()}")
+
+    for a in sys.argv[1:]:
+        if a.startswith("--lr="): lr = float(a.split("=", 1)[1])
+        elif a.startswith("--ent="): ent = float(a.split("=", 1)[1])
+        elif a.startswith("--num-evals="): num_evals = int(a.split("=", 1)[1])
+        elif a.startswith("--knuff-prob="): knuff_prob = float(a.split("=", 1)[1])
+        elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
+        elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
+        elif a.startswith("--naconmax="): naconmax = int(a.split("=", 1)[1])
+        elif a.startswith("--njmax="): njmax = int(a.split("=", 1)[1])
+        elif a.startswith("--out-dir="): out_dir = Path(a.split("=", 1)[1])
+        elif a.startswith("--warmstart="): warmstart_path = a.split("=", 1)[1]
+        elif a == "--tvabent-glid-ledbroms": tvabent_glid_ledbroms = True
+        elif a.startswith("--tag="): tag = a.split("=", 1)[1]
+        elif a.startswith("--spec="): spec_file = a.split("=", 1)[1]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    specs = json.loads((PKG_DIR / spec_file).read_text(encoding="utf-8"))
+    assert art in specs, f"Okänd art {art}, val: {list(specs.keys())}"
+    sp = specs[art]
+    sim_dt = float(sp["sim_dt"])
+    ar_fyrbent = bool(sp.get("ar_fyrbent", False))
+
+    art_dir = PKG_DIR / "arter" / art
+    xml_path = str(art_dir / f"{art}_alt5847_p0.xml")
+    map_path = str(art_dir / f"{art}_mappning.json")
+    ref_ga = str(art_dir / f"{art}_ref_ga.npz")
+    map_doc = json.loads(Path(map_path).read_text(encoding="utf-8"))
+    map_doc["xml"] = xml_path
+    hoft_m = float(map_doc["hoft_m"])
+
+    print(f"=== {tag.upper()} (Rorelser): {art} | fyrbent={ar_fyrbent} | massa={map_doc['massa_kg']:.1f} kg | nu={sp['nu']} | sim_dt={sim_dt} | impl={mjx_impl} | glid={tvabent_glid_ledbroms} | ws={bool(warmstart_path)} ===", flush=True)
+    print(f"JAX devices: {jax.devices()} | mujoco={mujoco.__version__}", flush=True)
+
+    cfg_train = am.make_alt4759_art_config(
+        ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
+        wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=True,
+        knuff_min=0.40, knuff_max=0.80, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
+        mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
+    )
+    cfg_eval = am.make_alt4759_art_config(
+        ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
+        wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=False, v_rask_cmd=sp["v_rask"],
+        mjx_impl=mjx_impl, naconmax=max(4096, naconmax // 4), njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
+    )
+    env = am.Alt4759ArtEnv(map_doc, cfg_train, ref_ga_path=ref_ga, anvand_ref_residual=True)
+    eval_env = am.Alt4759ArtEnv(map_doc, cfg_eval, ref_ga_path=ref_ga, anvand_ref_residual=True)
+    assert str(env.mjx_model.impl.value).lower() == mjx_impl
+    o_perm, o_sign, a_perm, a_sign = b2.bygg_obs_spegel_karta(env)
+
+    ok_k1 = pp.k1_cpu_nollprov(env, f"{art}_Alt5847", sp["v_ref"])
+    assert ok_k1, f"STOPP: K1 CPU-nollprov RÖD för {art}!"
+
+    make_networks = functools.partial(
+        b2.make_symmetric_ppo_networks,
+        o_perm=o_perm, o_sign=o_sign, a_perm=a_perm, a_sign=a_sign,
+        policy_hidden_layer_sizes=(256, 256, 128),
+        value_hidden_layer_sizes=(256, 256, 128),
+    )
+
+    t0 = time.time()
+    slug = art.lower()
+    out_best = str(out_dir / f"{slug}_{tag}_best_params.pkl")
+    out_last = str(out_dir / f"{slug}_{tag}_last_params.pkl")
+    meta_path = str(out_dir / f"{slug}_{tag}_meta.json")
+    snap_dir = out_dir / "snapshots"
+    snap_dir.mkdir(exist_ok=True)
+
+    restore_params = None
+    if warmstart_path:
+        ws_p = Path(warmstart_path)
+        if not ws_p.is_absolute():
+            ws_p = PKG_DIR / warmstart_path
+        assert ws_p.is_file(), f"Saknar warmstart-fil: {ws_p}"
+        with open(ws_p, "rb") as f:
+            restore_params = pickle.load(f)
+        print(f"  [{tag}-{slug}] Laddade varmstart från {ws_p}", flush=True)
+
+    best_rew = [-1e9]
+    best_step = [0]
+    hist = []
+    step_to_pkl: dict[int, str] = {}
+    snap_paths: list[tuple[str, str]] = []
+    eval_cnt = [0]
+    last_step_seen = [0]
+    snap_evals = {4, 6, 8}
+
+    def save_ckpt(current_step, make_policy, params):
+        eval_cnt[0] += 1
+        step_i = int(current_step)
+        last_step_seen[0] = step_i
+        with open(out_last + ".tmp", "wb") as f: pickle.dump(params, f)
+        os.replace(out_last + ".tmp", out_last)
+        sp_all = str(snap_dir / f"step_{step_i:09d}.pkl")
+        with open(sp_all + ".tmp", "wb") as f: pickle.dump(params, f)
+        os.replace(sp_all + ".tmp", sp_all)
+        step_to_pkl[step_i] = sp_all
+        if eval_cnt[0] in snap_evals:
+            snap_paths.append((f"snap_{eval_cnt[0]:02d}", sp_all))
+
+    def progress(num_steps, metrics):
+        step_i = int(num_steps)
+        last_step_seen[0] = step_i
+        rew = float(metrics.get("eval/episode_reward", 0.0))
+        elen = float(metrics.get("eval/avg_episode_length", 0.0))
+        hist.append({"step": step_i, "tid_s": round(time.time() - t0, 1), "eval_reward": round(rew, 3), "avg_ep_len": round(elen, 1)})
+        print(f"  [{tag}-{slug}] step={step_i:>10,d} ({time.time()-t0:5.0f}s) eval_rew={rew:+8.2f} ep_len={elen:6.1f}", flush=True)
+        if rew >= best_rew[0] or not os.path.isfile(out_best):
+            best_rew[0] = rew
+            best_step[0] = step_i
+            src_pkl = step_to_pkl.get(step_i, out_last)
+            if os.path.isfile(src_pkl):
+                shutil.copy2(src_pkl, out_best)
+        Path(meta_path).write_text(json.dumps({
+            "alt": f"Alt 5847 / Alt 5835 ({art}, med upplåsta armar+kraft_nm)",
+            "art": art, "mjx_impl": mjx_impl, "obs_dim": int(env.observation_size),
+            "action_dim": int(env.action_size), "sim_dt": sim_dt,
+            "actual_timesteps": step_i, "target_timesteps": timesteps,
+            "best_step": best_step[0], "best_eval_reward": best_rew[0],
+            "tid_s": round(time.time() - t0, 1), "hist": hist,
+        }, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    wrap_fn = functools.partial(pg_wrapper.wrap_for_brax_training, full_reset=True)
+    train_kw = dict(
+        environment=env, eval_env=eval_env, wrap_env_fn=wrap_fn,
+        num_timesteps=timesteps, num_evals=num_evals, reward_scaling=1.0, episode_length=1000,
+        normalize_observations=True, action_repeat=1, unroll_length=20, num_minibatches=32,
+        num_updates_per_batch=4, discounting=0.995, learning_rate=lr, entropy_cost=ent,
+        num_envs=num_envs, batch_size=256, network_factory=make_networks,
+        progress_fn=progress, policy_params_fn=save_ckpt, seed=seed,
+    )
+    if restore_params is not None:
+        train_kw["restore_params"] = restore_params
+        train_kw["restore_value_fn"] = False
+    make_inf, params, _ = brax_ppo.train(**train_kw)
+    with open(out_last + ".tmp", "wb") as f: pickle.dump(params, f)
+    os.replace(out_last + ".tmp", out_last)
+    if not os.path.isfile(out_best):
+        shutil.copy2(out_last, out_best)
+    print(f"  [{tag}-{slug}] TRÄNING KLAR på {time.time()-t0:.1f}s | best_rew={best_rew[0]:+.2f}", flush=True)
+
+    # C-utvärdering på snap_06, best och last (10 rak + 5 knuffar)
+    v_ref = sp["v_ref"]
+    utfall = {}
+    for etikett, pkl_p in snap_paths + [("best", out_best), ("last", out_last)]:
+        if not os.path.isfile(pkl_p):
+            continue
+        inf = jax.jit(make_inf(pickle.load(open(pkl_p, "rb")), deterministic=True))
+        r_rak = b2.kor_utvardering_p0ef(
+            eval_env, inf, [(v_ref, 0.0, 0.0, 0.80 * v_ref, 1.20 * v_ref)] * 10,
+            p90_grans=0.14, max_flyg_pct=4.0, z_min_grans_m=-0.004 * hoft_m,
+            kor_11punktsgrind=True, fro_bas=5871,
+        )
+        r_knuff = b2.kor_utvardering_p0ef(
+            eval_env, inf, [(v_ref, 0.0, 0.0, 0.70 * v_ref, 1.50 * v_ref)] * 5,
+            knuff_tider_dv=[(350, 0.60)],
+            p90_grans=0.25, max_flyg_pct=6.0, z_min_grans_m=-0.008 * hoft_m,
+            fro_bas=5880,
+        )
+        p90s = [max(f["p90_m_s"]) for f in r_rak["fron"] if f["steg"] >= 100 and max(f["p90_m_s"]) < 50]
+        p90_m = round(float(np.mean(p90s)), 4) if p90s else 9.9
+        utfall[etikett] = {"rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m}
+        print(f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 g11={r_rak['klara_grind11']}/10 knuff={r_knuff['klara_20s']}/5 p90={p90_m}", flush=True)
+    (out_dir / f"{slug}_{tag}_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"KLAR_{tag.upper()}_{art.upper()}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

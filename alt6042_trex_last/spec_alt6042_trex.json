@@ -1,0 +1,16 @@
+{
+  "Tyrannosaurus_rex": {
+    "v_min": 0.0,
+    "v_max": 4.2,
+    "v_ref": 1.6,
+    "cmd_v_norm": 1.6,
+    "v_rask": 3.6,
+    "ar_fyrbent": false,
+    "sim_dt": 0.002,
+    "nu": 47,
+    "obs": 157,
+    "massa_kg": 9146.049,
+    "fysik_sha256": "84fdc925862068b9ee0515df6e794f56171ac4a10d098be3a9e419f007476d4e",
+    "glb_sha256": "5d52041d620965767fda56f65afd0dc004f1a01eb151f69f223e72fdd2501c4c"
+  }
+}
