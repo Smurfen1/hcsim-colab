@@ -152,6 +152,10 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
                     d.qpos[7 + idx["act_bak_lar_H_pitch"]] = th
                     d.qpos[7 + idx["act_bak_fot_V_pitch"]] = -th
                     d.qpos[7 + idx["act_bak_fot_H_pitch"]] = -th
+                    # Alt 6042: bevara stängd käke (-16° för T. rex) efter nollställningen av qpos[7:]!
+                    k_jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "kake_pitch")
+                    if k_jid >= 0 and float(m.jnt_range[k_jid, 0]) < -1e-4:
+                        d.qpos[int(m.jnt_qposadr[k_jid])] = float(m.jnt_range[k_jid, 0])
                     mujoco.mj_forward(m, d)
                     d.qpos[2] -= min(float(d.site_xpos[i, 2]) for i in all_fids)
                     mujoco.mj_forward(m, d)
@@ -163,6 +167,9 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             self._huvud_z_ref = float(d.site_xpos[self._huvud_id, 2]) if self._huvud_id >= 0 else self._hoft_z_ref
             self._orig_pose = d.qpos[7:].copy()
             self._orig_pose_jp = jp.array(self._orig_pose, dtype=jp.float32)
+            k_jid2 = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "kake_pitch")
+            if k_jid2 >= 0 and float(m.jnt_range[k_jid2, 0]) < -1e-4:
+                self._kake_stangd_rad = float(m.jnt_range[k_jid2, 0])
             q_ff_np = pp.berakna_q_grav_ff(m, d.qpos)
             self._q_grav_ff_np = q_ff_np
             self._q_grav_ff = jp.array(q_ff_np, dtype=jp.float32)

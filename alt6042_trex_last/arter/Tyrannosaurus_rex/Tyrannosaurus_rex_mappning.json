@@ -8,7 +8,7 @@
   "hoft_m": 2.7878,
   "dt_sim_s": 0.002,
   "v_max_m_s": 5.33,
-  "xml": "/home/hakan/varelser-arb/alt6042_trex_last/paket/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml",
+  "xml": "/home/hakan/varelser-arb/alt3471-traningslager/alt4128_hcsim_colab/alt6042_trex_last/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml",
   "xml_sha256": "08c0c9139c0b31ac05bb1cadca7f123772c957b441c3975cb3fdf0ce63951e9c",
   "fot_sites": [
     "bak_fot_H_spets",
