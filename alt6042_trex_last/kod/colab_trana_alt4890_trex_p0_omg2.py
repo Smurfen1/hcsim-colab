@@ -236,12 +236,23 @@ def kor_utvardering_p0ef(
         steg = 0
         key = jax.random.PRNGKey(fro_bas + fr)
         cf = np.zeros(6, dtype=np.float64)
+        knuff_kvar_c = 0
+        arm_ids_c = np.asarray(env._arm_act_ids, dtype=np.int32) if getattr(env, "_arm_act_ids", None) is not None else None
+        hals_bas_idx_c = int(getattr(env, "_hals_bas_idx", -1))
+        kake_idx_c = int(env._p0a_idx.get("kake", -1)) if env._anvand_p0a_styrning else -1
+        arm_hist_c = []
+        kake_hist_c = []
 
         for s in range(n_steg):
+            knuff_nu_c = False
             if knuff_tider_dv:
                 for ks, dv_y in knuff_tider_dv:
                     if s == ks:
                         d.qvel[1] += dv_y
+                        knuff_nu_c = True
+            knuff_kvar_c = 50 if knuff_nu_c else max(0, knuff_kvar_c - 1)
+            u_lugn_c = max(0.0, min(1.0, (10.0 - float(knuff_kvar_c)) / 10.0))
+            lugn_arm_c = u_lugn_c * u_lugn_c * (3.0 - 2.0 * u_lugn_c)
 
             mat = d.xmat[env._backen_id].reshape(3, 3)
             grav = mat[2, :]
@@ -261,14 +272,19 @@ def kor_utvardering_p0ef(
             act_filt = 0.5 * np.clip(np.asarray(act, dtype=np.float64), -1.0, 1.0) + 0.5 * last_act
             last_act = act_filt
             fas_01 = ((float(phase[0]) + math.pi) / (2.0 * math.pi)) % 1.0
-            q_base = interpolera_q_ref(fas_01, q_ref_tab, q_ref_mean, orig_pose, abs(v_mal), ref_v, np, ramp=1.0)
+            q_base = interpolera_q_ref(fas_01, q_ref_tab, q_ref_mean, orig_pose, abs(v_mal), ref_v, np, ramp=1.0).copy()
+            if hals_bas_idx_c >= 0 and arm_ids_c is not None and abs(v_mal) > 0.10:
+                q_base[hals_bas_idx_c] -= 0.040
+            scale_c = act_scale.copy()
+            if arm_ids_c is not None:
+                scale_c[arm_ids_c] = scale_c[arm_ids_c] + lugn_arm_c * (np.minimum(scale_c[arm_ids_c], 0.050) - scale_c[arm_ids_c])
             if env._anvand_p0a_styrning:
                 ctrl_oklippt, _, _, _ = berakna_p0a_styrning(
-                    q_base, grav_ff, act_filt, act_scale, lowers, uppers,
+                    q_base, grav_ff, act_filt, scale_c, lowers, uppers,
                     fas_01, wz_mal, yaw_err, grav, v_mal, env._p0a_idx, np, ar_fyrbent=env._ar_fyrbent,
                 )
             else:
-                ctrl_oklippt = q_base + grav_ff + act_filt * act_scale
+                ctrl_oklippt = q_base + grav_ff + act_filt * scale_c
             ctrl_klippt = np.clip(ctrl_oklippt, lowers, uppers)
             klipp_nu = (np.abs(ctrl_oklippt - ctrl_klippt) > 1e-4).astype(np.int8)
             d.ctrl[:] = ctrl_klippt
@@ -326,6 +342,10 @@ def kor_utvardering_p0ef(
             if s >= warmup:
                 vs.append(float(lv[0]))
                 huvs.append(100.0 * huv_z / max(0.02, env._huvud_z_ref))
+                if arm_ids_c is not None:
+                    arm_hist_c.append(np.degrees(d.qpos[7 + arm_ids_c]))
+                if kake_idx_c >= 0:
+                    kake_hist_c.append(math.degrees(float(d.qpos[7 + kake_idx_c])))
                 z_min = min(z_min, float(fz.min()))
                 cs = [float(fz[i]) <= kontakt_m for i in range(2)]
                 if not any(cs):
@@ -430,6 +450,9 @@ def kor_utvardering_p0ef(
                 and z_min >= z_min_grans_m
                 and (grind11["godkand"] if grind11 is not None else True)
             )
+        arm_max_spann_grad = round(float(np.max(np.ptp(np.asarray(arm_hist_c), axis=0))), 2) if arm_hist_c else 0.0
+        kake_max_grad = round(float(max(kake_hist_c)), 2) if kake_hist_c else 0.0
+        kake_med_grad = round(float(np.mean(kake_hist_c)), 2) if kake_hist_c else 0.0
         fron_res.append({
             "fro": fr,
             "v_mal": v_mal,
@@ -442,6 +465,9 @@ def kor_utvardering_p0ef(
             "flyg_pct": flyg_pct,
             "z_min_cm": round(100.0 * z_min, 2),
             "huv_pct": round(float(np.mean(huvs)) if huvs else 0.0, 1),
+            "arm_max_spann_grad": arm_max_spann_grad,
+            "kake_med_grad": kake_med_grad,
+            "kake_max_grad": kake_max_grad,
             "diag_p0e": extra_diag,
             "grind11": grind11,
             "ok": ok,

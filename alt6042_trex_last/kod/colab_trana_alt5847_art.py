@@ -47,6 +47,7 @@ def main():
     njmax = 160
     warmstart_path = ""
     tvabent_glid_ledbroms = False
+    alt6058_rak_andel = 0.0
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
     out_dir = Path(f"/content/work_alt5847_{art.lower()}")
@@ -63,6 +64,7 @@ def main():
         elif a.startswith("--out-dir="): out_dir = Path(a.split("=", 1)[1])
         elif a.startswith("--warmstart="): warmstart_path = a.split("=", 1)[1]
         elif a == "--tvabent-glid-ledbroms": tvabent_glid_ledbroms = True
+        elif a.startswith("--alt6058-rak-andel="): alt6058_rak_andel = float(a.split("=", 1)[1])
         elif a.startswith("--tag="): tag = a.split("=", 1)[1]
         elif a.startswith("--spec="): spec_file = a.split("=", 1)[1]
 
@@ -89,6 +91,7 @@ def main():
         wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=True,
         knuff_min=0.40, knuff_max=0.80, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
         mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
+        alt6058_rak_andel=alt6058_rak_andel,
     )
     cfg_eval = am.make_alt4759_art_config(
         ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
@@ -211,8 +214,17 @@ def main():
         )
         p90s = [max(f["p90_m_s"]) for f in r_rak["fron"] if f["steg"] >= 100 and max(f["p90_m_s"]) < 50]
         p90_m = round(float(np.mean(p90s)), 4) if p90s else 9.9
-        utfall[etikett] = {"rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m}
-        print(f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 g11={r_rak['klara_grind11']}/10 knuff={r_knuff['klara_20s']}/5 p90={p90_m}", flush=True)
+        arm_m = round(float(max((f.get("arm_max_spann_grad", 0.0) for f in r_rak["fron"]), default=0.0)), 2)
+        huv_m = round(float(np.mean([f.get("huv_pct", 0.0) for f in r_rak["fron"]])), 1)
+        kake_m = round(float(max((f.get("kake_max_grad", 0.0) for f in r_rak["fron"]), default=0.0)), 2)
+        # Astra 6.3 urvalsmått: antal frön som samtidigt klarar ok (p90<=0,14), grind11, huvud>=90%, arm<=8°, käke<=-13°
+        kombi = sum(
+            1 for f in r_rak["fron"]
+            if f["ok"] and f["grind11"]["godkand"] and f.get("huv_pct", 0.0) >= 90.0
+            and f.get("arm_max_spann_grad", 99.0) <= 8.0 and f.get("kake_max_grad", 99.0) <= -13.0
+        )
+        utfall[etikett] = {"rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m, "arm_max_grad": arm_m, "huv_snitt_pct": huv_m, "kake_max_grad": kake_m, "kombi_godkanda": kombi}
+        print(f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 g11={r_rak['klara_grind11']}/10 kombi={kombi}/10 knuff={r_knuff['klara_20s']}/5 p90={p90_m} huv={huv_m}% arm={arm_m}° kake={kake_m}°", flush=True)
     (out_dir / f"{slug}_{tag}_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"KLAR_{tag.upper()}_{art.upper()}", flush=True)
 

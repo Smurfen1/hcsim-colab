@@ -34,6 +34,7 @@ def make_alt4759_art_config(
     naconmax: int = 32768,
     njmax: int = 160,
     tvabent_glid_ledbroms: bool = False,
+    alt6058_rak_andel: float = 0.0,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -50,6 +51,7 @@ def make_alt4759_art_config(
     cfg.naconmax = int(naconmax)
     cfg.njmax = int(njmax)
     cfg.tvabent_glid_ledbroms = bool(tvabent_glid_ledbroms)
+    cfg.alt6058_rak_andel = float(alt6058_rak_andel)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
@@ -206,6 +208,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             info_k = dict(state.info)
             info_k["rng"] = rng
             k_prev = state.info.get("knuff_kvar", jp.int32(0))
-            info_k["knuff_kvar"] = jp.where(knuff_nu, jp.int32(40), jp.maximum(jp.int32(0), k_prev - jp.int32(1)))
+            # Alt 6058 (Astra 6.3): 40 steg full armfrihet (50..11) + 10 steg mjuk återgång (10..1) -> lugn_arm=1 vid 0!
+            info_k["knuff_kvar"] = jp.where(knuff_nu, jp.int32(50), jp.maximum(jp.int32(0), k_prev - jp.int32(1)))
             state = state.replace(data=data_k, info=info_k)
         return super().step(state, action)
