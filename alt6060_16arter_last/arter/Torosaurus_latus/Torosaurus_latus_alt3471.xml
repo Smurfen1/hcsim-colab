@@ -1,10 +1,10 @@
 <?xml version="1.0" ?>
 <mujoco model="Torosaurus_latus_alt3491">
   <compiler angle="degree" coordinate="local" inertiafromgeom="false"/>
-  <option timestep="0.00196" gravity="0 0 -9.81" integrator="implicitfast" iterations="30"/>
+  <option timestep="0.00196" gravity="0 0 -9.81" integrator="implicitfast" iterations="30" cone="pyramidal" impratio="50" noslip_iterations="2" ls_iterations="20"/>
   <default>
     <joint damping="0.0" limited="true"/>
-    <geom condim="3" friction="1.2 0.02 0.01" margin="0.001" contype="1" conaffinity="1"/>
+    <geom condim="3" friction="1.2 0.02 0.01" margin="0.001" contype="1" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
   </default>
   <asset>
     <texture name="grid" type="2d" builtin="checker" rgb1="0.32 0.27 0.21" rgb2="0.26 0.22 0.17" width="512" height="512"/>
@@ -34,8 +34,8 @@
             <inertial pos="0.09990 0.02667 -0.21648" mass="81.6432" fullinertia="4.65320977 4.33149233 3.16817135 0.0845064338 1.1864246 -0.0229868672"/>
             <joint name="bak_fot_H_pitch" type="hinge" axis="0 1 0" range="-40.00 40.00" armature="0.162038" damping="0.0"/>
             <joint name="bak_fot_H_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.162038" damping="0.0"/>
-            <geom name="geom_bak_fot_H_sula" type="capsule" fromto="-0.28161 0.0 -0.43981 0.76438 0.0 -0.43981" size="0.0663" mass="48.98591" material="fot_mat" contype="2" conaffinity="1"/>
-            <geom name="geom_bak_fot_H_bredd" type="capsule" fromto="0.24138 -0.25884 -0.43981 0.24138 0.25884 -0.43981" size="0.0663" mass="32.65727" material="fot_mat" contype="2" conaffinity="1"/>
+            <geom name="geom_bak_fot_H_sula" type="capsule" fromto="-0.28161 0.0 -0.43981 0.76438 0.0 -0.43981" size="0.0663" mass="48.98591" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
+            <geom name="geom_bak_fot_H_bredd" type="capsule" fromto="0.24138 -0.25884 -0.43981 0.24138 0.25884 -0.43981" size="0.0663" mass="32.65727" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
             <site name="bak_fot_H_spets" pos="0.76438 0.0 -0.50611" size="0.0355"/>
             <site name="bak_fot_H_hal" pos="-0.28161 0.0 -0.50611" size="0.0355"/>
           </body>
@@ -55,8 +55,8 @@
             <inertial pos="0.09990 -0.02667 -0.21648" mass="81.6432" fullinertia="4.65320977 4.33149233 3.16817135 -0.0845064338 1.1864246 0.0229868672"/>
             <joint name="bak_fot_V_pitch" type="hinge" axis="0 1 0" range="-40.00 40.00" armature="0.162038" damping="0.0"/>
             <joint name="bak_fot_V_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.162038" damping="0.0"/>
-            <geom name="geom_bak_fot_V_sula" type="capsule" fromto="-0.28161 0.0 -0.43981 0.76438 0.0 -0.43981" size="0.0663" mass="48.98591" material="fot_mat" contype="2" conaffinity="1"/>
-            <geom name="geom_bak_fot_V_bredd" type="capsule" fromto="0.24138 -0.25884 -0.43981 0.24138 0.25884 -0.43981" size="0.0663" mass="32.65727" material="fot_mat" contype="2" conaffinity="1"/>
+            <geom name="geom_bak_fot_V_sula" type="capsule" fromto="-0.28161 0.0 -0.43981 0.76438 0.0 -0.43981" size="0.0663" mass="48.98591" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
+            <geom name="geom_bak_fot_V_bredd" type="capsule" fromto="0.24138 -0.25884 -0.43981 0.24138 0.25884 -0.43981" size="0.0663" mass="32.65727" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
             <site name="bak_fot_V_spets" pos="0.76438 0.0 -0.50611" size="0.0355"/>
             <site name="bak_fot_V_hal" pos="-0.28161 0.0 -0.50611" size="0.0355"/>
           </body>
@@ -91,8 +91,8 @@
                   <inertial pos="0.02023 -0.01996 -0.05574" mass="41.823" fullinertia="1.04397377 0.897049538 0.914221184 -0.0412831154 0.101889389 -0.14834094"/>
                   <joint name="fram_fot_H_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.038070" damping="0.0"/>
                   <joint name="fram_fot_H_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.038070" damping="0.0"/>
-                  <geom name="geom_fram_fot_H_sula" type="capsule" fromto="-0.28161 0.0 -0.21876 0.76438 0.0 -0.21876" size="0.0663" mass="25.09378" material="fot_mat" contype="2" conaffinity="1"/>
-                  <geom name="geom_fram_fot_H_bredd" type="capsule" fromto="0.24138 -0.37864 -0.21876 0.24138 0.37864 -0.21876" size="0.0663" mass="16.72918" material="fot_mat" contype="2" conaffinity="1"/>
+                  <geom name="geom_fram_fot_H_sula" type="capsule" fromto="-0.28161 0.0 -0.21876 0.76438 0.0 -0.21876" size="0.0663" mass="25.09378" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
+                  <geom name="geom_fram_fot_H_bredd" type="capsule" fromto="0.24138 -0.37864 -0.21876 0.24138 0.37864 -0.21876" size="0.0663" mass="16.72918" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
                   <site name="fram_fot_H_spets" pos="0.76438 0.0 -0.28506" size="0.0355"/>
                   <site name="fram_fot_H_hal" pos="-0.28161 0.0 -0.28506" size="0.0355"/>
                 </body>
@@ -112,8 +112,8 @@
                   <inertial pos="0.02023 0.01996 -0.05574" mass="41.823" fullinertia="1.04397377 0.897049538 0.914221184 0.0412831154 0.101889389 0.14834094"/>
                   <joint name="fram_fot_V_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.038070" damping="0.0"/>
                   <joint name="fram_fot_V_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.038070" damping="0.0"/>
-                  <geom name="geom_fram_fot_V_sula" type="capsule" fromto="-0.28161 0.0 -0.21876 0.76438 0.0 -0.21876" size="0.0663" mass="25.09378" material="fot_mat" contype="2" conaffinity="1"/>
-                  <geom name="geom_fram_fot_V_bredd" type="capsule" fromto="0.24138 -0.37864 -0.21876 0.24138 0.37864 -0.21876" size="0.0663" mass="16.72918" material="fot_mat" contype="2" conaffinity="1"/>
+                  <geom name="geom_fram_fot_V_sula" type="capsule" fromto="-0.28161 0.0 -0.21876 0.76438 0.0 -0.21876" size="0.0663" mass="25.09378" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
+                  <geom name="geom_fram_fot_V_bredd" type="capsule" fromto="0.24138 -0.37864 -0.21876 0.24138 0.37864 -0.21876" size="0.0663" mass="16.72918" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
                   <site name="fram_fot_V_spets" pos="0.76438 0.0 -0.28506" size="0.0355"/>
                   <site name="fram_fot_V_hal" pos="-0.28161 0.0 -0.28506" size="0.0355"/>
                 </body>

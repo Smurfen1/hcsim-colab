@@ -1,10 +1,10 @@
 <?xml version="1.0" ?>
 <mujoco model="Richardoestesia_gilmorei_alt3491">
   <compiler angle="degree" coordinate="local" inertiafromgeom="false"/>
-  <option timestep="0.00105" gravity="0 0 -9.81" integrator="implicitfast" iterations="30"/>
+  <option timestep="0.00105" gravity="0 0 -9.81" integrator="implicitfast" iterations="30" cone="pyramidal" impratio="50" noslip_iterations="2" ls_iterations="20"/>
   <default>
     <joint damping="0.0" limited="true"/>
-    <geom condim="3" friction="1.2 0.02 0.01" margin="0.001" contype="1" conaffinity="1"/>
+    <geom condim="3" friction="1.2 0.02 0.01" margin="0.001" contype="1" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
   </default>
   <asset>
     <texture name="grid" type="2d" builtin="checker" rgb1="0.32 0.27 0.21" rgb2="0.26 0.22 0.17" width="512" height="512"/>
@@ -34,8 +34,8 @@
             <inertial pos="0.07985 0.00263 -0.05394" mass="2.2437" fullinertia="0.0124935314 0.02432185 0.0214973969 0.00351428437 0.00887485197 -0.00236516318"/>
             <joint name="bak_fot_H_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.000778" damping="0.0"/>
             <joint name="bak_fot_H_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.000778" damping="0.0"/>
-            <geom name="geom_bak_fot_H_sula" type="capsule" fromto="-0.08117 0.0 -0.13714 0.22032 0.0 -0.13714" size="0.0191" mass="1.34622" material="fot_mat" contype="2" conaffinity="1"/>
-            <geom name="geom_bak_fot_H_bredd" type="capsule" fromto="0.06958 -0.10402 -0.13714 0.06958 0.10402 -0.13714" size="0.0191" mass="0.89748" material="fot_mat" contype="2" conaffinity="1"/>
+            <geom name="geom_bak_fot_H_sula" type="capsule" fromto="-0.08117 0.0 -0.13714 0.22032 0.0 -0.13714" size="0.0191" mass="1.34622" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
+            <geom name="geom_bak_fot_H_bredd" type="capsule" fromto="0.06958 -0.10402 -0.13714 0.06958 0.10402 -0.13714" size="0.0191" mass="0.89748" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
             <site name="bak_fot_H_spets" pos="0.22032 0.0 -0.15624" size="0.0102"/>
             <site name="bak_fot_H_hal" pos="-0.08117 0.0 -0.15624" size="0.0102"/>
           </body>
@@ -55,8 +55,8 @@
             <inertial pos="0.07985 -0.00263 -0.05394" mass="2.2437" fullinertia="0.0124935314 0.02432185 0.0214973969 -0.00351428437 0.00887485197 0.00236516318"/>
             <joint name="bak_fot_V_pitch" type="hinge" axis="0 1 0" range="-45.00 45.00" armature="0.000778" damping="0.0"/>
             <joint name="bak_fot_V_roll" type="hinge" axis="1 0 0" range="-4.00 4.00" armature="0.000778" damping="0.0"/>
-            <geom name="geom_bak_fot_V_sula" type="capsule" fromto="-0.08117 0.0 -0.13714 0.22032 0.0 -0.13714" size="0.0191" mass="1.34622" material="fot_mat" contype="2" conaffinity="1"/>
-            <geom name="geom_bak_fot_V_bredd" type="capsule" fromto="0.06958 -0.10402 -0.13714 0.06958 0.10402 -0.13714" size="0.0191" mass="0.89748" material="fot_mat" contype="2" conaffinity="1"/>
+            <geom name="geom_bak_fot_V_sula" type="capsule" fromto="-0.08117 0.0 -0.13714 0.22032 0.0 -0.13714" size="0.0191" mass="1.34622" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
+            <geom name="geom_bak_fot_V_bredd" type="capsule" fromto="0.06958 -0.10402 -0.13714 0.06958 0.10402 -0.13714" size="0.0191" mass="0.89748" material="fot_mat" contype="2" conaffinity="1" solref="0.004 1.0" solimp="0.95 0.99 0.001"/>
             <site name="bak_fot_V_spets" pos="0.22032 0.0 -0.15624" size="0.0102"/>
             <site name="bak_fot_V_hal" pos="-0.08117 0.0 -0.15624" size="0.0102"/>
           </body>
