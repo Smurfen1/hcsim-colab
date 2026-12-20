@@ -228,6 +228,26 @@ def _berakna_staende_keyframe(xml_path: str, kroppstyp: str, hoft_m: float, fot_
                     basta_q4 = d.qpos.copy()
             d.qpos[:] = basta_q4
             mujoco.mj_forward(m, d)
+    elif kroppstyp == "azhdarchid":
+        # Alt 6060 (Astra Nitton 23:48): bakfot 0° och vinghandled +15° (+10° reserv) ger 4 belastade stöd utan huvudkontakt i >= 10 s
+        vh_v = _j_idx("vinge_hand_V_pitch")
+        vh_h = _j_idx("vinge_hand_H_pitch")
+        ht = _j_idx("hals_topp_pitch")
+        hv = _j_idx("huvud_pitch")
+        d.qpos[:] = m.qpos0
+        if kake_adr >= 0 and kake_stangd_rad != 0.0:
+            d.qpos[kake_adr] = kake_stangd_rad
+        if fot_v >= 0: d.qpos[fot_v] = 0.0
+        if fot_h >= 0: d.qpos[fot_h] = 0.0
+        if vh_v >= 0: d.qpos[vh_v] = math.radians(15.0)
+        if vh_h >= 0: d.qpos[vh_h] = math.radians(15.0)
+        if hb >= 0: d.qpos[hb] = -0.45
+        if ht >= 0: d.qpos[ht] = -0.40
+        if hv >= 0: d.qpos[hv] = -0.25
+        for j in range(1, m.njnt):
+            adr = int(m.jnt_qposadr[j])
+            d.qpos[adr] = float(np.clip(d.qpos[adr], m.jnt_range[j, 0], m.jnt_range[j, 1]))
+        mujoco.mj_forward(m, d)
 
     # Steg 2: Lyft start-z så lägsta fot-site står exakt på z = 0,000 m och 0 icke-fot-geoms skär marken
     fot_z_lista = []
@@ -318,6 +338,46 @@ def _berakna_staende_keyframe(xml_path: str, kroppstyp: str, hoft_m: float, fot_
         "icke_fot_under_mark": ovrig_under,
         "kake_stangd_rad": round(kake_stangd_rad, 6),
     }
+    if kroppstyp == "azhdarchid":
+        # Astra Nitton & Tjugo (2026-12-21 00:16): kräv att alla 4 stöd bär last vid både 2,0 s och 10,0 s utan huvudkontakt
+        d_p = mujoco.MjData(m)
+        d_p.qpos[:] = qpos_spara
+        d_p.qvel[:] = 0.0
+        d_p.ctrl[:] = ctrl_mal
+        mujoco.mj_forward(m, d_p)
+        n_2s = max(1, int(round(2.0 / float(m.opt.timestep))))
+        n_10s = max(n_2s, int(round(10.0 / float(m.opt.timestep))))
+        f6 = np.zeros(6)
+        def _mat_stod():
+            stod_fn = {k: 0.0 for k in ("bak_fot_V", "bak_fot_H", "vinge_hand_V", "vinge_hand_H")}
+            huv_c = False
+            for ci in range(d_p.ncon):
+                g1 = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, d_p.contact[ci].geom1) or ""
+                g2 = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, d_p.contact[ci].geom2) or ""
+                gn = g2 if g1 == "mark_plan" else g1
+                mujoco.mj_contactForce(m, d_p, ci, f6)
+                if "huvud" in gn or "kake" in gn:
+                    huv_c = True
+                for k in stod_fn:
+                    if k in gn:
+                        stod_fn[k] += float(f6[0])
+            return {k: round(v, 2) for k, v in stod_fn.items()}, bool(huv_c)
+        huv_nagonsin = False
+        stod_2s, stod_10s = {}, {}
+        for step_i in range(1, n_10s + 1):
+            mujoco.mj_step(m, d_p)
+            if step_i == n_2s:
+                stod_2s, hc2 = _mat_stod()
+                huv_nagonsin = huv_nagonsin or hc2
+            elif step_i == n_10s:
+                stod_10s, hc10 = _mat_stod()
+                huv_nagonsin = huv_nagonsin or hc10
+        info["stod_2s_n"] = stod_2s
+        info["stod_10s_n"] = stod_10s
+        info["huvudkontakt_10s"] = bool(huv_nagonsin)
+        assert (not huv_nagonsin) and all(v > 0.5 for v in stod_2s.values()) and all(v > 0.5 for v in stod_10s.values()), (
+            f"Azhdarchid ståprov 10s misslyckades: 2s={stod_2s}, 10s={stod_10s}, huvudkontakt={huv_nagonsin}"
+        )
     return [round(float(x), 6) for x in qpos_spara], [round(float(x), 6) for x in ctrl_mal], info
 
 

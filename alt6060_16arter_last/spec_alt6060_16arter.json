@@ -222,5 +222,19 @@
     "obs": 155,
     "massa_kg": 8000.0,
     "fysik_sha256": "5d243fe3c06c362956108cb6af04da3c4246e19c5cb1300ef349e7e0de8ec585"
+  },
+  "Infernodrakon_hastacollis": {
+    "v_min": 0.55,
+    "v_max": 2.0,
+    "v_ref": 1.15,
+    "v_rask": 1.7,
+    "cmd_v_norm": 1.5,
+    "ar_fyrbent": true,
+    "sim_dt": 0.001,
+    "cykel_s": 1.15,
+    "nu": 45,
+    "obs": 155,
+    "massa_kg": 21.0,
+    "fysik_mark_sha256": "c6507cb6b2d9e863647701472a85740f6fcbccafb1f6feefe369ed6c18186f4f"
   }
 }

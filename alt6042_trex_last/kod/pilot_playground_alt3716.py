@@ -544,7 +544,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             )
         else:
             self._act_scale = jp.array(
-                [0.48 if n.startswith(("act_bak_", "act_fram_")) else 0.06 for n in act_namn],
+                [0.48 if n.startswith(("act_bak_", "act_fram_", "act_vinge_lar_", "act_vinge_skank_", "act_vinge_hand_")) else 0.06 for n in act_namn],
                 dtype=jp.float32,
             )
             self._pose_w = jp.array(
@@ -584,8 +584,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         # K1 Fix #2 & #3: Diagonal fyrfotatakt (FR+RL resp. FL+RR, exakt i linje med q_ref) med 62 % stödfas!
         if self._ar_fyrbent:
             grupper = [
-                [s for s in fot_sites if "fram_" in s and "_H_" in s],  # FR
-                [s for s in fot_sites if "fram_" in s and "_V_" in s],  # FL
+                [s for s in fot_sites if ("fram_" in s or "vinge_hand_" in s) and "_H_" in s],  # FR
+                [s for s in fot_sites if ("fram_" in s or "vinge_hand_" in s) and "_V_" in s],  # FL
                 [s for s in fot_sites if "bak_" in s and "_H_" in s],   # RR
                 [s for s in fot_sites if "bak_" in s and "_V_" in s],   # RL
             ]
