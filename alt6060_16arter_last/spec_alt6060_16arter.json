@@ -81,7 +81,9 @@
     "nu": 45,
     "obs": 155,
     "massa_kg": 3.8,
-    "fysik_sha256": "77d238e9f8a68a00f87dd7706409ec0965334eaed3effe54cdf1a5cf12de4886"
+    "fysik_sha256": "77d238e9f8a68a00f87dd7706409ec0965334eaed3effe54cdf1a5cf12de4886",
+    "knuff_eval_dv": 0.43,
+    "knuff_eval_skal": "Alt 6106 (Håkans beslut 2026-12-21): 0.448*sqrt(9.81*0.095 m) = 0.43 m/s — samma relativa knuff mot höfthöjden som Borealosuchus klarade 5/5 (övriga arter behåller 0.60 m/s)."
   },
   "Dromaeosaurus_albertensis": {
     "v_min": 0.55,

@@ -211,7 +211,7 @@ def main():
         )
         r_knuff = b2.kor_utvardering_p0ef(
             eval_env, inf, [(v_ref, 0.0, 0.0, 0.70 * v_ref, 1.50 * v_ref)] * 5,
-            knuff_tider_dv=[(350, 0.60)],
+            knuff_tider_dv=[(350, float(sp.get("knuff_eval_dv", 0.60)))],
             p90_grans=0.25, max_flyg_pct=6.0, z_min_grans_m=-0.008 * hoft_m,
             fro_bas=5880,
         )
