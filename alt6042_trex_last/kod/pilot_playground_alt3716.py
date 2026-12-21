@@ -510,7 +510,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             sc_arr = []
             for i, n in enumerate(act_namn):
                 hr = max(0.02, float(half_r[i]))
-                if n.startswith(("act_bak_", "act_fram_")):
+                if n.startswith(("act_bak_", "act_fram_", "act_vinge_lar_", "act_vinge_skank_", "act_vinge_hand_")):
                     if "roll" in n or "yaw" in n:
                         sc_arr.append(min(0.10, 0.45 * hr))
                     else:
@@ -608,7 +608,11 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 [s for s in fot_sites if "bak_" in s and "_V_" in s],   # RL
             ]
             # Alt 3857 / Alt 4399 / Alt 5119 (Astra P0.5): Diagonal fyrfotatakt med NPZ-filens faktiska duty_factor!
-            self._base_phase = jp.array([-jp.pi, 0.0, 0.0, -jp.pi], dtype=jp.float32)
+            if str(map_doc.get("art", "")).startswith("Infernodrakon"):
+                # Lånat (Smyth m.fl. 2025, doi:10.1016/j.cub.2025.04.017, KALLOR.md c0ecf82f): passgång (FR+RR & FL+RL ihop)
+                self._base_phase = jp.array([-jp.pi, 0.0, -jp.pi, 0.0], dtype=jp.float32)
+            else:
+                self._base_phase = jp.array([-jp.pi, 0.0, 0.0, -jp.pi], dtype=jp.float32)
             self._duty_factor = float(self._ref_duty_factor) if getattr(self, "_ref_duty_factor", None) is not None else 0.62
         else:
             grupper = [
