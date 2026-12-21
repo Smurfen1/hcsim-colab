@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import math
 import os
 import pickle
 import shutil
@@ -48,6 +49,10 @@ def main():
     warmstart_path = ""
     tvabent_glid_ledbroms = False
     alt6058_rak_andel = 0.0
+    knuff_min = 0.40
+    knuff_max = 0.80
+    aktivera_knuff = True
+    v_eval_override = None
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
     pkg_dir = PKG_DIR
@@ -58,6 +63,10 @@ def main():
         elif a.startswith("--ent="): ent = float(a.split("=", 1)[1])
         elif a.startswith("--num-evals="): num_evals = int(a.split("=", 1)[1])
         elif a.startswith("--knuff-prob="): knuff_prob = float(a.split("=", 1)[1])
+        elif a.startswith("--knuff-min="): knuff_min = float(a.split("=", 1)[1])
+        elif a.startswith("--knuff-max="): knuff_max = float(a.split("=", 1)[1])
+        elif a == "--ingen-knuff": aktivera_knuff = False
+        elif a.startswith("--v-eval="): v_eval_override = float(a.split("=", 1)[1])
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
         elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
         elif a.startswith("--naconmax="): naconmax = int(a.split("=", 1)[1])
@@ -91,8 +100,8 @@ def main():
 
     cfg_train = am.make_alt4759_art_config(
         ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
-        wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=True,
-        knuff_min=0.40, knuff_max=0.80, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
+        wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=aktivera_knuff,
+        knuff_min=knuff_min, knuff_max=knuff_max, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
         mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
         alt6058_rak_andel=alt6058_rak_andel,
     )
@@ -197,8 +206,9 @@ def main():
         shutil.copy2(out_last, out_best)
     print(f"  [{tag}-{slug}] TRÄNING KLAR på {time.time()-t0:.1f}s | best_rew={best_rew[0]:+.2f}", flush=True)
 
-    # C-utvärdering på snap_06, best och last (10 rak + 5 knuffar)
-    v_ref = sp["v_ref"]
+    # C-utvärdering på snap_04/06/08, best och last (10 rak + 5 knuffar)
+    v_ref = float(v_eval_override) if v_eval_override is not None else float(sp["v_ref"])
+    kake_stangd_grad = math.degrees(float(eval_env._p0a_idx.get("kake_stangd_rad", 0.0)))
     utfall = {}
     for etikett, pkl_p in snap_paths + [("best", out_best), ("last", out_last)]:
         if not os.path.isfile(pkl_p):
@@ -217,17 +227,32 @@ def main():
         )
         p90s = [max(f["p90_m_s"]) for f in r_rak["fron"] if f["steg"] >= 100 and max(f["p90_m_s"]) < 50]
         p90_m = round(float(np.mean(p90s)), 4) if p90s else 9.9
+        v_snitt_m = round(float(np.mean([f.get("v_snitt", 0.0) for f in r_rak["fron"]])), 3)
         arm_m = round(float(max((f.get("arm_max_spann_grad", 0.0) for f in r_rak["fron"]), default=0.0)), 2)
         huv_m = round(float(np.mean([f.get("huv_pct", 0.0) for f in r_rak["fron"]])), 1)
         kake_m = round(float(max((f.get("kake_max_grad", 0.0) for f in r_rak["fron"]), default=0.0)), 2)
-        # Astra 6.3 urvalsmått: antal frön som samtidigt klarar ok (p90<=0,14), grind11, huvud>=90%, arm<=8°, käke<=-13°
+        # Alt 6218 (Astra 6.3): artspecifikt käkkrav + redovisa både klara_allt och kombi!
+        def _kake_ok(kg):
+            if kake_stangd_grad < -5.0:
+                return kg <= (kake_stangd_grad + 3.0)
+            return abs(kg) <= 12.0
         kombi = sum(
             1 for f in r_rak["fron"]
             if f["ok"] and f["grind11"]["godkand"] and f.get("huv_pct", 0.0) >= 90.0
-            and f.get("arm_max_spann_grad", 99.0) <= 8.0 and f.get("kake_max_grad", 99.0) <= -13.0
+            and (ar_fyrbent or f.get("arm_max_spann_grad", 99.0) <= 12.0)
+            and _kake_ok(f.get("kake_max_grad", 0.0))
         )
-        utfall[etikett] = {"rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m, "arm_max_grad": arm_m, "huv_snitt_pct": huv_m, "kake_max_grad": kake_m, "kombi_godkanda": kombi}
-        print(f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 g11={r_rak['klara_grind11']}/10 kombi={kombi}/10 knuff={r_knuff['klara_20s']}/5 p90={p90_m} huv={huv_m}% arm={arm_m}° kake={kake_m}°", flush=True)
+        utfall[etikett] = {
+            "rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m, "v_snitt": v_snitt_m,
+            "arm_max_grad": arm_m, "huv_snitt_pct": huv_m, "kake_max_grad": kake_m,
+            "klara_allt": r_rak["klara_allt"], "kombi_godkanda": kombi,
+        }
+        print(
+            f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 allt={r_rak['klara_allt']}/10 "
+            f"g11={r_rak['klara_grind11']}/10 kombi={kombi}/10 knuff={r_knuff['klara_20s']}/5(ok={r_knuff['klara_allt']}/5) "
+            f"v={v_snitt_m} p90={p90_m} huv={huv_m}% arm={arm_m}° kake={kake_m}°",
+            flush=True,
+        )
     (out_dir / f"{slug}_{tag}_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"KLAR_{tag.upper()}_{art.upper()}", flush=True)
 

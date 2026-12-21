@@ -187,6 +187,15 @@ def kor_utvardering_p0ef(
     mg_1pct = 0.01 * mg
     bid_fv = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "bak_fot_V")
     bid_fh = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "bak_fot_H")
+    bid_fram_v = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "fram_fot_V")
+    if bid_fram_v < 0:
+        bid_fram_v = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "vinge_hand_V")
+    bid_fram_h = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "fram_fot_H")
+    if bid_fram_h < 0:
+        bid_fram_h = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "vinge_hand_H")
+    n_fot = int(len(spets_ids))
+    idx_bak_v = 3 if n_fot == 4 else 0
+    idx_bak_h = 2 if n_fot == 4 else 1
     i_fr_v = idx.get("act_bak_fot_V_roll", -1)
     i_fr_h = idx.get("act_bak_fot_H_roll", -1)
 
@@ -214,11 +223,14 @@ def kor_utvardering_p0ef(
         phase = np.mod(base_phase + 2.0 * math.pi * fas0 + math.pi, 2.0 * math.pi) - math.pi
         last_act = np.zeros(m.nu, dtype=np.float64)
         prev_fxy = 0.5 * (d.site_xpos[spets_ids, :2] + d.site_xpos[hal_ids, :2])
+        prev_spets_xy = d.site_xpos[spets_ids, :2].copy()
+        prev_hal_xy = d.site_xpos[hal_ids, :2].copy()
         target_yaw = 0.0
         prev_yaw = 0.0
         tot_yaw_rad = 0.0
-        glid_per_fot = [[], []]
-        stod_rutor = [0, 0]
+        glid_per_fot = [[] for _ in range(n_fot)]
+        glid_lagsta_per_fot = [[] for _ in range(n_fot)]
+        stod_rutor = [0] * n_fot
         flyg_rutor = 0
         z_min = float("inf")
         vs, huvs = [], []
@@ -297,12 +309,13 @@ def kor_utvardering_p0ef(
                 mujoco.mj_step(m, d)
                 fz_v_sub = 0.0
                 fz_h_sub = 0.0
+                fz_fram_sub = 0.0
                 for ci in range(d.ncon):
                     con = d.contact[ci]
                     b1, b2 = int(m.geom_bodyid[con.geom1]), int(m.geom_bodyid[con.geom2])
-                    if bid_fv in (b1, b2) or bid_fh in (b1, b2):
+                    if b1 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h) or b2 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h):
                         mujoco.mj_contactForce(m, d, ci, cf)
-                        # P0-E: transformera kontaktkraft till världens Z med korrekt tecken mot fotkroppen
+                        # P0-E + Alt 6218: transformera kontaktkraft till världens Z på samtliga fötter (2 eller 4)
                         f_world = con.frame.reshape(3, 3).T @ cf[:3]
                         if b2 == bid_fv:
                             fz_v_sub += max(0.0, float(f_world[2]))
@@ -312,13 +325,21 @@ def kor_utvardering_p0ef(
                             fz_h_sub += max(0.0, float(f_world[2]))
                         elif b1 == bid_fh:
                             fz_h_sub += max(0.0, float(-f_world[2]))
+                        if bid_fram_v >= 0 and b2 == bid_fram_v:
+                            fz_fram_sub += max(0.0, float(f_world[2]))
+                        elif bid_fram_v >= 0 and b1 == bid_fram_v:
+                            fz_fram_sub += max(0.0, float(-f_world[2]))
+                        if bid_fram_h >= 0 and b2 == bid_fram_h:
+                            fz_fram_sub += max(0.0, float(f_world[2]))
+                        elif bid_fram_h >= 0 and b1 == bid_fram_h:
+                            fz_fram_sub += max(0.0, float(-f_world[2]))
                 imp_v_steg += fz_v_sub * sim_dt
                 imp_h_steg += fz_h_sub * sim_dt
                 fz_v_sum += fz_v_sub
                 fz_h_sum += fz_h_sub
                 if s >= warmup:
                     tot_delsteg_matt += 1
-                    fz_tot = fz_v_sub + fz_h_sub
+                    fz_tot = fz_v_sub + fz_h_sub + fz_fram_sub
                     if fz_tot > fz_peak_n:
                         fz_peak_n = fz_tot
                     if fz_tot < mg_1pct:
@@ -335,10 +356,19 @@ def kor_utvardering_p0ef(
             target_yaw = _wrap_pi(target_yaw + wz_mal * dt)
 
             huv_z = float(d.site_xpos[env._huvud_id, 2])
-            fz = np.minimum(d.site_xpos[spets_ids, 2], d.site_xpos[hal_ids, 2])
-            fxy = 0.5 * (d.site_xpos[spets_ids, :2] + d.site_xpos[hal_ids, :2])
+            z_spets = d.site_xpos[spets_ids, 2]
+            z_hal = d.site_xpos[hal_ids, 2]
+            fz = np.minimum(z_spets, z_hal)
+            spets_xy = d.site_xpos[spets_ids, :2]
+            hal_xy = d.site_xpos[hal_ids, :2]
+            fxy = 0.5 * (spets_xy + hal_xy)
             fv = np.linalg.norm(fxy - prev_fxy, axis=-1) / dt
+            v_spets = np.linalg.norm(spets_xy - prev_spets_xy, axis=-1) / dt
+            v_hal = np.linalg.norm(hal_xy - prev_hal_xy, axis=-1) / dt
+            fv_lagsta = np.where(z_spets <= z_hal, v_spets, v_hal)
             prev_fxy = fxy.copy()
+            prev_spets_xy = spets_xy.copy()
+            prev_hal_xy = hal_xy.copy()
             if s >= warmup:
                 vs.append(float(lv[0]))
                 huvs.append(100.0 * huv_z / max(0.02, env._huvud_z_ref))
@@ -347,13 +377,14 @@ def kor_utvardering_p0ef(
                 if kake_idx_c >= 0:
                     kake_hist_c.append(math.degrees(float(d.qpos[7 + kake_idx_c])))
                 z_min = min(z_min, float(fz.min()))
-                cs = [float(fz[i]) <= kontakt_m for i in range(2)]
+                cs = [float(fz[i]) <= kontakt_m for i in range(n_fot)]
                 if not any(cs):
                     flyg_rutor += 1
                 for fi, ci in enumerate(cs):
                     if ci:
                         stod_rutor[fi] += 1
                         glid_per_fot[fi].append(float(fv[fi]))
+                        glid_lagsta_per_fot[fi].append(float(fv_lagsta[fi]))
                 fz_v_mean = fz_v_sum / substeps
                 fz_h_mean = fz_h_sum / substeps
                 klipp_hist.append(klipp_nu)
@@ -370,16 +401,16 @@ def kor_utvardering_p0ef(
 
                 if kor_11punktsgrind:
                     fmid = 0.5 * (d.site_xpos[spets_ids] + d.site_xpos[hal_ids])
-                    fv_lok = mat2.T @ (fmid[0] - d.xpos[env._backen_id])
-                    fh_lok = mat2.T @ (fmid[1] - d.xpos[env._backen_id])
+                    fv_lok = mat2.T @ (fmid[idx_bak_v] - d.xpos[env._backen_id])
+                    fh_lok = mat2.T @ (fmid[idx_bak_h] - d.xpos[env._backen_id])
                     tel_rader.append({
                         "yaw_deg": math.degrees(_wrap_pi(yaw2 - target_yaw)),
                         "roll_deg": math.degrees(math.atan2(float(mat2[2, 1]), float(mat2[2, 2]))),
                         "vy": float(lv[1]),
                         "fot_V_lok": fv_lok.tolist(),
                         "fot_H_lok": fh_lok.tolist(),
-                        "fot_V_x_varld": float(fmid[0, 0]),
-                        "fot_H_x_varld": float(fmid[1, 0]),
+                        "fot_V_x_varld": float(fmid[idx_bak_v, 0]),
+                        "fot_H_x_varld": float(fmid[idx_bak_h, 0]),
                         "stod_V": bool(fz_v_mean > mg_1pct),
                         "stod_H": bool(fz_h_mean > mg_1pct),
                         "V_lar_pry": [math.degrees(d.qpos[7 + idx[f"act_bak_lar_V_{k}"]]) for k in ("pitch", "roll", "yaw")],
@@ -401,6 +432,7 @@ def kor_utvardering_p0ef(
 
         n_matt = max(1, steg - warmup)
         p90s = [round(float(np.percentile(g, 90)), 4) if g else 99.0 for g in glid_per_fot]
+        p90s_lagsta = [round(float(np.percentile(g, 90)), 4) if g else 99.0 for g in glid_lagsta_per_fot]
         stods = [round(float(sr / n_matt), 4) for sr in stod_rutor]
         flyg_pct = round(100.0 * flyg_rutor / n_matt, 2)
         v_snitt = float(np.mean(vs)) if vs else 0.0
@@ -461,6 +493,7 @@ def kor_utvardering_p0ef(
             "v_snitt": round(v_snitt, 3),
             "tot_yaw_grad": tot_yaw_grad,
             "p90_m_s": p90s,
+            "p90_lagsta_m_s": p90s_lagsta,
             "stod_andel": stods,
             "flyg_pct": flyg_pct,
             "z_min_cm": round(100.0 * z_min, 2),

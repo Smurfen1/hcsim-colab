@@ -647,7 +647,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         else:
             self._swing_height = float(max(0.06, 0.10 * self._hoft_m))
         self._contact_z = (
-            float(0.003 * self._hoft_m)
+            float(max(0.0035, 0.003 * self._hoft_m))
             if bool(getattr(config, "strict_b2", False))
             else float(max(0.025, 0.045 * self._hoft_m))
         )
@@ -1034,7 +1034,11 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         if self._arm_act_ids is not None:
             e_arm = data.qpos[7:][self._arm_act_ids] - q_pose_mal[self._arm_act_ids]
             da_arm = (act - state.info["last_act"])[self._arm_act_ids]
-            c_arm_lugn = lugn_arm * (90.0 * jp.mean(jp.square(e_arm)) + 6.0 * jp.mean(jp.square(da_arm)))
+            c_arm_lugn = lugn_arm * (
+                90.0 * jp.mean(jp.square(e_arm))
+                + 6.0 * jp.mean(jp.square(da_arm))
+                + 120.0 * jp.square(jp.maximum(0.0, jp.max(jp.abs(e_arm)) - 0.10472))
+            )
         else:
             c_arm_lugn = jp.zeros(())
 
@@ -1136,9 +1140,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     0.12,
                     jp.where(v0 > 1.5 * self._ref_v, 0.14, 0.08),
                 )
-                # Alt 5888 (Astra 6.3 + Del 2-fynd): små fyrfotingar (Didelphodon/Borealosuchus, hoft < 0,5 m) får
-                # max(0,0035 m, 0,003*hoft_m) så verklig 0,5–1,3 mm solimp-markkontakt registreras utan att fånga lyfta fötter!
-                c_kon_golv = max(0.0035, 0.003 * self._hoft_m) if self._hoft_m < 0.5 else max(0.015, 0.012 * self._hoft_m)
+                # Alt 6218 (Astra 6.3): enhetlig kontaktgräns max(0,0035 m, 0,003*hoft_m) för samtliga fyrfotingar
+                # (matchar C-utvärderingens kontakt_m; tidigare fick Torosaurus 28,4 mm och Edmontosaurus 36,1 mm).
+                c_kon_golv = max(0.0035, 0.003 * self._hoft_m)
                 C_kon = foot_z <= c_kon_golv
                 if "edmo5684" in self._p0a_idx:
                     C_kon = foot_z <= self._contact_z
@@ -1176,7 +1180,13 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 # Vid ren 4-fotagång (>= 42 % på alla 4 fötter, t.ex. gröna Triceratops 54 %) är påverkan exakt 0,0!
                 min_stod_ema = jp.min(foot_contact_ema_ny)
                 stod_port = jp.where(is_moving, jp.clip(min_stod_ema / 0.38, 0.15, 1.0), 1.0)
-                r_min_stod_cost = 45.0 * jp.maximum(0.0, 0.42 - min_stod_ema) * move_gate
+                # Alt 6218 (Astra 6.3): skärpt stödkrav (45->70), direkt fartunderskottskostnad utan move_gate
+                # (hindrar stillastående fusk som Didelphodon Alt 6084) och mjukt logaddexp-golv så gradienten inte släcks!
+                r_min_stod_cost = 70.0 * jp.maximum(0.0, 0.42 - min_stod_ema) * move_gate
+                want_move_4 = (jp.abs(cmd[0]) > 0.10).astype(jp.float32)
+                r_v_brist_4 = want_move_4 * 18.0 * jp.square(
+                    jp.maximum(0.0, 0.85 * jp.abs(cmd[0]) - vbar) / jp.maximum(0.25, jp.abs(cmd[0]))
+                )
                 pos_sum_raw = (
                     move_gate * (stod_port * (rv_ny + rs_ny) + rz_ny)
                     + 1.45 * r_p_yaw
@@ -1188,7 +1198,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     + 0.35 * r_p_stab
                     + 0.60 * r_p_mjuk
                 )
-                pos_sum = jp.maximum(0.0, pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost)
+                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_v_brist_4
+                pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
                 rew_dict["tracking_lin_vel"] = move_gate * rv_ny
                 rew_dict["feet_slip"] = move_gate * rs_ny - r_slip_cost
                 rew_dict["feet_sink"] = move_gate * rz_ny - r_sink_cost
@@ -1215,11 +1226,15 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         0.5 * jp.square(slip_err_2) / 0.08,
                         slip_err_2 - 0.04,
                     )
-                    # Alt 6058 (Astra 6.3): 30/19 + direkt toppglidsbroms över 0,14 m/s på verklig C-kontakt (<= 8,36 mm)
+                    # Alt 6058 + Alt 6218 (Astra 6.3): 30/19 + toppglid över 0,14 + kant-/överskottsbroms över 0,10 m/s
+                    kant_2 = C_kon_2 & (~state.info["last_contact"])
+                    overskott_2 = jp.maximum(foot_v_xy - 0.10, 0.0)
                     r_slip_cost_2 = (
                         30.0 * jp.sum(slip_hub_2) / jp.maximum(n_kon_2, 1.0)
                         + 19.0 * jp.max(slip_hub_2)
                         + 12.0 * jp.max(jp.maximum(foot_v_xy - 0.14, 0.0) * C_kon_2.astype(jp.float32))
+                        + 24.0 * jp.max(overskott_2 * C_kon_2.astype(jp.float32))
+                        + 12.0 * jp.max(overskott_2 * kant_2.astype(jp.float32))
                     ) * move_gate
                     # Alt 5888 (Astra 6.3): icke-mättad fotsjunkbroms under -2 mm
                     sink_m_2 = jp.maximum(0.0, -foot_z - 0.002)
@@ -1231,12 +1246,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     r_jnt_lim_2 = 12.0 * jp.sum(jp.square((over_lo_2 + over_hi_2) / jnt_marg_2))
                     r_flight_cost_2 = 25.0 * r_flight * move_gate
                     is_straight_2 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
-                    # Alt 6058 (Astra 6.3): linjär svans på rakgångens yaw-kostnad (6*(sqrt(1+(yaw/3°)^2)-1))
+                    # Alt 6058 + Alt 6218 (Astra 6.3): skärpt rakgångs-yaw (6->10) och roll (8->14) för Grind 11
                     r_yaw_vy_2 = (
                         is_straight_2 * (
-                            6.0 * (jp.sqrt(1.0 + jp.square(yaw_err / 0.05236)) - 1.0)
+                            10.0 * (jp.sqrt(1.0 + jp.square(yaw_err / 0.05236)) - 1.0)
                             + 16.0 * _B(linvel[1] / 0.14)
-                            + 8.0 * _B(grav[1] / 0.052)
+                            + 14.0 * _B(grav[1] / 0.052)
                         )
                         + (1.0 - is_straight_2) * 4.0 * _B(linvel[1] / 0.20)
                     ) * move_gate
@@ -1294,7 +1309,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "feet_stance_time": stance_time,
             "foot_step_ema": foot_step_ema_ny,
             "foot_contact_ema": foot_contact_ema_ny,
-            "last_contact": contact,
+            "last_contact": slip_contact,
             "prev_foot_xy": foot_xy,
             "vbar": jp.where(bytt_cmd, linvel[0], vbar),
         })

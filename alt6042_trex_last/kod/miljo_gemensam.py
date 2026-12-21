@@ -116,8 +116,13 @@ def bygg_p0a_styrindex(
         "fram_lar_pitch": _par("act_fram_lar_V_pitch", "act_fram_lar_H_pitch") or _par("act_vinge_lar_V_pitch", "act_vinge_lar_H_pitch"),
         "kake": idx.get("act_kake_pitch", -1),
         "kake_stangd_rad": 0.0,
+        "ar_passgang": False,
         "fyrbent_svang": None,
     }
+    if mj_model is not None:
+        import mujoco as _mj_p
+        if _mj_p.mj_name2id(mj_model, _mj_p.mjtObj.mjOBJ_BODY, "vinge_lar_H") >= 0:
+            out["ar_passgang"] = True
     if mj_model is not None and out["kake"] >= 0:
         import mujoco as _mj_k
         _kjid = _mj_k.mj_name2id(mj_model, _mj_k.mjtObj.mjOBJ_JOINT, "kake_pitch")
@@ -263,8 +268,12 @@ def berakna_p0a_styrning(
                 q = _add_idx(q, ih, g_all * sv["k_yaw_f"] * w_eff * h_a, xp)
             if p0a_idx.get("lar_yaw") is not None:
                 iv, ih = p0a_idx["lar_yaw"]
-                q = _add_idx(q, iv, g_all * sv["k_yaw_r"] * w_eff * h_a, xp)
-                q = _add_idx(q, ih, g_all * sv["k_yaw_r"] * w_eff * h_b, xp)
+                if p0a_idx.get("ar_passgang", False):
+                    q = _add_idx(q, iv, g_all * sv["k_yaw_r"] * w_eff * h_b, xp)
+                    q = _add_idx(q, ih, g_all * sv["k_yaw_r"] * w_eff * h_a, xp)
+                else:
+                    q = _add_idx(q, iv, g_all * sv["k_yaw_r"] * w_eff * h_a, xp)
+                    q = _add_idx(q, ih, g_all * sv["k_yaw_r"] * w_eff * h_b, xp)
             if p0a_idx.get("fram_lar_roll") is not None:
                 iv, ih = p0a_idx["fram_lar_roll"]
                 dr_v = g_all * sv["k_roll_f"] * w_eff * h_b
@@ -281,8 +290,12 @@ def berakna_p0a_styrning(
                 q = _add_idx(q, ih, +g_pitch * sv["k_pitch_f_H"] * w_eff * h_a, xp)
             if p0a_idx.get("lar_pitch") is not None:
                 iv, ih = p0a_idx["lar_pitch"]
-                q = _add_idx(q, iv, -g_pitch * sv["k_pitch_r_H"] * w_eff * h_a, xp)
-                q = _add_idx(q, ih, +g_pitch * sv["k_pitch_r_H"] * w_eff * h_b, xp)
+                if p0a_idx.get("ar_passgang", False):
+                    q = _add_idx(q, iv, -g_pitch * sv["k_pitch_r_H"] * w_eff * h_b, xp)
+                    q = _add_idx(q, ih, +g_pitch * sv["k_pitch_r_H"] * w_eff * h_a, xp)
+                else:
+                    q = _add_idx(q, iv, -g_pitch * sv["k_pitch_r_H"] * w_eff * h_a, xp)
+                    q = _add_idx(q, ih, +g_pitch * sv["k_pitch_r_H"] * w_eff * h_b, xp)
         else:
             # Reservväg (bakåtkompatibel när mj_model inte angavs)
             sin_sv = xp.sin(2.0 * math.pi * (fas_01 - 0.33))
