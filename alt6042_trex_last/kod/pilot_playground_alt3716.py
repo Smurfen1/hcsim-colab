@@ -350,10 +350,11 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         d0 = mujoco.MjData(self._mj_model)
         if self._mj_model.nkey > 0:
             mujoco.mj_resetDataKeyframe(self._mj_model, d0, 0)
-        d0.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
-        for i, nm in enumerate(act_namn):
-            if not nm.startswith(("act_bak_", "act_fram_")):
-                d0.qpos[7 + i] = 0.0
+        if not str(map_doc.get("art", "")).startswith("Infernodrakon"):
+            d0.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+            for i, nm in enumerate(act_namn):
+                if not nm.startswith(("act_bak_", "act_fram_")):
+                    d0.qpos[7 + i] = 0.0
         mujoco.mj_forward(self._mj_model, d0)
         if not self._ar_fyrbent:
             # Alt 4399: När key0 hade lutat bäcken (t.ex. -13°) lämnar nollad qpos[3:7] fötterna sneda och bakom CoM.
