@@ -277,7 +277,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         # Alt 3872: Stärk frambenens bärkraft (+45 %) och framkropp/hals (+35 %) på fyrfotingar mot tungt huvud
         if self._ar_fyrbent:
             for i, nm in enumerate(act_namn):
-                if nm.startswith("act_fram_"):
+                if nm.startswith(("act_fram_", "act_vinge_")):
                     s = 1.45
                 elif any(k in nm for k in ("rygg_", "hals_", "huvud")):
                     s = 1.35
