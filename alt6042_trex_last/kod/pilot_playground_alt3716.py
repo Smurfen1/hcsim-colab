@@ -1180,12 +1180,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 # Vid ren 4-fotagång (>= 42 % på alla 4 fötter, t.ex. gröna Triceratops 54 %) är påverkan exakt 0,0!
                 min_stod_ema = jp.min(foot_contact_ema_ny)
                 stod_port = jp.where(is_moving, jp.clip(min_stod_ema / 0.38, 0.15, 1.0), 1.0)
-                # Alt 6218 (Astra 6.3): skärpt stödkrav (45->70), direkt fartunderskottskostnad utan move_gate
-                # (hindrar stillastående fusk som Didelphodon Alt 6084) och mjukt logaddexp-golv så gradienten inte släcks!
+                # Alt 6218 + Alt 6249: skärpt stödkrav (45->70), starkare direkt fartbrist utan move_gate (18->45 så
+                # Didelphodon faktiskt når målfart >= 0,52 m/s!) och mjukt logaddexp-golv så gradienten inte släcks.
                 r_min_stod_cost = 70.0 * jp.maximum(0.0, 0.42 - min_stod_ema) * move_gate
                 want_move_4 = (jp.abs(cmd[0]) > 0.10).astype(jp.float32)
-                r_v_brist_4 = want_move_4 * 18.0 * jp.square(
-                    jp.maximum(0.0, 0.85 * jp.abs(cmd[0]) - vbar) / jp.maximum(0.25, jp.abs(cmd[0]))
+                r_v_brist_4 = want_move_4 * 45.0 * jp.square(
+                    jp.maximum(0.0, 0.90 * jp.abs(cmd[0]) - vbar) / jp.maximum(0.25, jp.abs(cmd[0]))
                 )
                 pos_sum_raw = (
                     move_gate * (stod_port * (rv_ny + rs_ny) + rz_ny)
@@ -1226,15 +1226,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         0.5 * jp.square(slip_err_2) / 0.08,
                         slip_err_2 - 0.04,
                     )
-                    # Alt 6058 + Alt 6218 (Astra 6.3): 30/19 + toppglid över 0,14 + kant-/överskottsbroms över 0,10 m/s
+                    # Alt 6058 + Alt 6218/6249: måttlig kant-/överskottsbroms (8/4 i stället för 24/12 som fick T. rex/Nano
+                    # att börja hoppa vid steg 60-100 % i Alt 6218) + starkare flygfasbroms (25->45)!
                     kant_2 = C_kon_2 & (~state.info["last_contact"])
                     overskott_2 = jp.maximum(foot_v_xy - 0.10, 0.0)
                     r_slip_cost_2 = (
                         30.0 * jp.sum(slip_hub_2) / jp.maximum(n_kon_2, 1.0)
                         + 19.0 * jp.max(slip_hub_2)
                         + 12.0 * jp.max(jp.maximum(foot_v_xy - 0.14, 0.0) * C_kon_2.astype(jp.float32))
-                        + 24.0 * jp.max(overskott_2 * C_kon_2.astype(jp.float32))
-                        + 12.0 * jp.max(overskott_2 * kant_2.astype(jp.float32))
+                        + 8.0 * jp.max(overskott_2 * C_kon_2.astype(jp.float32))
+                        + 4.0 * jp.max(overskott_2 * kant_2.astype(jp.float32))
                     ) * move_gate
                     # Alt 5888 (Astra 6.3): icke-mättad fotsjunkbroms under -2 mm
                     sink_m_2 = jp.maximum(0.0, -foot_z - 0.002)
@@ -1244,7 +1245,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     over_lo_2 = jp.maximum(0.0, (self._jnt_lo + jnt_marg_2) - data.qpos[7:]) * self._jnt_lim_mask
                     over_hi_2 = jp.maximum(0.0, data.qpos[7:] - (self._jnt_hi - jnt_marg_2)) * self._jnt_lim_mask
                     r_jnt_lim_2 = 12.0 * jp.sum(jp.square((over_lo_2 + over_hi_2) / jnt_marg_2))
-                    r_flight_cost_2 = 25.0 * r_flight * move_gate
+                    r_flight_cost_2 = 45.0 * r_flight * move_gate
                     is_straight_2 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
                     # Alt 6058 + Alt 6218 (Astra 6.3): skärpt rakgångs-yaw (6->10) och roll (8->14) för Grind 11
                     r_yaw_vy_2 = (
