@@ -110,10 +110,10 @@ def bygg_p0a_styrindex(
         "lar_roll": _par("act_bak_lar_V_roll", "act_bak_lar_H_roll"),
         "fot_roll": _par("act_bak_fot_V_roll", "act_bak_fot_H_roll"),
         "lar_pitch": _par("act_bak_lar_V_pitch", "act_bak_lar_H_pitch"),
-        "fram_lar_yaw": _par("act_fram_lar_V_yaw", "act_fram_lar_H_yaw"),
-        "fram_lar_roll": _par("act_fram_lar_V_roll", "act_fram_lar_H_roll"),
+        "fram_lar_yaw": _par("act_fram_lar_V_yaw", "act_fram_lar_H_yaw") or _par("act_vinge_lar_V_yaw", "act_vinge_lar_H_yaw"),
+        "fram_lar_roll": _par("act_fram_lar_V_roll", "act_fram_lar_H_roll") or _par("act_vinge_lar_V_roll", "act_vinge_lar_H_roll"),
         "fram_fot_roll": _par("act_fram_fot_V_roll", "act_fram_fot_H_roll"),
-        "fram_lar_pitch": _par("act_fram_lar_V_pitch", "act_fram_lar_H_pitch"),
+        "fram_lar_pitch": _par("act_fram_lar_V_pitch", "act_fram_lar_H_pitch") or _par("act_vinge_lar_V_pitch", "act_vinge_lar_H_pitch"),
         "kake": idx.get("act_kake_pitch", -1),
         "kake_stangd_rad": 0.0,
         "fyrbent_svang": None,
@@ -151,7 +151,7 @@ def bygg_p0a_styrindex(
                 jac[ax] = (d.site_xpos[sid] - p0) / 0.05
             return rel, jac
 
-        rel_fr, jac_fr = _mat_ben("fram_lar_H", "fram_fot_H_spets")
+        rel_fr, jac_fr = _mat_ben("fram_lar_H", "fram_fot_H_spets") if mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "fram_lar_H") >= 0 else _mat_ben("vinge_lar_H", "vinge_hand_H_spets")
         rel_rr, jac_rr = _mat_ben("bak_lar_H", "bak_fot_H_spets")
         if rel_fr is not None and rel_rr is not None and abs(float(jac_fr["roll"][1])) > 0.2:
             lead = 0.03
