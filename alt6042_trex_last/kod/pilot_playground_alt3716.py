@@ -436,6 +436,23 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         q_ff_np = berakna_q_grav_ff(self._mj_model, d0.qpos)
         self._q_grav_ff_np = q_ff_np
         self._q_grav_ff = jp.array(q_ff_np, dtype=jp.float32)
+        # Alt 6085 (Varelser 06:54 Borealosuchus-käke): tillåt käkmotorn att dra förbi jnt_range[0] med q_grav_ff
+        # så underkäken verkligen hålls stängd mot skallens benstopp (själva jnt_range ändras inte!).
+        if "act_kake_pitch" in act_namn:
+            _ki = act_namn.index("act_kake_pitch")
+            if q_ff_np[_ki] < -1e-4:
+                _ny_lo = float(self._orig_pose[_ki] + q_ff_np[_ki] - 0.08)
+                if _ny_lo < float(self._mj_model.actuator_ctrlrange[_ki, 0]):
+                    self._mj_model.actuator_ctrlrange[_ki, 0] = _ny_lo
+                    self._lowers = jp.array(self._mj_model.actuator_ctrlrange[:, 0], dtype=jp.float32)
+                    if self._mjx_impl == "warp":
+                        self._mjx_model = self._mjx_model.tree_replace({
+                            "actuator_ctrlrange": jp.array(self._mj_model.actuator_ctrlrange, dtype=jp.float32)
+                        })
+                    else:
+                        self._mjx_model = self._mjx_model.replace(
+                            actuator_ctrlrange=jp.array(self._mj_model.actuator_ctrlrange, dtype=jp.float32)
+                        )
         default_ctrl = np.clip(
             self._orig_pose + q_ff_np,
             self._mj_model.actuator_ctrlrange[:, 0],

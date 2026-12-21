@@ -304,7 +304,7 @@ def berakna_p0a_styrning(
 
     kake_i = int(p0a_idx.get("kake", -1))
     if kake_i >= 0:
-        center = _set_idx(center, kake_i, float(p0a_idx.get("kake_stangd_rad", 0.0)), xp)
+        center = _set_idx(center, kake_i, float(p0a_idx.get("kake_stangd_rad", 0.0)) + grav_ff[kake_i], xp)
 
     if (not ar_fyrbent) and p0a_idx.get("lar_pitch") is not None:
         iv, ih = p0a_idx["lar_pitch"]
