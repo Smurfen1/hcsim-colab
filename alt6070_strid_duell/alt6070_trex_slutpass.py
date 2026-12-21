@@ -240,9 +240,10 @@ class Alt6070TrexStridSlutEnv(a6059.Alt6059TrexStridEnv):
         r_ang = jp.exp(-jp.square(angvel[2] - cmd0[2]) / 0.04)
 
         support = contact.astype(jp.float32)
-        x_sl = foot_v_xy / 0.14
+        sl_thr = float(getattr(self._config, "slip_thr", 0.14))
+        x_sl = foot_v_xy / sl_thr
         slip_huber = jp.sqrt(1.0 + x_sl * x_sl) - 1.0
-        slip_tail = jp.maximum(foot_v_xy - 0.14, 0.0) / 0.14
+        slip_tail = jp.maximum(foot_v_xy - sl_thr, 0.0) / sl_thr
         r_slip_cost = (
             -jp.sum(support * (0.60 * slip_huber + 0.40 * jp.minimum(slip_tail, 8.0)))
             / jp.maximum(1.0, jp.sum(support))
@@ -303,7 +304,7 @@ class Alt6070TrexStridSlutEnv(a6059.Alt6059TrexStridEnv):
             jp.float32(0.0),
         )
         skak_cmd_prev = state.info["skak_cmd"]
-        v_ref_lat = 1.45 * skak_cmd_prev
+        v_ref_lat = float(getattr(self._config, 'skak_v_ref', 1.45)) * skak_cmd_prev
         r_strid_skak = jp.where(
             grepp_nu,
             0.65 * jp.exp(-jp.square((v_nos_rel_lat - v_ref_lat) / 0.55))
@@ -353,7 +354,7 @@ class Alt6070TrexStridSlutEnv(a6059.Alt6059TrexStridEnv):
             + 5.0 * r_height
             + 2.5 * r_pose
             + 1.5 * r_rate
-            + 18.0 * r_slip_cost
+            + float(getattr(self._config, "w_slip", 18.0)) * r_slip_cost
             + 8.5 * r_stop_cost
             + 11.0 * r_sink_cost
             - 8.0 * flygfas
@@ -361,7 +362,7 @@ class Alt6070TrexStridSlutEnv(a6059.Alt6059TrexStridEnv):
             + 2.5 * r_strid_gap
             + 14.0 * r_strid_bett
             + 16.0 * r_strid_grepp
-            + 22.0 * r_strid_skak
+            + float(getattr(self._config, "w_skak", 22.0)) * r_strid_skak
         )
         soft_rew = 5.0 * jp.logaddexp(0.0, base_rew / 5.0)
         reward = jp.where(jp.isnan(soft_rew), -5.0, jp.clip(soft_rew * self.dt - 5.0 * done, -5.0, 5.0))
@@ -416,6 +417,10 @@ def main():
     ap.add_argument("--naconmax", type=int, default=32768)
     ap.add_argument("--njmax", type=int, default=200)
     ap.add_argument("--ut-mapp", type=str, default=os.path.join(DIR, "work_trex_slutpass"))
+    ap.add_argument("--w-slip", type=float, default=18.0)
+    ap.add_argument("--slip-thr", type=float, default=0.14)
+    ap.add_argument("--w-skak", type=float, default=22.0)
+    ap.add_argument("--skak-v-ref", type=float, default=1.45)
     ap.add_argument("--torrprov", action="store_true")
     args = ap.parse_args()
 
@@ -432,6 +437,11 @@ def main():
         strid_andel=1.0, aktivera_knuff=False, mjx_impl=args.impl,
         naconmax=args.naconmax, njmax=args.njmax, rival_aktiv=True, rival_andel=0.80,
     )
+    for _c in (cfg_train, cfg_eval):
+        _c.w_slip = float(args.w_slip)
+        _c.slip_thr = float(args.slip_thr)
+        _c.w_skak = float(args.w_skak)
+        _c.skak_v_ref = float(args.skak_v_ref)
     env = Alt6070TrexStridSlutEnv(map_doc, cfg_train, ref_ga_path=ref_ga)
     eval_env = Alt6070TrexStridSlutEnv(map_doc, cfg_eval, ref_ga_path=ref_ga)
     o_perm, o_sign, a_perm, a_sign = a6059.bygg_obs_spegel_karta_strid(env)

@@ -122,7 +122,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             mujoco.mj_forward(m, d)
             if max(float(d.site_xpos[i, 2]) for i in all_fids) < z_max_fot - 0.03:
                 behov_fix = True
-        elif not self._ar_fyrbent and sp_ids and ha_ids:
+        elif not self._ar_fyrbent and str(map_doc.get("art", "")) != "Thescelosaurus_neglectus" and sp_ids and ha_ids:
             cx = float(d.subtree_com[1, 0])
             x_hal = float(np.mean([d.site_xpos[i, 0] for i in ha_ids]))
             x_sp = float(np.mean([d.site_xpos[i, 0] for i in sp_ids]))

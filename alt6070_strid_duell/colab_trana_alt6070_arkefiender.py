@@ -154,7 +154,7 @@ class Alt6070ArkefiendeEnv(am.Alt4759ArtEnv):
         dxy = p_pel0[:2] - rov_pos[:2]
         dist = jp.sqrt(dxy[0] * dxy[0] + dxy[1] * dxy[1] + 1e-6)
         u = dxy / dist
-        stop_dist = jp.float32(max(1.45, 0.95 * self._hoft_m + 0.55))
+        stop_dist = jp.float32(max(1.85, 1.15 * self._hoft_m + 0.65))
         brake = jp.clip((dist - stop_dist) / 0.45, 0.0, 1.0)
         v_anfall = jp.where(rov_aktiv > 0.5, 1.50 * brake, jp.float32(0.0))
         rov_pos_ny = rov_pos + jp.array([u[0] * v_anfall, u[1] * v_anfall, 0.0], dtype=jp.float32) * self.dt
@@ -197,7 +197,8 @@ class Alt6070ArkefiendeEnv(am.Alt4759ArtEnv):
             sv_vel = jp.mean(jp.abs(st_ut.data.qvel[6 + self._svans_yaw_idx])) if self._svans_yaw_idx.size > 0 else jp.float32(0.0)
             r_extra = jp.where(nara, 3.0 * jp.clip(sv_vel / 1.2, 0.0, 1.0) + 2.0 * jp.clip(mat_n[2, 2], 0.0, 1.0), jp.float32(0.0))
 
-        rew_ny = jp.clip(st_ut.reward + r_extra * self.dt, -5.0, 5.0)
+        rew_raw = st_ut.reward + r_extra * self.dt
+        rew_ny = jp.where(jp.isfinite(rew_raw), jp.clip(rew_raw, -5.0, 5.0), jp.float32(-5.0))
         info_ut = dict(st_ut.info)
         info_ut.update({"rov_aktiv": rov_aktiv, "rov_pos": rov_pos_final, "rov_krock": rov_krock_final})
         return st_ut.replace(reward=rew_ny, info=info_ut)
@@ -217,7 +218,7 @@ def kor_rovdjur_prov_c_alt6070(env: Alt6070ArkefiendeEnv, infer_fn, v_cmd: float
     sp_ids, ha_ids = np.asarray(env._foot_site_ids), np.asarray(env._foot_hal_ids)
     dt, substeps = float(env.dt), int(env.n_substeps)
     n_steg = 600  # 12 s
-    stop_dist = max(1.45, 0.95 * env._hoft_m + 0.55)
+    stop_dist = max(1.85, 1.15 * env._hoft_m + 0.65)
     c_eval_z = float(max(0.0035, 0.003 * env._hoft_m))
     cmd_v_norm = float(getattr(env, "_cmd_v_norm", getattr(env._config, "cmd_v_norm", 1.8)))
 

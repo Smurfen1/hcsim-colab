@@ -173,8 +173,8 @@
       </body>
     </body>
     <body name="rovdjur_kropp" mocap="true" pos="500.00000 0.00000 5.00000">
-      <geom name="geom_rov_huvud" type="capsule" fromto="0.0 0.0 0.0 0.72000 0.0 0.0" size="0.4047" material="rovdjur_mat" contype="8" conaffinity="4" friction="0.6 0.02 0.01" solref="0.008 1.0" solimp="0.90 0.98 0.002"/>
-      <geom name="geom_rov_hals" type="capsule" fromto="0.72000 0.0 0.08 1.85000 0.0 0.22" size="0.5200" material="rovdjur_mat" contype="8" conaffinity="4" friction="0.6 0.02 0.01" solref="0.008 1.0" solimp="0.90 0.98 0.002"/>
+      <geom name="geom_rov_huvud" type="capsule" fromto="0.0 0.0 0.0 0.72000 0.0 0.0" size="0.4047" material="rovdjur_mat" contype="8" conaffinity="4" friction="0.6 0.02 0.01" solref="0.012 1.0" solimp="0.88 0.96 0.003"/>
+      <geom name="geom_rov_hals" type="capsule" fromto="0.72000 0.0 0.08 1.85000 0.0 0.22" size="0.5200" material="rovdjur_mat" contype="8" conaffinity="4" friction="0.6 0.02 0.01" solref="0.012 1.0" solimp="0.88 0.96 0.003"/>
     </body>
   </worldbody>
   <actuator>
