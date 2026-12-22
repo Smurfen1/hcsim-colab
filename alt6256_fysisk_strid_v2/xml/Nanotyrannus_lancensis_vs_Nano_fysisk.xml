@@ -177,7 +177,7 @@
         </body>
       </body>
     </body>
-  <body name="b_backen" pos="6.0550 0.0000 1.3106" quat="0 0 0 1">
+  <body name="b_backen" pos="6.2550 0.0000 1.3106" quat="0 0 0 1">
       <inertial pos="0.00679 0.00000 0.32370" mass="91.2578" fullinertia="3.00141327 3.0690631 3.06797598 0 -0.0085757511 0" />
       <freejoint name="b_rot_fri" />
       <geom name="b_geom_backen" type="capsule" fromto="0 0 0 0.01358 0.00000 0.32456" size="0.2055" mass="91.25779" material="kropp_mat" contype="4" conaffinity="3" solref="0.008 1.0" />

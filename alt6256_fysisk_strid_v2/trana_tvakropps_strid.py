@@ -38,7 +38,7 @@ for p in (str(DIR), str(KOD_6042)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from miljo_gemensam import berakna_fas_frekvensskala, berakna_p0a_styrning, bygg_p0a_styrindex, interpolera_q_ref
+from miljo_gemensam import berakna_fas_frekvensskala, berakna_p0a_styrning, berakna_q_grav_ff, bygg_p0a_styrindex, interpolera_q_ref
 
 # Astra 6.3 Section 5C: föreslagna ledskalor för stridsroller (behåller anatomiska led- och momentgränser!)
 VAG2_ROLLER = {
@@ -78,6 +78,49 @@ VAG2_ROLLER = {
         "ws_b": "tyrannosaurus_rex_6218_snap04.pkl",
         "skalor": {"hals_bas": 0.14, "hals_topp": 0.14, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.20, "kake": 0.060},
     },
+    # Alt 6256 Våg 3 (100 % fuskfri tvåkroppars ersättning för gamla mocap-Alt 6070/Våg 1):
+    "Ankylosaurus_magniventris": {
+        "roll": "klubba_forsvar",
+        "xml_par": "Ankylosaurus_vs_Trex_fysisk.xml",
+        "pkg": PKG_6060,
+        "spec": "spec_alt6060_16arter.json",
+        "art_b": "Tyrannosaurus_rex",
+        "pkg_b": PKG_6042,
+        "spec_b": "spec_alt6042_trex.json",
+        "ws_a": "ankylosaurus_6060_best.pkl",
+        "ws_b": "tyrannosaurus_rex_6218_snap04.pkl",
+        "svans_mot_b": True,
+        "start_extra_m": 0.40,
+        "skalor": {"hals_bas": 0.14, "hals_topp": 0.14, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.0, "kake": 0.035, "svans": 0.35},
+    },
+    "Torosaurus_latus": {
+        "roll": "horn_forsvar",
+        "xml_par": "Torosaurus_vs_Trex_fysisk.xml",
+        "pkg": PKG_6060,
+        "spec": "spec_alt6060_16arter.json",
+        "art_b": "Tyrannosaurus_rex",
+        "pkg_b": PKG_6042,
+        "spec_b": "spec_alt6042_trex.json",
+        "ws_a": "torosaurus_6249_best.pkl",
+        "ws_b": "tyrannosaurus_rex_6218_snap04.pkl",
+        "svans_mot_b": False,
+        "start_extra_m": 0.0,
+        "skalor": {"hals_bas": 0.22, "hals_topp": 0.22, "huvud": 0.22, "huvud_roll": 0.12, "arm_strid": 0.0, "kake": 0.035, "svans": 0.20},
+    },
+    "Edmontosaurus": {
+        "roll": "flykt_svansslag",
+        "xml_par": "Edmontosaurus_vs_Trex_fysisk.xml",
+        "pkg": PKG_6060,
+        "spec": "spec_alt6060_16arter.json",
+        "art_b": "Tyrannosaurus_rex",
+        "pkg_b": PKG_6042,
+        "spec_b": "spec_alt6042_trex.json",
+        "ws_a": "edmontosaurus_6249_best.pkl",
+        "ws_b": "tyrannosaurus_rex_6218_snap04.pkl",
+        "svans_mot_b": True,
+        "start_extra_m": -0.50,
+        "skalor": {"hals_bas": 0.14, "hals_topp": 0.14, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.0, "kake": 0.035, "svans": 0.35},
+    },
 }
 
 
@@ -94,31 +137,94 @@ def _ladda_enkelt_artunderlag(art: str, pkg_dir: pathlib.Path, spec_fn: str):
     npz = np.load(art_dir / f"{art}_ref_ga.npz", allow_pickle=True)
     m_single = mujoco.MjModel.from_xml_path(str(xml_s))
     d_single = mujoco.MjData(m_single)
-    q0 = m_single.key_qpos[0].copy() if m_single.nkey > 0 else m_single.qpos0.copy()
-    d_single.qpos[:] = q0
-    mujoco.mj_forward(m_single, d_single)
-
     act_namn = [mujoco.mj_id2name(m_single, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(m_single.nu)]
-    # Gravitationskompensation i stående nyckel
-    mujoco.mj_inverse(m_single, d_single)
-    kp = m_single.actuator_gainprm[:, 0].copy()
-    q_grav_ff = np.where(kp > 1e-3, d_single.qfrc_inverse[6:] / np.maximum(kp, 1e-3), 0.0)
-    q_grav_ff = np.clip(q_grav_ff, -0.35, 0.35)
+    fot_sites = map_doc["fot_sites"]
+    fids = [mujoco.mj_name2id(m_single, mujoco.mjtObj.mjOBJ_SITE, s) for s in fot_sites]
+    ar_fyrbent_init = any("fram_" in s for s in fot_sites)
+    if m_single.nkey > 0:
+        mujoco.mj_resetDataKeyframe(m_single, d_single, 0)
+    if not art.startswith("Infernodrakon"):
+        d_single.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+        for i, nm in enumerate(act_namn):
+            if not nm.startswith(("act_bak_", "act_fram_")):
+                d_single.qpos[7 + i] = 0.0
+    mujoco.mj_forward(m_single, d_single)
+    if not ar_fyrbent_init:
+        sp_ids = [fi for s, fi in zip(fot_sites, fids) if s.endswith("_spets")]
+        ha_ids = [fi for s, fi in zip(fot_sites, fids) if s.endswith("_hal")]
+        if sp_ids and ha_ids:
+            dz_fot = abs(float(np.mean([d_single.site_xpos[i, 2] for i in sp_ids])) - float(np.mean([d_single.site_xpos[i, 2] for i in ha_ids])))
+            if dz_fot > 0.05:
+                idx_m0 = {nm: i for i, nm in enumerate(act_namn)}
+                i_lv, i_lh = idx_m0.get("act_bak_lar_V_pitch", -1), idx_m0.get("act_bak_lar_H_pitch", -1)
+                i_fv, i_fh = idx_m0.get("act_bak_fot_V_pitch", -1), idx_m0.get("act_bak_fot_H_pitch", -1)
+                if min(i_lv, i_lh, i_fv, i_fh) >= 0:
+                    basta_fel, basta_th = 1e9, -0.58
+                    for th_deg in np.linspace(-38.0, -10.0, 57):
+                        th = math.radians(float(th_deg))
+                        for i, nm in enumerate(act_namn):
+                            if nm.startswith("act_bak_"):
+                                d_single.qpos[7 + i] = 0.0
+                        d_single.qpos[7 + i_lv] = th
+                        d_single.qpos[7 + i_lh] = th
+                        d_single.qpos[7 + i_fv] = -th
+                        d_single.qpos[7 + i_fh] = -th
+                        mujoco.mj_forward(m_single, d_single)
+                        fmid = 0.5 * (float(np.mean([d_single.site_xpos[i, 0] for i in sp_ids])) + float(np.mean([d_single.site_xpos[i, 0] for i in ha_ids])))
+                        fel = abs(fmid - (float(d_single.subtree_com[1, 0]) + 0.10 * float(map_doc["hoft_m"])))
+                        if fel < basta_fel:
+                            basta_fel, basta_th = fel, th
+                    for i, nm in enumerate(act_namn):
+                        if nm.startswith("act_bak_"):
+                            d_single.qpos[7 + i] = 0.0
+                    d_single.qpos[7 + i_lv] = basta_th
+                    d_single.qpos[7 + i_lh] = basta_th
+                    d_single.qpos[7 + i_fv] = -basta_th
+                    d_single.qpos[7 + i_fh] = -basta_th
+                    mujoco.mj_forward(m_single, d_single)
+    if art == "Edmontosaurus":
+        fram_ids = [fi for s, fi in zip(fot_sites, fids) if s.startswith("fram_") and s.endswith("_spets")]
+        bak_ids = [fi for s, fi in zip(fot_sites, fids) if s.startswith("bak_") and s.endswith("_spets")]
+        if fram_ids and bak_ids:
+            xf = float(np.mean([d_single.site_xpos[i, 0] for i in fram_ids]))
+            zf = float(np.mean([d_single.site_xpos[i, 2] for i in fram_ids]))
+            xb = float(np.mean([d_single.site_xpos[i, 0] for i in bak_ids]))
+            zb = float(np.mean([d_single.site_xpos[i, 2] for i in bak_ids]))
+            if abs(xf - xb) > 0.2:
+                pitch0 = math.atan2(zf - zb, xf - xb)
+                d_single.qpos[3:7] = [math.cos(0.5 * pitch0), 0.0, math.sin(0.5 * pitch0), 0.0]
+                mujoco.mj_forward(m_single, d_single)
+    z_fot_min = min(float(d_single.site_xpos[fi, 2]) for fi in fids)
+    d_single.qpos[2] -= z_fot_min
+    _kake_jid = mujoco.mj_name2id(m_single, mujoco.mjtObj.mjOBJ_JOINT, "kake_pitch")
+    if _kake_jid >= 0 and float(m_single.jnt_range[_kake_jid, 0]) < -1e-4:
+        d_single.qpos[int(m_single.jnt_qposadr[_kake_jid])] = float(m_single.jnt_range[_kake_jid, 0])
+    mujoco.mj_forward(m_single, d_single)
+    q0 = d_single.qpos.copy()
+    orig_pose = q0[7:].copy()
+    # Exakt samma gravitationskompensation som pilot_playground_alt3716.py (0.0 på benleder!)
+    q_grav_ff = berakna_q_grav_ff(m_single, q0)
 
-    # Ledvisa standard-act_scale (exakt samma som pilot_playground_alt3716.py)
+    # Ledvisa standard-act_scale (exakt bit-för-bit samma som pilot_playground_alt3716.py)
     scales = np.zeros(m_single.nu, dtype=np.float64)
     lowers = m_single.actuator_ctrlrange[:, 0].copy()
     uppers = m_single.actuator_ctrlrange[:, 1].copy()
+    if "act_kake_pitch" in act_namn:
+        _ki = act_namn.index("act_kake_pitch")
+        if q_grav_ff[_ki] < -1e-4:
+            lowers[_ki] = min(lowers[_ki], float(orig_pose[_ki] + q_grav_ff[_ki] - 0.08))
+    default_pose = np.clip(orig_pose + q_grav_ff, lowers, uppers)
+    half_r = 0.5 * (m_single.actuator_ctrlrange[:, 1] - m_single.actuator_ctrlrange[:, 0])
     for i, nm in enumerate(act_namn):
-        jid = int(m_single.actuator_trnid[i, 0])
-        hr = 0.5 * (float(m_single.jnt_range[jid, 1]) - float(m_single.jnt_range[jid, 0]))
-        if "bak_lar_" in nm and "_pitch" in nm: sc = min(0.32, 0.50 * hr)
-        elif "bak_skank_" in nm: sc = min(0.32, 0.50 * hr)
-        elif "bak_fot_" in nm and "_pitch" in nm: sc = min(0.28, 0.50 * hr)
-        elif "arm_" in nm: sc = min(0.45, 0.55 * hr)
-        elif "kake" in nm: sc = min(0.18, 0.40 * hr)
-        else: sc = min(0.24, 0.45 * hr)
-        scales[i] = max(0.03, sc)
+        hr = max(0.02, float(half_r[i]))
+        if nm.startswith(("act_bak_", "act_fram_", "act_vinge_lar_", "act_vinge_skank_", "act_vinge_hand_")):
+            scales[i] = min(0.10, 0.45 * hr) if ("roll" in nm or "yaw" in nm) else min(0.24, 0.35 * hr)
+        elif nm.startswith("act_arm_"):
+            scales[i] = min(0.45, 0.55 * hr)
+        elif any(k in nm for k in ("hals", "svans", "huvud")):
+            scales[i] = min(0.22, 0.40 * hr)
+        else:
+            scales[i] = min(0.08, 0.35 * hr)
 
     q_ref = np.asarray(npz["q_ref"], dtype=np.float64)
     v_ref = float(npz["v_ref"])
@@ -126,8 +232,6 @@ def _ladda_enkelt_artunderlag(art: str, pkg_dir: pathlib.Path, spec_fn: str):
     q_ref_mean = np.mean(q_ref, axis=0)
 
     # Beräkna z_start_tab och referenshöjder
-    fot_sites = map_doc["fot_sites"]
-    fids = [mujoco.mj_name2id(m_single, mujoco.mjtObj.mjOBJ_SITE, s) for s in fot_sites]
     z_start = np.zeros(q_ref.shape[0], dtype=np.float64)
     for k in range(q_ref.shape[0]):
         d_single.qpos[:] = q0
@@ -163,9 +267,17 @@ def _ladda_enkelt_artunderlag(art: str, pkg_dir: pathlib.Path, spec_fn: str):
 
     arm_ids = np.array([i for i, n in enumerate(act_namn) if n.startswith("act_arm_")], dtype=np.int32)
     hals_bas_idx = idx_map.get("act_hals_bas_pitch", -1)
+    ar_fyrbent = any("fram_" in s for s in fot_sites)
+    n_fot = 4 if ar_fyrbent else 2
+    if ar_fyrbent:
+        base_phase = np.array([-math.pi, 0.0, -math.pi, 0.0], dtype=np.float64) if art.startswith("Infernodrakon") else np.array([-math.pi, 0.0, 0.0, -math.pi], dtype=np.float64)
+    else:
+        base_phase = np.array([-math.pi, 0.0], dtype=np.float64)
     return {
         "art": art, "sp": sp, "map_doc": map_doc, "m_single": m_single,
-        "q0": q0, "default_pose": q0[7:].copy(), "q_grav_ff": q_grav_ff,
+        "nq": int(m_single.nq), "nv": int(m_single.nv), "nu": int(m_single.nu),
+        "ar_fyrbent": bool(ar_fyrbent), "n_fot": int(n_fot), "base_phase": base_phase,
+        "q0": q0, "orig_pose": orig_pose, "default_pose": default_pose, "q_grav_ff": q_grav_ff,
         "act_namn": act_namn, "act_scale": scales, "lowers": lowers, "uppers": uppers,
         "q_ref": q_ref, "q_ref_mean": q_ref_mean, "v_ref": v_ref, "cykel_s": cykel_s,
         "z_start": z_start, "hoft_z_ref": hoft_z_ref, "huv_z_ref": huv_z_ref,
@@ -175,9 +287,9 @@ def _ladda_enkelt_artunderlag(art: str, pkg_dir: pathlib.Path, spec_fn: str):
     }
 
 
-def _bygg_obs_spegel(nu: int, a_perm: np.ndarray, a_sign: np.ndarray):
-    """Bygger exakt samma 157-dim spegelkarta som colab_trana_alt4890 (2 fötter)."""
-    obs_dim = 9 + 3 * nu + 4 + 3
+def _bygg_obs_spegel(nu: int, a_perm: np.ndarray, a_sign: np.ndarray, n_fot: int = 2):
+    """Bygger exakt samma spegelkarta som colab_trana_alt4890 (både 2 fötter och 4 fötter)."""
+    obs_dim = 9 + 3 * nu + 2 * n_fot + 3
     o_perm = np.arange(obs_dim, dtype=np.int32)
     o_sign = np.ones(obs_dim, dtype=np.float32)
     # grav(3): y speglas; linvel(3): y speglas; angvel(3): x,z speglas
@@ -189,12 +301,14 @@ def _bygg_obs_spegel(nu: int, a_perm: np.ndarray, a_sign: np.ndarray):
         off = 9 + block * nu
         o_perm[off:off + nu] = off + a_perm
         o_sign[off:off + nu] = a_sign
-    # phase_obs: [sin0, sin1, cos0, cos1] -> swap 0<->1
+    # phase_obs: [sin(...), cos(...)]
     po = 9 + 3 * nu
-    o_perm[po + 0], o_perm[po + 1] = po + 1, po + 0
-    o_perm[po + 2], o_perm[po + 3] = po + 3, po + 2
+    p_fot = [1, 0] if n_fot == 2 else [1, 0, 3, 2]
+    for i, pf in enumerate(p_fot):
+        o_perm[po + i] = po + pf
+        o_perm[po + n_fot + i] = po + n_fot + pf
     # cmd_obs: [v, yaw_err, wz] -> yaw_err & wz speglas
-    co = po + 4
+    co = po + 2 * n_fot
     o_sign[co + 1] = -1.0
     o_sign[co + 2] = -1.0
     return o_perm, o_sign
@@ -244,23 +358,24 @@ def _numpy_policy_infer(params_pkl, obs: np.ndarray, o_perm, o_sign, a_perm, a_s
                 # Brax default activation: swish / silu
                 x = x / (1.0 + np.exp(-np.clip(x, -40.0, 40.0)))
         nu = x.shape[-1] // 2
-        return np.tanh(x[:nu])
+        return x[:nu]
 
-    a1 = _fwd(obs)
+    l1 = _fwd(obs)
     obs_m = obs[o_perm] * o_sign
-    a2 = _fwd(obs_m)[a_perm] * a_sign
-    return 0.5 * (a1 + a2)
+    l2 = _fwd(obs_m)[a_perm] * a_sign
+    return np.tanh(0.5 * (l1 + l2))
 
 
 def utvardera_tvakropps_strid_c(
     art: str,
     xml_par_path: pathlib.Path,
     u_a: dict,
+    u_b: dict,
     params_a,
     params_b,
     n_prov: int = 10,
     sim_dt_override: float | None = None,
-    n_steg: int = 250,
+    n_steg: int = 300,
     start_dist_extra: float = 0.0,
 ) -> dict:
     """100 % fuskfri MuJoCo C-verifiering av två helt fria dynamiska kroppar (Astra Section 5D)."""
@@ -273,9 +388,10 @@ def utvardera_tvakropps_strid_c(
     substeps = max(1, int(round(dt / float(m.opt.timestep))))
     sim_dt = float(m.opt.timestep)
 
-    nu = u_a["m_single"].nu
-    nq = u_a["m_single"].nq
-    o_perm, o_sign = _bygg_obs_spegel(nu, u_a["a_perm"], u_a["a_sign"])
+    nu_a, nq_a, nv_a = u_a["nu"], u_a["nq"], u_a["nv"]
+    nu_b, nq_b, nv_b = u_b["nu"], u_b["nq"], u_b["nv"]
+    o_perm_a, o_sign_a = _bygg_obs_spegel(nu_a, u_a["a_perm"], u_a["a_sign"], n_fot=u_a["n_fot"])
+    o_perm_b, o_sign_b = _bygg_obs_spegel(nu_b, u_b["a_perm"], u_b["a_sign"], n_fot=u_b["n_fot"])
 
     # Hitta kropps- och geomindex för A och B
     bid_a = 1
@@ -289,21 +405,32 @@ def utvardera_tvakropps_strid_c(
     hal_ids = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, s) for s in u_a["map_doc"]["fot_sites"] if s.endswith("_hal")]
     fot_bids_a = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("bak_fot_V", "bak_fot_H", "fram_fot_V", "fram_fot_H") if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) >= 0}
 
+    roll_cfg = VAG2_ROLLER[art]
+    roll_namn = str(roll_cfg["roll"])
+    svans_mot_b = bool(roll_cfg.get("svans_mot_b", False))
+    extra_dist = float(roll_cfg.get("start_extra_m", 0.0)) + float(start_dist_extra)
+
     # Kategorisera geoms för separat impulsberäkning per geometripar (vapen vs fot!)
     geom_names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, i) or "" for i in range(m.ngeom)]
     def _ar_vapen_geom_a(gn: str) -> bool:
-        return (not gn.startswith("b_")) and any(k in gn for k in ("huvud", "kake", "nos", "skalle", "horn", "klo", "arm_hand"))
+        if gn.startswith("b_"):
+            return False
+        if roll_namn in ("klubba_forsvar", "flykt_svansslag"):
+            return any(k in gn for k in ("svans", "klubba"))
+        return any(k in gn for k in ("huvud", "kake", "nos", "skalle", "horn", "krage", "klo", "arm_hand"))
     def _ar_kropp_mal_b(gn: str) -> bool:
-        return gn.startswith("b_") and any(k in gn for k in ("huvud", "hals", "rygg", "bröst", "brost", "backen", "kake", "skuldra"))
+        if not gn.startswith("b_"):
+            return False
+        if roll_namn in ("klubba_forsvar", "flykt_svansslag"):
+            return any(k in gn for k in ("huvud", "hals", "rygg", "bröst", "brost", "backen", "kake", "skuldra", "bak_lar", "bak_skank"))
+        return any(k in gn for k in ("huvud", "hals", "rygg", "bröst", "brost", "backen", "kake", "skuldra"))
     def _ar_fot_geom(gn: str) -> bool:
         return "fot" in gn
 
-    v_ref = u_a["v_ref"]
-    v_norm = float(u_a["sp"]["cmd_v_norm"])
-    ref_cykel = u_a["cykel_s"]
+    v_ref_a, v_norm_a, ref_cykel_a = u_a["v_ref"], float(u_a["sp"]["cmd_v_norm"]), u_a["cykel_s"]
+    v_ref_b, v_norm_b, ref_cykel_b = u_b["v_ref"], float(u_b["sp"]["cmd_v_norm"]), u_b["cykel_s"]
     kontakt_m = max(0.0035, 0.003 * u_a["hoft_m"])
     mg_a = float(np.sum(u_a["m_single"].body_mass)) * 9.81
-    roll_cfg = VAG2_ROLLER[art]
 
     # Bygg stridsskalor för A (med Astra 5C-ledskalor) och gångskalor för B
     scale_a = u_a["act_scale"].copy()
@@ -314,9 +441,10 @@ def utvardera_tvakropps_strid_c(
         elif "huvud_" in nm and "_roll" in nm: scale_a[i] = min(scale_a[i], sk["huvud_roll"])
         elif "huvud_" in nm: scale_a[i] = min(scale_a[i], sk["huvud"])
         elif "kake" in nm: scale_a[i] = min(scale_a[i], sk["kake"])
-    scale_b = u_a["act_scale"].copy()
-    if len(u_a["arm_ids"]) > 0:
-        scale_b[u_a["arm_ids"]] = np.minimum(scale_b[u_a["arm_ids"]], 0.050)
+        elif "svans_" in nm and "svans" in sk: scale_a[i] = max(scale_a[i], sk["svans"])
+    scale_b = u_b["act_scale"].copy()
+    if len(u_b["arm_ids"]) > 0:
+        scale_b[u_b["arm_ids"]] = np.minimum(scale_b[u_b["arm_ids"]], 0.050)
 
     # Mät neutral start_x_b ur XML (b_backens body_pos[0])
     start_x_b_base = float(m.body_pos[bid_b, 0])
@@ -332,30 +460,40 @@ def utvardera_tvakropps_strid_c(
         fas_a = (fr / float(max(1, n_prov))) % 1.0
         fas_b = ((fr + 3) / float(max(1, n_prov))) % 1.0
         ia0 = int(round(fas_a * len(u_a["q_ref"]))) % len(u_a["q_ref"])
-        ib0 = int(round(fas_b * len(u_a["q_ref"]))) % len(u_a["q_ref"])
+        ib0 = int(round(fas_b * len(u_b["q_ref"]))) % len(u_b["q_ref"])
 
         mujoco.mj_resetData(m, d)
         qa = u_a["q0"].copy()
         qa[2] = float(u_a["z_start"][ia0])
-        qa[7:] = u_a["q_ref"][ia0] + rng.normal(0.0, 0.003, size=nu)
+        if svans_mot_b:
+            # Vänd A 155° så svansen möter anfallande rovdjur (100 % dynamiskt, 0 startöverlappning)
+            ang = math.radians(155.0)
+            q_rot = np.array([math.cos(0.5 * ang), 0.0, 0.0, math.sin(0.5 * ang)])
+            q_arot = np.zeros(4)
+            mujoco.mju_mulQuat(q_arot, q_rot, qa[3:7])
+            qa[3:7] = q_arot
+        qa[7:] = u_a["q_ref"][ia0] + rng.normal(0.0, 0.003, size=nu_a)
 
-        qb = u_a["q0"].copy()
-        qb[0] = start_x_b_base + start_dist_extra + float(rng.uniform(-0.15, 0.25))
+        qb = u_b["q0"].copy()
+        qb[0] = start_x_b_base + extra_dist + float(rng.uniform(-0.15, 0.25))
         qb[1] = float(rng.uniform(-0.15, 0.15))
-        qb[2] = float(u_a["z_start"][ib0])
+        qb[2] = float(u_b["z_start"][ib0])
         q_z180 = np.array([0.0, 0.0, 0.0, 1.0])
         q_brot = np.zeros(4)
         mujoco.mju_mulQuat(q_brot, q_z180, qb[3:7])
         qb[3:7] = q_brot
-        qb[7:] = u_a["q_ref"][ib0] + rng.normal(0.0, 0.003, size=nu)
+        qb[7:] = u_b["q_ref"][ib0] + rng.normal(0.0, 0.003, size=nu_b)
 
-        d.qpos[:nq] = qa
-        d.qpos[nq:] = qb
+        d.qpos[:nq_a] = qa
+        d.qpos[nq_a:] = qb
         d.qvel[:] = 0.0
-        d.qvel[0] = v_ref * 0.8
-        d.qvel[u_a["m_single"].nv + 0] = -v_ref * 0.8
-        d.ctrl[:nu] = np.clip(u_a["q_ref"][ia0] + u_a["q_grav_ff"], u_a["lowers"], u_a["uppers"])
-        d.ctrl[nu:] = np.clip(u_a["q_ref"][ib0] + u_a["q_grav_ff"], u_a["lowers"], u_a["uppers"])
+        if svans_mot_b:
+            d.qvel[0] = -v_ref_a * 0.4
+        else:
+            d.qvel[0] = v_ref_a * 0.8
+        d.qvel[nv_a + 0] = -v_ref_b * 0.8
+        d.ctrl[:nu_a] = np.clip(u_a["q_ref"][ia0] + u_a["q_grav_ff"], u_a["lowers"], u_a["uppers"])
+        d.ctrl[nu_a:] = np.clip(u_b["q_ref"][ib0] + u_b["q_grav_ff"], u_b["lowers"], u_b["uppers"])
         mujoco.mj_forward(m, d)
 
         # Kontroll 1: 0 initial A-B-penetration!
@@ -365,10 +503,10 @@ def utvardera_tvakropps_strid_c(
             if (ct1 == 2 and ct2 == 4) or (ct1 == 4 and ct2 == 2):
                 n_init_pen_tot += 1
 
-        phase_a = np.mod(np.array([-math.pi, 0.0]) + 2.0 * math.pi * fas_a + math.pi, 2.0 * math.pi) - math.pi
-        phase_b = np.mod(np.array([-math.pi, 0.0]) + 2.0 * math.pi * fas_b + math.pi, 2.0 * math.pi) - math.pi
-        last_act_a = np.zeros(nu, dtype=np.float64)
-        last_act_b = np.zeros(nu, dtype=np.float64)
+        phase_a = np.mod(u_a["base_phase"] + 2.0 * math.pi * fas_a + math.pi, 2.0 * math.pi) - math.pi
+        phase_b = np.mod(u_b["base_phase"] + 2.0 * math.pi * fas_b + math.pi, 2.0 * math.pi) - math.pi
+        last_act_a = np.zeros(nu_a, dtype=np.float64)
+        last_act_b = np.zeros(nu_b, dtype=np.float64)
         prev_fxy_a = 0.5 * (d.site_xpos[spets_ids, :2] + d.site_xpos[hal_ids, :2])
         glid_a = [[] for _ in spets_ids]
 
@@ -381,7 +519,6 @@ def utvardera_tvakropps_strid_c(
         n_kraftlosa = 0
         tot_sub = 0
         steg = 0
-        nv_s = u_a["m_single"].nv
 
         for s in range(n_steg):
             # Verifiera 0 dolda krafter!
@@ -389,7 +526,7 @@ def utvardera_tvakropps_strid_c(
             if hf > max_hidden_force:
                 max_hidden_force = hf
 
-            # Styr Djur A mot Djur B (ren fysisk muskelstyrning!)
+            # Styr Djur A (ren fysisk muskelstyrning!)
             mat_a = d.xmat[bid_a].reshape(3, 3)
             grav_a = mat_a[2, :]
             lv_a = mat_a.T @ d.qvel[:3]
@@ -397,47 +534,47 @@ def utvardera_tvakropps_strid_c(
             yaw_a = math.atan2(float(mat_a[1, 0]), float(mat_a[0, 0]))
             dx_ab = float(d.xpos[bid_b, 0] - d.xpos[bid_a, 0])
             dy_ab = float(d.xpos[bid_b, 1] - d.xpos[bid_a, 1])
-            yaw_tgt_a = math.atan2(dy_ab, dx_ab)
+            yaw_tgt_a = math.atan2(-dy_ab, -dx_ab) if svans_mot_b else math.atan2(dy_ab, dx_ab)
             yaw_err_a = _wrap_pi(yaw_a - yaw_tgt_a)
+            v_cmd_a = (v_ref_a * 0.55) if svans_mot_b else v_ref_a
             obs_a = np.clip(np.concatenate([
                 grav_a, lv_a * 0.5, av_a * 0.25,
-                d.qpos[7:nq] - u_a["default_pose"], d.qvel[6:nv_s] * 0.2, last_act_a,
+                d.qpos[7:nq_a] - u_a["default_pose"], d.qvel[6:nv_a] * 0.2, last_act_a,
                 np.sin(phase_a), np.cos(phase_a),
-                [v_ref / max(0.5, v_norm), np.clip(yaw_err_a, -0.8, 0.8), 0.0],
+                [v_cmd_a / max(0.5, v_norm_a), np.clip(yaw_err_a, -0.8, 0.8), 0.0],
             ]), -10.0, 10.0)
-            act_a = 0.5 * np.clip(_numpy_policy_infer(params_a, obs_a, o_perm, o_sign, u_a["a_perm"], u_a["a_sign"]), -1.0, 1.0) + 0.5 * last_act_a
+            act_a = 0.5 * np.clip(_numpy_policy_infer(params_a, obs_a, o_perm_a, o_sign_a, u_a["a_perm"], u_a["a_sign"]), -1.0, 1.0) + 0.5 * last_act_a
             last_act_a = act_a
             fas01_a = ((float(phase_a[0]) + math.pi) / (2.0 * math.pi)) % 1.0
-            qb_a = interpolera_q_ref(fas01_a, u_a["q_ref"], u_a["q_ref_mean"], u_a["default_pose"], v_ref, v_ref, np, ramp=1.0).copy()
-            # Aktiv stridsskala på armar nära motståndaren, 0.050 rad på långt håll
+            qb_a = interpolera_q_ref(fas01_a, u_a["q_ref"], u_a["q_ref_mean"], u_a["orig_pose"], v_cmd_a, v_ref_a, np, ramp=1.0).copy()
             dist_ab = math.hypot(dx_ab, dy_ab)
             sc_a_now = scale_a.copy()
             if len(u_a["arm_ids"]) > 0:
                 arm_lim = sk["arm_strid"] if dist_ab < 2.2 else 0.050
                 sc_a_now[u_a["arm_ids"]] = np.minimum(sc_a_now[u_a["arm_ids"]], arm_lim)
-            ctrl_a, _, _, _ = berakna_p0a_styrning(qb_a, u_a["q_grav_ff"], act_a, sc_a_now, u_a["lowers"], u_a["uppers"], fas01_a, 0.0, yaw_err_a, grav_a, v_ref, u_a["p0a_idx"], np, ar_fyrbent=False)
-            d.ctrl[:nu] = np.clip(ctrl_a, u_a["lowers"], u_a["uppers"])
+            ctrl_a, _, _, _ = berakna_p0a_styrning(qb_a, u_a["q_grav_ff"], act_a, sc_a_now, u_a["lowers"], u_a["uppers"], fas01_a, 0.0, yaw_err_a, grav_a, v_cmd_a, u_a["p0a_idx"], np, ar_fyrbent=u_a["ar_fyrbent"])
+            d.ctrl[:nu_a] = np.clip(ctrl_a, u_a["lowers"], u_a["uppers"])
 
             # Styr Djur B (egen riktig fryst gångpolicy mot A!)
             mat_b = d.xmat[bid_b].reshape(3, 3)
             grav_b = mat_b[2, :]
-            lv_b = mat_b.T @ d.qvel[nv_s:nv_s + 3]
-            av_b = d.qvel[nv_s + 3:nv_s + 6]
+            lv_b = mat_b.T @ d.qvel[nv_a:nv_a + 3]
+            av_b = d.qvel[nv_a + 3:nv_a + 6]
             yaw_b = math.atan2(float(mat_b[1, 0]), float(mat_b[0, 0]))
             yaw_tgt_b = math.atan2(-dy_ab, -dx_ab)
             yaw_err_b = _wrap_pi(yaw_b - yaw_tgt_b)
             obs_b = np.clip(np.concatenate([
                 grav_b, lv_b * 0.5, av_b * 0.25,
-                d.qpos[nq + 7:] - u_a["default_pose"], d.qvel[nv_s + 6:] * 0.2, last_act_b,
+                d.qpos[nq_a + 7:] - u_b["default_pose"], d.qvel[nv_a + 6:] * 0.2, last_act_b,
                 np.sin(phase_b), np.cos(phase_b),
-                [v_ref / max(0.5, v_norm), np.clip(yaw_err_b, -0.8, 0.8), 0.0],
+                [v_ref_b / max(0.5, v_norm_b), np.clip(yaw_err_b, -0.8, 0.8), 0.0],
             ]), -10.0, 10.0)
-            act_b = 0.5 * np.clip(_numpy_policy_infer(params_b, obs_b, o_perm, o_sign, u_a["a_perm"], u_a["a_sign"]), -1.0, 1.0) + 0.5 * last_act_b
+            act_b = 0.5 * np.clip(_numpy_policy_infer(params_b, obs_b, o_perm_b, o_sign_b, u_b["a_perm"], u_b["a_sign"]), -1.0, 1.0) + 0.5 * last_act_b
             last_act_b = act_b
             fas01_b = ((float(phase_b[0]) + math.pi) / (2.0 * math.pi)) % 1.0
-            qb_b = interpolera_q_ref(fas01_b, u_a["q_ref"], u_a["q_ref_mean"], u_a["default_pose"], v_ref, v_ref, np, ramp=1.0).copy()
-            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, u_a["q_grav_ff"], act_b, scale_b, u_a["lowers"], u_a["uppers"], fas01_b, 0.0, yaw_err_b, grav_b, v_ref, u_a["p0a_idx"], np, ar_fyrbent=False)
-            d.ctrl[nu:] = np.clip(ctrl_b, u_a["lowers"], u_a["uppers"])
+            qb_b = interpolera_q_ref(fas01_b, u_b["q_ref"], u_b["q_ref_mean"], u_b["orig_pose"], v_ref_b, v_ref_b, np, ramp=1.0).copy()
+            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, u_b["q_grav_ff"], act_b, scale_b, u_b["lowers"], u_b["uppers"], fas01_b, 0.0, yaw_err_b, grav_b, v_ref_b, u_b["p0a_idx"], np, ar_fyrbent=u_b["ar_fyrbent"])
+            d.ctrl[nu_a:] = np.clip(ctrl_b, u_b["lowers"], u_b["uppers"])
 
             for _ in range(substeps):
                 mujoco.mj_step(m, d)
@@ -491,9 +628,10 @@ def utvardera_tvakropps_strid_c(
                     if float(fz_a[fi]) <= kontakt_m:
                         glid_a[fi].append(float(fv_a[fi]))
 
-            freq = float(berakna_fas_frekvensskala(v_ref, v_ref, np)) / max(0.3, ref_cykel)
-            phase_a = np.mod(phase_a + 2.0 * math.pi * dt * freq + math.pi, 2.0 * math.pi) - math.pi
-            phase_b = np.mod(phase_b + 2.0 * math.pi * dt * freq + math.pi, 2.0 * math.pi) - math.pi
+            freq_a = float(berakna_fas_frekvensskala(v_cmd_a, v_ref_a, np)) / max(0.3, ref_cykel_a)
+            freq_b = float(berakna_fas_frekvensskala(v_ref_b, v_ref_b, np)) / max(0.3, ref_cykel_b)
+            phase_a = np.mod(phase_a + 2.0 * math.pi * dt * freq_a + math.pi, 2.0 * math.pi) - math.pi
+            phase_b = np.mod(phase_b + 2.0 * math.pi * dt * freq_b + math.pi, 2.0 * math.pi) - math.pi
 
             mat_a2 = d.xmat[bid_a].reshape(3, 3)
             huv_z_a = float(d.site_xpos[huv_sid_a, 2]) if huv_sid_a >= 0 else float(d.xpos[bid_a, 2])
@@ -528,7 +666,7 @@ def utvardera_tvakropps_strid_c(
     }
 
 
-def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Path, ws_a_path: pathlib.Path, ws_b_path: pathlib.Path):
+def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: pathlib.Path, ws_a_path: pathlib.Path, ws_b_path: pathlib.Path):
     """100 % fuskfri MJX/Warp tvåkroppars PPO-träning (nmocap=0, 0 dolda krafter, 0 dv_krock).
     Djur A tränas med PPO; Djur B styrs i varje steg av sin egen frysta gångpolicy!
     """
@@ -543,23 +681,30 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
     from mujoco_playground._src import wrapper as pg_wrapper
     import colab_trana_alt4890_trex_p0_omg2 as sym_p0
 
-    nu = u_a["m_single"].nu
-    nq = u_a["m_single"].nq
-    nv = u_a["m_single"].nv
-    o_perm_np, o_sign_np = _bygg_obs_spegel(nu, u_a["a_perm"], u_a["a_sign"])
-    a_perm_np, a_sign_np = u_a["a_perm"], u_a["a_sign"]
-    obs_dim = int(len(o_perm_np))
+    nu_a, nq_a, nv_a = u_a["nu"], u_a["nq"], u_a["nv"]
+    nu_b, nq_b, nv_b = u_b["nu"], u_b["nq"], u_b["nv"]
+    o_perm_a, o_sign_a = _bygg_obs_spegel(nu_a, u_a["a_perm"], u_a["a_sign"], n_fot=u_a["n_fot"])
+    o_perm_b, o_sign_b = _bygg_obs_spegel(nu_b, u_b["a_perm"], u_b["a_sign"], n_fot=u_b["n_fot"])
+    obs_dim_a, obs_dim_b = int(len(o_perm_a)), int(len(o_perm_b))
 
-    make_networks = functools.partial(
+    make_networks_a = functools.partial(
         sym_p0.make_symmetric_ppo_networks,
-        o_perm=o_perm_np, o_sign=o_sign_np, a_perm=a_perm_np, a_sign=a_sign_np,
+        o_perm=o_perm_a, o_sign=o_sign_a, a_perm=u_a["a_perm"], a_sign=u_a["a_sign"],
+        policy_hidden_layer_sizes=(256, 256, 128),
+        value_hidden_layer_sizes=(256, 256, 128),
+    )
+    make_networks_b = functools.partial(
+        sym_p0.make_symmetric_ppo_networks,
+        o_perm=o_perm_b, o_sign=o_sign_b, a_perm=u_b["a_perm"], a_sign=u_b["a_sign"],
         policy_hidden_layer_sizes=(256, 256, 128),
         value_hidden_layer_sizes=(256, 256, 128),
     )
     p_ws_a = pickle.load(open(ws_a_path, "rb"))
     p_ws_b = pickle.load(open(ws_b_path, "rb"))
-    net_b = make_networks(obs_dim, nu, preprocess_observations_fn=running_statistics.normalize)
+    net_b = make_networks_b(obs_dim_b, nu_b, preprocess_observations_fn=running_statistics.normalize)
     inf_b_fn = ppo_networks.make_inference_fn(net_b)(p_ws_b, deterministic=True)
+    svans_mot_b = bool(rcfg.get("svans_mot_b", False))
+    extra_dist = float(rcfg.get("start_extra_m", 0.0))
 
     class TvakroppsFysiskStridEnv(mjx_env.MjxEnv):
         def __init__(self, cfg):
@@ -573,30 +718,52 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
             self._njmax = int(cfg.njmax)
             self._bid_a = 1
             self._bid_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_backen"))
-            self._huv_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "huvud"))
-            self._huv_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_huvud"))
+            self._vapen_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "svans_spets" if svans_mot_b else "huvud"))
+            self._mal_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_huvud"))
             self._huv_sid_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, "huvud_spets"))
             if self._huv_sid_a < 0:
                 self._huv_sid_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, "huvud"))
             self._spets_ids = jp.array([mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, s) for s in u_a["map_doc"]["fot_sites"] if s.endswith("_spets")], dtype=jp.int32)
             self._hal_ids = jp.array([mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, s) for s in u_a["map_doc"]["fot_sites"] if s.endswith("_hal")], dtype=jp.int32)
-            self._q0 = jp.array(u_a["q0"], dtype=jp.float32)
-            self._default_pose = jp.array(u_a["default_pose"], dtype=jp.float32)
-            self._grav_ff = jp.array(u_a["q_grav_ff"], dtype=jp.float32)
-            self._lowers = jp.array(u_a["lowers"], dtype=jp.float32)
-            self._uppers = jp.array(u_a["uppers"], dtype=jp.float32)
-            self._q_ref = jp.array(u_a["q_ref"], dtype=jp.float32)
-            self._q_ref_mean = jp.array(u_a["q_ref_mean"], dtype=jp.float32)
-            self._z_start = jp.array(u_a["z_start"], dtype=jp.float32)
-            self._v_ref = float(u_a["v_ref"])
-            self._v_norm = float(u_a["sp"]["cmd_v_norm"])
-            self._ref_cykel = float(u_a["cykel_s"])
+            # Djur A data
+            self._q0_a = jp.array(u_a["q0"], dtype=jp.float32)
+            self._orig_a = jp.array(u_a["orig_pose"], dtype=jp.float32)
+            self._def_a = jp.array(u_a["default_pose"], dtype=jp.float32)
+            self._gff_a = jp.array(u_a["q_grav_ff"], dtype=jp.float32)
+            self._lo_a = jp.array(u_a["lowers"], dtype=jp.float32)
+            self._hi_a = jp.array(u_a["uppers"], dtype=jp.float32)
+            self._qref_a = jp.array(u_a["q_ref"], dtype=jp.float32)
+            self._qrefm_a = jp.array(u_a["q_ref_mean"], dtype=jp.float32)
+            self._zst_a = jp.array(u_a["z_start"], dtype=jp.float32)
+            self._bph_a = jp.array(u_a["base_phase"], dtype=jp.float32)
+            self._vref_a = float(u_a["v_ref"])
+            self._vcmd_a = float(u_a["v_ref"] * 0.55) if svans_mot_b else float(u_a["v_ref"])
+            self._vnorm_a = float(u_a["sp"]["cmd_v_norm"])
+            self._cyk_a = float(u_a["cykel_s"])
+            self._p0a_a = u_a["p0a_idx"]
+            self._fyr_a = bool(u_a["ar_fyrbent"])
+            # Djur B data
+            self._q0_b = jp.array(u_b["q0"], dtype=jp.float32)
+            self._orig_b = jp.array(u_b["orig_pose"], dtype=jp.float32)
+            self._def_b = jp.array(u_b["default_pose"], dtype=jp.float32)
+            self._gff_b = jp.array(u_b["q_grav_ff"], dtype=jp.float32)
+            self._lo_b = jp.array(u_b["lowers"], dtype=jp.float32)
+            self._hi_b = jp.array(u_b["uppers"], dtype=jp.float32)
+            self._qref_b = jp.array(u_b["q_ref"], dtype=jp.float32)
+            self._qrefm_b = jp.array(u_b["q_ref_mean"], dtype=jp.float32)
+            self._zst_b = jp.array(u_b["z_start"], dtype=jp.float32)
+            self._bph_b = jp.array(u_b["base_phase"], dtype=jp.float32)
+            self._vref_b = float(u_b["v_ref"])
+            self._vnorm_b = float(u_b["sp"]["cmd_v_norm"])
+            self._cyk_b = float(u_b["cykel_s"])
+            self._p0a_b = u_b["p0a_idx"]
+            self._fyr_b = bool(u_b["ar_fyrbent"])
+
             self._hoft_m = float(u_a["hoft_m"])
             self._hoft_z_ref = float(u_a["hoft_z_ref"])
             self._huv_z_ref = float(u_a["huv_z_ref"])
             self._kontakt_z = float(max(0.0035, 0.003 * self._hoft_m))
-            self._start_x_b = float(self._mj_model.body_pos[self._bid_b, 0])
-            self._p0a_idx = u_a["p0a_idx"]
+            self._start_x_b = float(self._mj_model.body_pos[self._bid_b, 0]) + extra_dist
             self._roll = str(rcfg["roll"])
             sk = rcfg["skalor"]
             sc_a = u_a["act_scale"].copy()
@@ -606,10 +773,11 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
                 elif "huvud_" in nm and "_roll" in nm: sc_a[i] = min(sc_a[i], sk["huvud_roll"])
                 elif "huvud_" in nm: sc_a[i] = min(sc_a[i], sk["huvud"])
                 elif "kake" in nm: sc_a[i] = min(sc_a[i], sk["kake"])
+                elif "svans_" in nm and "svans" in sk: sc_a[i] = max(sc_a[i], sk["svans"])
             self._scale_a_strid = jp.array(sc_a, dtype=jp.float32)
-            sc_b = u_a["act_scale"].copy()
-            if len(u_a["arm_ids"]) > 0:
-                sc_b[u_a["arm_ids"]] = np.minimum(sc_b[u_a["arm_ids"]], 0.050)
+            sc_b = u_b["act_scale"].copy()
+            if len(u_b["arm_ids"]) > 0:
+                sc_b[u_b["arm_ids"]] = np.minimum(sc_b[u_b["arm_ids"]], 0.050)
             self._scale_b = jp.array(sc_b, dtype=jp.float32)
             self._arm_ids = jp.array(u_a["arm_ids"], dtype=jp.int32) if len(u_a["arm_ids"]) > 0 else None
             self._arm_strid_lim = float(sk["arm_strid"])
@@ -617,61 +785,84 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
         @property
         def xml_path(self) -> str: return str(xml_par)
         @property
-        def action_size(self) -> int: return int(nu)
+        def action_size(self) -> int: return int(nu_a)
         @property
         def mj_model(self) -> mujoco.MjModel: return self._mj_model
         @property
         def mjx_model(self) -> mjx.Model: return self._mjx_model
 
-        def _make_obs(self, data, body_id, q_off, v_off, last_act, phase, target_xy):
-            mat = data.xmat[body_id].reshape(3, 3)
+        def _make_obs_a(self, data, last_act, phase):
+            mat = data.xmat[self._bid_a].reshape(3, 3)
             grav = mat[2, :]
-            lv = mat.T @ data.qvel[v_off:v_off + 3]
-            av = data.qvel[v_off + 3:v_off + 6]
+            lv = mat.T @ data.qvel[:3]
+            av = data.qvel[3:6]
             yaw = jp.arctan2(mat[1, 0], mat[0, 0])
-            dxy = target_xy - data.xpos[body_id, :2]
-            yaw_tgt = jp.arctan2(dxy[1], dxy[0])
+            dxy = data.xpos[self._bid_b, :2] - data.xpos[self._bid_a, :2]
+            yaw_tgt = jp.arctan2(-dxy[1], -dxy[0]) if svans_mot_b else jp.arctan2(dxy[1], dxy[0])
             yaw_err = jp.mod(yaw - yaw_tgt + jp.pi, 2.0 * jp.pi) - jp.pi
-            q_rel = data.qpos[q_off + 7:q_off + nq] - self._default_pose
-            qd = data.qvel[v_off + 6:v_off + nv] * 0.2
+            q_rel = data.qpos[7:nq_a] - self._def_a
+            qd = data.qvel[6:nv_a] * 0.2
             obs = jp.concatenate([
                 grav, lv * 0.5, av * 0.25, q_rel, qd, last_act,
                 jp.sin(phase), jp.cos(phase),
-                jp.array([self._v_ref / max(0.5, self._v_norm), jp.clip(yaw_err, -0.8, 0.8), 0.0]),
+                jp.array([self._vcmd_a / max(0.5, self._vnorm_a), jp.clip(yaw_err, -0.8, 0.8), 0.0]),
+            ])
+            return jp.clip(jp.nan_to_num(obs, nan=0.0, posinf=10.0, neginf=-10.0), -10.0, 10.0), yaw_err, grav, lv
+
+        def _make_obs_b(self, data, last_act, phase):
+            mat = data.xmat[self._bid_b].reshape(3, 3)
+            grav = mat[2, :]
+            lv = mat.T @ data.qvel[nv_a:nv_a + 3]
+            av = data.qvel[nv_a + 3:nv_a + 6]
+            yaw = jp.arctan2(mat[1, 0], mat[0, 0])
+            dxy = data.xpos[self._bid_a, :2] - data.xpos[self._bid_b, :2]
+            yaw_tgt = jp.arctan2(dxy[1], dxy[0])
+            yaw_err = jp.mod(yaw - yaw_tgt + jp.pi, 2.0 * jp.pi) - jp.pi
+            q_rel = data.qpos[nq_a + 7:] - self._def_b
+            qd = data.qvel[nv_a + 6:] * 0.2
+            obs = jp.concatenate([
+                grav, lv * 0.5, av * 0.25, q_rel, qd, last_act,
+                jp.sin(phase), jp.cos(phase),
+                jp.array([self._vref_b / max(0.5, self._vnorm_b), jp.clip(yaw_err, -0.8, 0.8), 0.0]),
             ])
             return jp.clip(jp.nan_to_num(obs, nan=0.0, posinf=10.0, neginf=-10.0), -10.0, 10.0), yaw_err, grav, lv
 
         def reset(self, rng):
             rng, ka, kb, kx, ky, kna, knb = jax.random.split(rng, 7)
-            ia0 = jax.random.randint(ka, (), 0, self._q_ref.shape[0])
-            ib0 = jax.random.randint(kb, (), 0, self._q_ref.shape[0])
-            qa = self._q0.at[2].set(self._z_start[ia0])
-            qa = qa.at[7:].set(self._q_ref[ia0] + jax.random.normal(kna, (nu,)) * 0.003)
+            ia0 = jax.random.randint(ka, (), 0, self._qref_a.shape[0])
+            ib0 = jax.random.randint(kb, (), 0, self._qref_b.shape[0])
+            qa = self._q0_a.at[2].set(self._zst_a[ia0])
+            if svans_mot_b:
+                ang = math.radians(155.0)
+                cw, sz = math.cos(0.5 * ang), math.sin(0.5 * ang)
+                w0, x0, y0, z0 = qa[3], qa[4], qa[5], qa[6]
+                qa = qa.at[3:7].set(jp.array([cw * w0 - sz * z0, cw * x0 - sz * y0, cw * y0 + sz * x0, cw * z0 + sz * w0]))
+            qa = qa.at[7:].set(self._qref_a[ia0] + jax.random.normal(kna, (nu_a,)) * 0.003)
             xb = self._start_x_b + jax.random.uniform(kx, (), minval=-0.10, maxval=0.35)
             yb = jax.random.uniform(ky, (), minval=-0.20, maxval=0.20)
-            qb = self._q0.at[0].set(xb).at[1].set(yb).at[2].set(self._z_start[ib0])
-            # 180° Z-rotation: [0, 0, 0, 1] * [w, x, y, z] = [-z, -y, x, w]
+            qb = self._q0_b.at[0].set(xb).at[1].set(yb).at[2].set(self._zst_b[ib0])
             w0, x0, y0, z0 = qb[3], qb[4], qb[5], qb[6]
             qb = qb.at[3:7].set(jp.array([-z0, -y0, x0, w0]))
-            qb = qb.at[7:].set(self._q_ref[ib0] + jax.random.normal(knb, (nu,)) * 0.003)
+            qb = qb.at[7:].set(self._qref_b[ib0] + jax.random.normal(knb, (nu_b,)) * 0.003)
             qpos = jp.concatenate([qa, qb])
-            qvel = jp.zeros(2 * nv, dtype=jp.float32)
-            qvel = qvel.at[0].set(self._v_ref * 0.8).at[nv].set(-self._v_ref * 0.8)
-            ca = jp.clip(self._q_ref[ia0] + self._grav_ff, self._lowers, self._uppers)
-            cb = jp.clip(self._q_ref[ib0] + self._grav_ff, self._lowers, self._uppers)
+            qvel = jp.zeros(nv_a + nv_b, dtype=jp.float32)
+            vx_a0 = (-self._vref_a * 0.4) if svans_mot_b else (self._vref_a * 0.8)
+            qvel = qvel.at[0].set(vx_a0).at[nv_a].set(-self._vref_b * 0.8)
+            ca = jp.clip(self._qref_a[ia0] + self._gff_a, self._lo_a, self._hi_a)
+            cb = jp.clip(self._qref_b[ib0] + self._gff_b, self._lo_b, self._hi_b)
             ctrl = jp.concatenate([ca, cb])
             data = mjx_env.init(self.mjx_model, qpos=qpos, qvel=qvel, ctrl=ctrl, naconmax=self._naconmax, njmax=self._njmax)
-            fas_a = ia0.astype(jp.float32) / float(self._q_ref.shape[0])
-            fas_b = ib0.astype(jp.float32) / float(self._q_ref.shape[0])
-            phase_a = jp.mod(jp.array([-jp.pi, 0.0]) + 2.0 * jp.pi * fas_a + jp.pi, 2.0 * jp.pi) - jp.pi
-            phase_b = jp.mod(jp.array([-jp.pi, 0.0]) + 2.0 * jp.pi * fas_b + jp.pi, 2.0 * jp.pi) - jp.pi
+            fas_a = ia0.astype(jp.float32) / float(self._qref_a.shape[0])
+            fas_b = ib0.astype(jp.float32) / float(self._qref_b.shape[0])
+            phase_a = jp.mod(self._bph_a + 2.0 * jp.pi * fas_a + jp.pi, 2.0 * jp.pi) - jp.pi
+            phase_b = jp.mod(self._bph_b + 2.0 * jp.pi * fas_b + jp.pi, 2.0 * jp.pi) - jp.pi
             fxy_a = 0.5 * (data.site_xpos[self._spets_ids, :2] + data.site_xpos[self._hal_ids, :2])
             info = {
                 "rng": rng, "step": jp.int32(0),
-                "last_act_a": jp.zeros(nu), "last_act_b": jp.zeros(nu),
+                "last_act_a": jp.zeros(nu_a), "last_act_b": jp.zeros(nu_b),
                 "phase_a": phase_a, "phase_b": phase_b, "prev_fxy_a": fxy_a,
             }
-            obs_a, _, _, _ = self._make_obs(data, self._bid_a, 0, 0, info["last_act_a"], phase_a, data.xpos[self._bid_b, :2])
+            obs_a, _, _, _ = self._make_obs_a(data, info["last_act_a"], phase_a)
             return mjx_env.State(data, obs_a, jp.zeros(()), jp.zeros(()), {}, info)
 
         def step(self, state, action):
@@ -679,30 +870,30 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
             data = state.data
             # 1. Styrning Djur A (tränbar PPO-policy)
             act_a = 0.5 * jp.clip(action, -1.0, 1.0) + 0.5 * state.info["last_act_a"]
-            _, yaw_err_a, grav_a, _ = self._make_obs(data, self._bid_a, 0, 0, state.info["last_act_a"], state.info["phase_a"], data.xpos[self._bid_b, :2])
+            _, yaw_err_a, grav_a, _ = self._make_obs_a(data, state.info["last_act_a"], state.info["phase_a"])
             fas01_a = jp.mod((state.info["phase_a"][0] + jp.pi) / (2.0 * jp.pi), 1.0)
-            qb_a = interpolera_q_ref(fas01_a, self._q_ref, self._q_ref_mean, self._default_pose, self._v_ref, self._v_ref, jp, ramp=1.0)
+            qb_a = interpolera_q_ref(fas01_a, self._qref_a, self._qrefm_a, self._orig_a, self._vcmd_a, self._vref_a, jp, ramp=1.0)
             dist_ab = jp.linalg.norm(data.xpos[self._bid_b, :2] - data.xpos[self._bid_a, :2])
             sc_a = self._scale_a_strid
             if self._arm_ids is not None:
                 arm_lim = jp.where(dist_ab < 2.2, self._arm_strid_lim, 0.050)
                 sc_a = sc_a.at[self._arm_ids].set(jp.minimum(sc_a[self._arm_ids], arm_lim))
-            ctrl_a, _, _, _ = berakna_p0a_styrning(qb_a, self._grav_ff, act_a, sc_a, self._lowers, self._uppers, fas01_a, 0.0, yaw_err_a, grav_a, self._v_ref, self._p0a_idx, jp, ar_fyrbent=False)
-            ctrl_a = jp.clip(ctrl_a, self._lowers, self._uppers)
+            ctrl_a, _, _, _ = berakna_p0a_styrning(qb_a, self._gff_a, act_a, sc_a, self._lo_a, self._hi_a, fas01_a, 0.0, yaw_err_a, grav_a, self._vcmd_a, self._p0a_a, jp, ar_fyrbent=self._fyr_a)
+            ctrl_a = jp.clip(ctrl_a, self._lo_a, self._hi_a)
 
             # 2. Styrning Djur B (fryst äkta gångpolicy — 0 fusk!)
-            obs_b, yaw_err_b, grav_b, _ = self._make_obs(data, self._bid_b, nq, nv, state.info["last_act_b"], state.info["phase_b"], data.xpos[self._bid_a, :2])
+            obs_b, yaw_err_b, grav_b, _ = self._make_obs_b(data, state.info["last_act_b"], state.info["phase_b"])
             act_b_raw, _ = inf_b_fn(obs_b, kb_inf)
             act_b = 0.5 * jp.clip(act_b_raw, -1.0, 1.0) + 0.5 * state.info["last_act_b"]
             fas01_b = jp.mod((state.info["phase_b"][0] + jp.pi) / (2.0 * jp.pi), 1.0)
-            qb_b = interpolera_q_ref(fas01_b, self._q_ref, self._q_ref_mean, self._default_pose, self._v_ref, self._v_ref, jp, ramp=1.0)
-            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, self._grav_ff, act_b, self._scale_b, self._lowers, self._uppers, fas01_b, 0.0, yaw_err_b, grav_b, self._v_ref, self._p0a_idx, jp, ar_fyrbent=False)
-            ctrl_b = jp.clip(ctrl_b, self._lowers, self._uppers)
+            qb_b = interpolera_q_ref(fas01_b, self._qref_b, self._qrefm_b, self._orig_b, self._vref_b, self._vref_b, jp, ramp=1.0)
+            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, self._gff_b, act_b, self._scale_b, self._lo_b, self._hi_b, fas01_b, 0.0, yaw_err_b, grav_b, self._vref_b, self._p0a_b, jp, ar_fyrbent=self._fyr_b)
+            ctrl_b = jp.clip(ctrl_b, self._lo_b, self._hi_b)
 
             data_ny = mjx_env.step(self.mjx_model, data, jp.concatenate([ctrl_a, ctrl_b]), self.n_substeps)
 
-            # 3. Fysisk belöning för Djur A (balans + fotgrepp + äkta huvud-/vapennärkontakt & rekylkontroll)
-            obs_a_ny, yaw_err_ny, grav_ny, lv_ny = self._make_obs(data_ny, self._bid_a, 0, 0, act_a, state.info["phase_a"], data_ny.xpos[self._bid_b, :2])
+            # 3. Fysisk belöning för Djur A (balans + fotgrepp + äkta vapennärkontakt & rekylkontroll)
+            obs_a_ny, yaw_err_ny, grav_ny, lv_ny = self._make_obs_a(data_ny, act_a, state.info["phase_a"])
             huv_z_a = data_ny.site_xpos[self._huv_sid_a, 2] if self._huv_sid_a >= 0 else data_ny.xpos[self._bid_a, 2]
             fz_a = jp.minimum(data_ny.site_xpos[self._spets_ids, 2], data_ny.site_xpos[self._hal_ids, 2])
             fxy_a = 0.5 * (data_ny.site_xpos[self._spets_ids, :2] + data_ny.site_xpos[self._hal_ids, :2])
@@ -714,11 +905,9 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
             r_bal = 14.0 * jp.exp(-(jp.square(grav_ny[0]) + 2.5 * jp.square(grav_ny[1])) / 0.08)
             r_hojd = 8.0 * jp.exp(-jp.square((data_ny.xpos[self._bid_a, 2] - self._hoft_z_ref) / max(0.2, self._hoft_m)) / 0.06)
             r_yaw = 10.0 * jp.exp(-jp.square(yaw_err_ny) / 0.15)
-            # Avstånd mellan vapen (huvud A) och mål (huvud B)
-            d_huv = jp.linalg.norm(data_ny.xpos[self._huv_a] - data_ny.xpos[self._huv_b])
-            r_narm = 16.0 * jp.exp(-jp.square(jp.maximum(0.0, d_huv - 0.35)) / 1.8)
-            # Bonus för aktiv framåtrörelse mot B tills kontakt + mild stötupptagning
-            r_fart = 8.0 * jp.exp(-jp.square((lv_ny[0] - self._v_ref) / max(0.4, 0.4 * self._v_ref)))
+            d_vap = jp.linalg.norm(data_ny.xpos[self._vapen_a] - data_ny.xpos[self._mal_b])
+            r_narm = 16.0 * jp.exp(-jp.square(jp.maximum(0.0, d_vap - 0.40)) / 2.2)
+            r_fart = 8.0 * jp.exp(-jp.square((lv_ny[0] - self._vcmd_a) / max(0.4, 0.4 * self._vref_a)))
             r_mjuk = 4.0 * jp.mean(jp.square(act_a - state.info["last_act_a"]))
             net = r_bal + r_hojd + r_yaw + r_narm + r_fart - r_slip - r_mjuk
             pos_sum = 5.0 * jp.logaddexp(0.0, net / 5.0)
@@ -728,15 +917,15 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
                 | (grav_ny[2] < 0.65)
                 | (huv_z_a < 0.35 * self._huv_z_ref)
                 | jp.any(jp.isnan(data_ny.qpos))
-                | (jp.max(jp.abs(data_ny.qvel[:nv])) > 80.0)
+                | (jp.max(jp.abs(data_ny.qvel[:nv_a])) > 80.0)
             )
             done = fallen.astype(jp.float32)
             reward = jp.where(jp.isnan(pos_sum), -5.0, jp.clip((1.0 - done) * (pos_sum * self.dt) - 5.0 * done, -5.0, 5.0))
 
-            freq = float(berakna_fas_frekvensskala(self._v_ref, self._v_ref, np)) / max(0.3, self._ref_cykel)
-            dphi = 2.0 * jp.pi * self.dt * freq
-            phase_a_ny = jp.mod(state.info["phase_a"] + dphi + jp.pi, 2.0 * jp.pi) - jp.pi
-            phase_b_ny = jp.mod(state.info["phase_b"] + dphi + jp.pi, 2.0 * jp.pi) - jp.pi
+            freq_a = float(berakna_fas_frekvensskala(self._vcmd_a, self._vref_a, np)) / max(0.3, self._cyk_a)
+            freq_b = float(berakna_fas_frekvensskala(self._vref_b, self._vref_b, np)) / max(0.3, self._cyk_b)
+            phase_a_ny = jp.mod(state.info["phase_a"] + 2.0 * jp.pi * self.dt * freq_a + jp.pi, 2.0 * jp.pi) - jp.pi
+            phase_b_ny = jp.mod(state.info["phase_b"] + 2.0 * jp.pi * self.dt * freq_b + jp.pi, 2.0 * jp.pi) - jp.pi
             info_ny = {
                 "rng": rng, "step": state.info["step"] + 1,
                 "last_act_a": act_a, "last_act_b": act_b,
@@ -776,10 +965,10 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
     wrap_fn = functools.partial(pg_wrapper.wrap_for_brax_training, full_reset=True)
     _, params_final, _ = brax_ppo.train(
         environment=env, eval_env=eval_env, wrap_env_fn=wrap_fn,
-        num_timesteps=args.timesteps, num_evals=args.num_evals, reward_scaling=1.0, episode_length=250,
+        num_timesteps=args.timesteps, num_evals=args.num_evals, reward_scaling=1.0, episode_length=300,
         normalize_observations=True, action_repeat=1, unroll_length=20, num_minibatches=32,
         num_updates_per_batch=4, discounting=0.99, learning_rate=args.lr, entropy_cost=args.ent,
-        num_envs=args.num_envs, batch_size=256, network_factory=make_networks,
+        num_envs=args.num_envs, batch_size=256, network_factory=make_networks_a,
         progress_fn=progress, policy_params_fn=save_ckpt,
         restore_params=p_ws_a, restore_value_fn=False, seed=args.seed,
     )
@@ -792,8 +981,8 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, xml_par: pathlib.Pat
     for et, pkl_p in [("ws0", ws_a_path), ("best", out_best), ("last", out_last)]:
         if not pkl_p.is_file(): continue
         pa = pickle.load(open(pkl_p, "rb"))
-        r2 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, pa, p_ws_b, n_prov=10, sim_dt_override=0.002)
-        r1 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, pa, p_ws_b, n_prov=2, sim_dt_override=0.001)
+        r2 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, u_b, pa, p_ws_b, n_prov=10, sim_dt_override=0.002)
+        r1 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, u_b, pa, p_ws_b, n_prov=2, sim_dt_override=0.001)
         r2["konvergens_dt001"] = {"up": r1["n_uppratt"], "n": r1["n_prov"], "vapen_imp": r1["medel_impuls_vapen_ns"], "p90": r1["medel_p90_a"]}
         utfall[et] = r2
         print(
@@ -826,14 +1015,17 @@ def main():
 
     rcfg = VAG2_ROLLER[args.art]
     u_a = _ladda_enkelt_artunderlag(args.art, rcfg["pkg"], rcfg["spec"])
+    art_b = rcfg.get("art_b", args.art)
+    u_b = u_a if art_b == args.art else _ladda_enkelt_artunderlag(art_b, rcfg.get("pkg_b", rcfg["pkg"]), rcfg.get("spec_b", rcfg["spec"]))
     ws_a = pathlib.Path(args.ws_dir) / rcfg["ws_a"]
     ws_b = pathlib.Path(args.ws_dir) / rcfg["ws_b"]
     xml_par = DIR / "xml" / rcfg["xml_par"]
 
     if args.torrprov_c:
-        params = _ladda_pkl_numpy(ws_a)
-        r2 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, params, params, n_prov=args.n_prov, sim_dt_override=0.002)
-        r1 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, params, params, n_prov=1, sim_dt_override=0.001)
+        pa = _ladda_pkl_numpy(ws_a)
+        pb = pa if ws_b == ws_a else _ladda_pkl_numpy(ws_b)
+        r2 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, u_b, pa, pb, n_prov=args.n_prov, sim_dt_override=0.002)
+        r1 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, u_b, pa, pb, n_prov=1, sim_dt_override=0.001)
         print(
             f"[FYSISK TVÅKROPP C-BASLINJE {args.art}] nmocap={r2['nmocap']} init_pen={r2['n_init_pen']} "
             f"dold_kraft={r2['max_hidden_force']} nan={r2['n_nan_bad']} | "
@@ -843,7 +1035,7 @@ def main():
         )
         assert r2["nmocap"] == 0 and r2["n_init_pen"] == 0 and r2["max_hidden_force"] == 0.0 and r2["n_nan_bad"] == 0
     else:
-        _kor_mjx_tvakropps_traning(args, rcfg, u_a, xml_par, ws_a, ws_b)
+        _kor_mjx_tvakropps_traning(args, rcfg, u_a, u_b, xml_par, ws_a, ws_b)
 
 
 if __name__ == "__main__":

@@ -238,7 +238,9 @@ def kor_utvardering_p0ef(
         tel_rader = []
         klipp_hist = []
         imp_v_hist, imp_h_hist = [], []
+        imp_fv_hist, imp_fh_hist = [], []
         stodk_v_hist, stodk_h_hist = [], []
+        stodk_fv_hist, stodk_fh_hist = [], []
         fz_peak_n = 0.0
         n_kraftlosa = 0
         max_fot_roll_rad = 0.0
@@ -303,19 +305,24 @@ def kor_utvardering_p0ef(
 
             imp_v_steg = 0.0
             imp_h_steg = 0.0
+            imp_fv_steg = 0.0
+            imp_fh_steg = 0.0
             fz_v_sum = 0.0
             fz_h_sum = 0.0
+            fz_fv_sum = 0.0
+            fz_fh_sum = 0.0
             for _ in range(substeps):
                 mujoco.mj_step(m, d)
                 fz_v_sub = 0.0
                 fz_h_sub = 0.0
-                fz_fram_sub = 0.0
+                fz_fv_sub = 0.0
+                fz_fh_sub = 0.0
                 for ci in range(d.ncon):
                     con = d.contact[ci]
                     b1, b2 = int(m.geom_bodyid[con.geom1]), int(m.geom_bodyid[con.geom2])
                     if b1 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h) or b2 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h):
                         mujoco.mj_contactForce(m, d, ci, cf)
-                        # P0-E + Alt 6218: transformera kontaktkraft till världens Z på samtliga fötter (2 eller 4)
+                        # P0-E + Alt 6218 + Astra 2.1: transformera kontaktkraft till världens Z per fot (2 eller 4 fötter)
                         f_world = con.frame.reshape(3, 3).T @ cf[:3]
                         if b2 == bid_fv:
                             fz_v_sub += max(0.0, float(f_world[2]))
@@ -326,20 +333,24 @@ def kor_utvardering_p0ef(
                         elif b1 == bid_fh:
                             fz_h_sub += max(0.0, float(-f_world[2]))
                         if bid_fram_v >= 0 and b2 == bid_fram_v:
-                            fz_fram_sub += max(0.0, float(f_world[2]))
+                            fz_fv_sub += max(0.0, float(f_world[2]))
                         elif bid_fram_v >= 0 and b1 == bid_fram_v:
-                            fz_fram_sub += max(0.0, float(-f_world[2]))
+                            fz_fv_sub += max(0.0, float(-f_world[2]))
                         if bid_fram_h >= 0 and b2 == bid_fram_h:
-                            fz_fram_sub += max(0.0, float(f_world[2]))
+                            fz_fh_sub += max(0.0, float(f_world[2]))
                         elif bid_fram_h >= 0 and b1 == bid_fram_h:
-                            fz_fram_sub += max(0.0, float(-f_world[2]))
+                            fz_fh_sub += max(0.0, float(-f_world[2]))
                 imp_v_steg += fz_v_sub * sim_dt
                 imp_h_steg += fz_h_sub * sim_dt
+                imp_fv_steg += fz_fv_sub * sim_dt
+                imp_fh_steg += fz_fh_sub * sim_dt
                 fz_v_sum += fz_v_sub
                 fz_h_sum += fz_h_sub
+                fz_fv_sum += fz_fv_sub
+                fz_fh_sum += fz_fh_sub
                 if s >= warmup:
                     tot_delsteg_matt += 1
-                    fz_tot = fz_v_sub + fz_h_sub + fz_fram_sub
+                    fz_tot = fz_v_sub + fz_h_sub + fz_fv_sub + fz_fh_sub
                     if fz_tot > fz_peak_n:
                         fz_peak_n = fz_tot
                     if fz_tot < mg_1pct:
@@ -387,11 +398,17 @@ def kor_utvardering_p0ef(
                         glid_lagsta_per_fot[fi].append(float(fv_lagsta[fi]))
                 fz_v_mean = fz_v_sum / substeps
                 fz_h_mean = fz_h_sum / substeps
+                fz_fv_mean = fz_fv_sum / substeps
+                fz_fh_mean = fz_fh_sum / substeps
                 klipp_hist.append(klipp_nu)
                 imp_v_hist.append(imp_v_steg)
                 imp_h_hist.append(imp_h_steg)
+                imp_fv_hist.append(imp_fv_steg)
+                imp_fh_hist.append(imp_fh_steg)
                 stodk_v_hist.append(1 if fz_v_mean > mg_1pct else 0)
                 stodk_h_hist.append(1 if fz_h_mean > mg_1pct else 0)
+                stodk_fv_hist.append(1 if fz_fv_mean > mg_1pct else 0)
+                stodk_fh_hist.append(1 if fz_fh_mean > mg_1pct else 0)
 
                 q_j = d.qpos[7:]
                 if i_fr_v >= 0 and i_fr_h >= 0:
@@ -439,12 +456,17 @@ def kor_utvardering_p0ef(
         tot_yaw_grad = round(math.degrees(tot_yaw_rad), 1)
         yaw_ok = (tot_yaw_grad >= krav_yaw) if krav_yaw > 0 else ((tot_yaw_grad <= krav_yaw) if krav_yaw < 0 else True)
 
+        tot_imp_alla = float(sum(imp_v_hist) + sum(imp_h_hist) + sum(imp_fv_hist) + sum(imp_fh_hist))
+        fram_imp_sum = float(sum(imp_fv_hist) + sum(imp_fh_hist))
         extra_diag = {
             "fz_peak_bw": round(fz_peak_n / max(1.0, mg), 2),
             "n_kraftlosa_delsteg": int(n_kraftlosa),
             "max_fot_roll_grad": round(math.degrees(max_fot_roll_rad), 2),
             "led_overtramp_pct": round(100.0 * led_overtramp_rutor / n_matt, 2),
             "moment_mattnad_pct": round(100.0 * moment_mattnad_delsteg / max(1, tot_delsteg_matt), 3),
+            "stod_kraft_bak_vh": [round(float(sum(stodk_v_hist)) / n_matt, 4), round(float(sum(stodk_h_hist)) / n_matt, 4)],
+            "stod_kraft_fram_vh": ([round(float(sum(stodk_fv_hist)) / n_matt, 4), round(float(sum(stodk_fh_hist)) / n_matt, 4)] if (bid_fram_v >= 0 and bid_fram_h >= 0) else []),
+            "fram_last_andel": (round(fram_imp_sum / max(1e-6, tot_imp_alla), 4) if (bid_fram_v >= 0 and bid_fram_h >= 0) else 0.0),
         }
 
         grind11 = None

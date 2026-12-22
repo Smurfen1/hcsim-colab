@@ -222,7 +222,13 @@ if __name__ == "__main__":
         ("Ankylosaurus_vs_Trex",
          repo / "alt6060_16arter_last/arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_alt3471.xml",
          repo / "alt6042_trex_last/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml"),
+        ("Torosaurus_vs_Trex",
+         repo / "alt6060_16arter_last/arter/Torosaurus_latus/Torosaurus_latus_alt3471.xml",
+         repo / "alt6042_trex_last/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml"),
+        ("Edmontosaurus_vs_Trex",
+         repo / "alt6060_16arter_last/arter/Edmontosaurus/Edmontosaurus_alt3471.xml",
+         repo / "alt6042_trex_last/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml"),
     ]
     for namn, xa, xb in par:
-        info = bygg_tvakropps_xml(xa, xb, out_dir / f"{namn}_fysisk.xml", min_ytavstand_m=1.80)
+        info = bygg_tvakropps_xml(xa, xb, out_dir / f"{namn}_fysisk.xml", min_ytavstand_m=2.00)
         print(f"OK {namn:32s} | nmocap={info['nmocap']} ncon_AB_t0={info['ncon_ab_t0']} start_x_b={info['start_x_b']:.2f}m massa={info['massa_a_kg']}+{info['massa_b_kg']}={info['massa_tot_kg']}kg nu={info['nu']}")
