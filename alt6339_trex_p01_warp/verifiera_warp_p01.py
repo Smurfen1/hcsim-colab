@@ -120,12 +120,15 @@ def granska_modell_och_warp(env) -> dict:
 
 def bygg_policy(env, b2, pkl_path: Path):
     assert hashlib.sha256(pkl_path.read_bytes()).hexdigest() == D04_SHA256, "D04 SHA-256 mismatch!"
+    from brax.training.acme import running_statistics
+    from brax.training.agents.ppo import networks as ppo_networks
     with open(pkl_path, "rb") as f:
         params = pickle.load(f)
     o_perm, o_sign, a_perm, a_sign = b2.bygg_obs_spegel_karta(env)
     nets = b2.make_symmetric_ppo_networks(
         observation_size=env.observation_size,
         action_size=env.action_size,
+        preprocess_observations_fn=running_statistics.normalize,
         o_perm=o_perm,
         o_sign=o_sign,
         a_perm=a_perm,
@@ -133,9 +136,8 @@ def bygg_policy(env, b2, pkl_path: Path):
         policy_hidden_layer_sizes=(256, 256, 128),
         value_hidden_layer_sizes=(256, 256, 128),
     )
-    # Brax make_inference_fn tar (normalizer_params, policy_params)
     p_inf = (params[0], params[1]) if isinstance(params, (tuple, list)) and len(params) >= 2 else params
-    inf_fn = nets.make_inference_fn(p_inf, deterministic=True)
+    inf_fn = ppo_networks.make_inference_fn(nets)(p_inf, deterministic=True)
     return jax.jit(inf_fn), params
 
 
