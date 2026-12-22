@@ -227,8 +227,44 @@ if __name__ == "__main__":
          repo / "alt6042_trex_last/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml"),
         ("Edmontosaurus_vs_Trex",
          repo / "alt6060_16arter_last/arter/Edmontosaurus/Edmontosaurus_alt3471.xml",
-         repo / "alt6042_trex_last/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml"),
+         repo / "alt6042_trex_last/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt5847_p0.xml", 2.00),
+        # Alt 6256 Våg 4-6: övriga 11 låsta arter (samtliga 18/18 arter täckta i fuskfri tvåkroppars fysik!)
+        ("Acheroraptor_vs_Acheroraptor",
+         repo / "alt6060_16arter_last/arter/Acheroraptor_temertyorum/Acheroraptor_temertyorum_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Acheroraptor_temertyorum/Acheroraptor_temertyorum_alt3471.xml", 1.20),
+        ("Nanotyrannus_lethaeus_vs_NanoL",
+         repo / "alt6060_16arter_last/arter/Nanotyrannus_lethaeus/Nanotyrannus_lethaeus_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Nanotyrannus_lethaeus/Nanotyrannus_lethaeus_alt3471.xml", 1.80),
+        ("Anzu_vs_Anzu",
+         repo / "alt6060_16arter_last/arter/Anzu_wyliei/Anzu_wyliei_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Anzu_wyliei/Anzu_wyliei_alt3471.xml", 1.50),
+        ("Dromaeosaurus_vs_Dromaeosaurus",
+         repo / "alt6060_16arter_last/arter/Dromaeosaurus_albertensis/Dromaeosaurus_albertensis_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Dromaeosaurus_albertensis/Dromaeosaurus_albertensis_alt3471.xml", 1.20),
+        ("Saurornitholestes_vs_Saurornith",
+         repo / "alt6060_16arter_last/arter/Saurornitholestes_langstoni/Saurornitholestes_langstoni_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Saurornitholestes_langstoni/Saurornitholestes_langstoni_alt3471.xml", 1.20),
+        ("Richardoestesia_gilmorei_vs_Rg",
+         repo / "alt6060_16arter_last/arter/Richardoestesia_gilmorei/Richardoestesia_gilmorei_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Richardoestesia_gilmorei/Richardoestesia_gilmorei_alt3471.xml", 1.20),
+        ("Richardoestesia_isosceles_vs_Ri",
+         repo / "alt6060_16arter_last/arter/Richardoestesia_isosceles/Richardoestesia_isosceles_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Richardoestesia_isosceles/Richardoestesia_isosceles_alt3471.xml", 1.20),
+        ("Thescelosaurus_vs_Thescelosaurus",
+         repo / "alt6060_16arter_last/arter/Thescelosaurus_neglectus/Thescelosaurus_neglectus_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Thescelosaurus_neglectus/Thescelosaurus_neglectus_alt3471.xml", 1.40),
+        ("Didelphodon_vs_Didelphodon",
+         repo / "alt6060_16arter_last/arter/Didelphodon_vorax/Didelphodon_vorax_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Didelphodon_vorax/Didelphodon_vorax_alt3471.xml", 0.60),
+        ("Borealosuchus_vs_Borealosuchus",
+         repo / "alt6060_16arter_last/arter/Borealosuchus_sternbergii/Borealosuchus_sternbergii_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Borealosuchus_sternbergii/Borealosuchus_sternbergii_alt3471.xml", 1.40),
+        ("Infernodrakon_vs_Infernodrakon",
+         repo / "alt6060_16arter_last/arter/Infernodrakon_hastacollis/Infernodrakon_hastacollis_alt3471.xml",
+         repo / "alt6060_16arter_last/arter/Infernodrakon_hastacollis/Infernodrakon_hastacollis_alt3471.xml", 1.20),
     ]
-    for namn, xa, xb in par:
-        info = bygg_tvakropps_xml(xa, xb, out_dir / f"{namn}_fysisk.xml", min_ytavstand_m=2.00)
-        print(f"OK {namn:32s} | nmocap={info['nmocap']} ncon_AB_t0={info['ncon_ab_t0']} start_x_b={info['start_x_b']:.2f}m massa={info['massa_a_kg']}+{info['massa_b_kg']}={info['massa_tot_kg']}kg nu={info['nu']}")
+    for item in par:
+        namn, xa, xb = item[0], item[1], item[2]
+        min_d = item[3] if len(item) > 3 else 2.00
+        info = bygg_tvakropps_xml(xa, xb, out_dir / f"{namn}_fysisk.xml", min_ytavstand_m=min_d)
+        print(f"OK {namn:34s} | nmocap={info['nmocap']} ncon_AB_t0={info['ncon_ab_t0']} start_x_b={info['start_x_b']:.2f}m massa={info['massa_a_kg']}+{info['massa_b_kg']}={info['massa_tot_kg']}kg nu={info['nu']}")

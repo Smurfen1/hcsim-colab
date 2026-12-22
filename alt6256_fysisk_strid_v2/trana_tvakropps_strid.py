@@ -121,6 +121,84 @@ VAG2_ROLLER = {
         "start_extra_m": -0.50,
         "skalor": {"hals_bas": 0.14, "hals_topp": 0.14, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.0, "kake": 0.035, "svans": 0.35},
     },
+    # Alt 6256 Våg 4-6: övriga 11 låsta Hell Creek-arter (samtliga 18/18 arter!)
+    "Acheroraptor_temertyorum": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Acheroraptor_vs_Acheroraptor_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "acheroraptor_6269_best.pkl", "ws_b": "acheroraptor_6269_best.pkl",
+        "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
+    },
+    "Nanotyrannus_lethaeus": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Nanotyrannus_lethaeus_vs_NanoL_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "nanotyrannus_lethaeus_6269_best.pkl", "ws_b": "nanotyrannus_lethaeus_6269_best.pkl",
+        "skalor": {"hals_bas": 0.14, "hals_topp": 0.14, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.25, "kake": 0.035},
+    },
+    "Anzu_wyliei": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Anzu_vs_Anzu_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "anzu_6085_best.pkl", "ws_b": "anzu_6085_best.pkl",
+        "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
+    },
+    "Dromaeosaurus_albertensis": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Dromaeosaurus_vs_Dromaeosaurus_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "dromaeosaurus_6085_best.pkl", "ws_b": "dromaeosaurus_6085_best.pkl",
+        "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
+    },
+    "Saurornitholestes_langstoni": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Saurornitholestes_vs_Saurornith_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "saurornitholestes_6085_best.pkl", "ws_b": "saurornitholestes_6085_best.pkl",
+        "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
+    },
+    "Richardoestesia_gilmorei": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Richardoestesia_gilmorei_vs_Rg_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "richardoestesia_gilmorei_6085_best.pkl", "ws_b": "richardoestesia_gilmorei_6085_best.pkl",
+        "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.30, "kake": 0.035},
+    },
+    "Richardoestesia_isosceles": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Richardoestesia_isosceles_vs_Ri_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "richardoestesia_isosceles_6085_best.pkl", "ws_b": "richardoestesia_isosceles_6085_best.pkl",
+        "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.30, "kake": 0.035},
+    },
+    "Thescelosaurus_neglectus": {
+        "roll": "skallstangning",
+        "xml_par": "Thescelosaurus_vs_Thescelosaurus_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "thescelosaurus_6085_best.pkl", "ws_b": "thescelosaurus_6085_best.pkl",
+        "skalor": {"hals_bas": 0.16, "hals_topp": 0.16, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.18, "kake": 0.035},
+    },
+    "Didelphodon_vorax": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Didelphodon_vs_Didelphodon_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "didelphodon_6249_last.pkl", "ws_b": "didelphodon_6249_last.pkl",
+        "skalor": {"hals_bas": 0.18, "hals_topp": 0.18, "huvud": 0.16, "huvud_roll": 0.08, "arm_strid": 0.0, "kake": 0.050},
+    },
+    "Borealosuchus_sternbergii": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Borealosuchus_vs_Borealosuchus_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "borealosuchus_6249_best.pkl", "ws_b": "borealosuchus_6249_best.pkl",
+        "skalor": {"hals_bas": 0.16, "hals_topp": 0.16, "huvud": 0.16, "huvud_roll": 0.08, "arm_strid": 0.0, "kake": 0.060, "svans": 0.30},
+    },
+    "Infernodrakon_hastacollis": {
+        "roll": "rovdjur_anfall",
+        "xml_par": "Infernodrakon_vs_Infernodrakon_fysisk.xml",
+        "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
+        "ws_a": "infernodrakon_6249_best.pkl", "ws_b": "infernodrakon_6249_best.pkl",
+        "skalor": {"hals_bas": 0.16, "hals_topp": 0.16, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.0, "kake": 0.045},
+    },
 }
 
 
@@ -133,28 +211,34 @@ def _hitta_huvud_site(m: mujoco.MjModel) -> int:
     return -1
 
 
-def _applicera_fyrbent_motordynamik(m: mujoco.MjModel, u_a: dict, sim_dt: float) -> None:
-    """Astra Omg2 §3.3 & §7D: ge fyrbent Djur A samma kp/kv och effektiv ledtröghet (armature += dt*kv)
-    som gångmiljön pilot_playground_alt3716.py — med bibehållna ursprungliga momentgränser (forcerange)!"""
-    if not u_a.get("ar_fyrbent", False):
-        return
+def _applicera_fyrbent_motordynamik(m: mujoco.MjModel, u_a: dict, u_b: dict, sim_dt: float) -> None:
+    """Astra Omg2 §3.3 & §7D: ge fyrbent Djur A (och ev. fyrbent Djur B) samma kp/kv och effektiv ledtröghet
+    (armature += dt*kv) som gångmiljön pilot_playground_alt3716.py — med bibehållna ursprungliga momentgränser!"""
     nu_a = int(u_a["nu"])
-    for i in range(nu_a):
-        nm = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or ""
-        fak = 1.0
-        if nm.startswith(("act_fram_", "act_vinge_")):
-            fak = 1.45
-        elif any(k in nm for k in ("rygg", "hals", "huvud")):
-            fak = 1.35
-        if fak != 1.0:
-            m.actuator_gainprm[i, 0] *= fak
-            m.actuator_biasprm[i, 1] *= fak
-            m.actuator_biasprm[i, 2] *= fak
-        kv = abs(float(m.actuator_biasprm[i, 2]))
-        jid = int(m.actuator_trnid[i, 0])
-        if jid >= 0:
-            dof = int(m.jnt_dofadr[jid])
-            m.dof_armature[dof] = float(m.dof_armature[dof]) + float(sim_dt) * kv
+    nu_b = int(u_b["nu"])
+    segment = []
+    if u_a.get("ar_fyrbent", False):
+        segment.append((0, nu_a, ""))
+    if u_b.get("ar_fyrbent", False):
+        segment.append((nu_a, nu_a + nu_b, "b_"))
+    for i0, i1, pref in segment:
+        for i in range(i0, i1):
+            nm_raw = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or ""
+            nm = nm_raw[len(pref):] if (pref and nm_raw.startswith(pref)) else nm_raw
+            fak = 1.0
+            if nm.startswith(("act_fram_", "act_vinge_")):
+                fak = 1.45
+            elif any(k in nm for k in ("rygg", "hals", "huvud")):
+                fak = 1.35
+            if fak != 1.0:
+                m.actuator_gainprm[i, 0] *= fak
+                m.actuator_biasprm[i, 1] *= fak
+                m.actuator_biasprm[i, 2] *= fak
+            kv = abs(float(m.actuator_biasprm[i, 2]))
+            jid = int(m.actuator_trnid[i, 0])
+            if jid >= 0:
+                dof = int(m.jnt_dofadr[jid])
+                m.dof_armature[dof] = float(m.dof_armature[dof]) + float(sim_dt) * kv
 
 
 def _wrap_pi(a: float) -> float:
@@ -173,7 +257,7 @@ def _ladda_enkelt_artunderlag(art: str, pkg_dir: pathlib.Path, spec_fn: str):
     act_namn = [mujoco.mj_id2name(m_single, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(m_single.nu)]
     fot_sites = map_doc["fot_sites"]
     fids = [mujoco.mj_name2id(m_single, mujoco.mjtObj.mjOBJ_SITE, s) for s in fot_sites]
-    ar_fyrbent_init = any("fram_" in s for s in fot_sites)
+    ar_fyrbent_init = any(("fram_" in s or "vinge_hand_" in s) for s in fot_sites)
     if m_single.nkey > 0:
         mujoco.mj_resetDataKeyframe(m_single, d_single, 0)
     if not art.startswith("Infernodrakon"):
@@ -299,7 +383,7 @@ def _ladda_enkelt_artunderlag(art: str, pkg_dir: pathlib.Path, spec_fn: str):
 
     arm_ids = np.array([i for i, n in enumerate(act_namn) if n.startswith("act_arm_")], dtype=np.int32)
     hals_bas_idx = idx_map.get("act_hals_bas_pitch", -1)
-    ar_fyrbent = any("fram_" in s for s in fot_sites)
+    ar_fyrbent = any(("fram_" in s or "vinge_hand_" in s) for s in fot_sites)
     n_fot = 4 if ar_fyrbent else 2
     if ar_fyrbent:
         base_phase = np.array([-math.pi, 0.0, -math.pi, 0.0], dtype=np.float64) if art.startswith("Infernodrakon") else np.array([-math.pi, 0.0, 0.0, -math.pi], dtype=np.float64)
@@ -416,7 +500,7 @@ def utvardera_tvakropps_strid_c(
         m.opt.timestep = float(sim_dt_override)
     assert m.nmocap == 0, f"FUSK-SPÄRR: nmocap={m.nmocap} != 0!"
     sim_dt = float(m.opt.timestep)
-    _applicera_fyrbent_motordynamik(m, u_a, sim_dt)
+    _applicera_fyrbent_motordynamik(m, u_a, u_b, sim_dt)
     d = mujoco.MjData(m)
     dt = 0.02
     substeps = max(1, int(round(dt / sim_dt)))
@@ -436,7 +520,7 @@ def utvardera_tvakropps_strid_c(
     # Fot-sites och fotkroppar för A
     spets_ids = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, s) for s in u_a["map_doc"]["fot_sites"] if s.endswith("_spets")]
     hal_ids = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, s) for s in u_a["map_doc"]["fot_sites"] if s.endswith("_hal")]
-    fot_bids_a = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("bak_fot_V", "bak_fot_H", "fram_fot_V", "fram_fot_H") if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) >= 0}
+    fot_bids_a = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("bak_fot_V", "bak_fot_H", "fram_fot_V", "fram_fot_H", "vinge_hand_V", "vinge_hand_H") if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) >= 0}
 
     roll_cfg = VAG2_ROLLER[art]
     roll_namn = str(roll_cfg["roll"])
@@ -806,7 +890,7 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             self._mj_model = mujoco.MjModel.from_xml_path(str(xml_par))
             self._mj_model.opt.timestep = float(cfg.sim_dt)
             assert self._mj_model.nmocap == 0, "FUSK-SPÄRR: nmocap != 0!"
-            _applicera_fyrbent_motordynamik(self._mj_model, u_a, float(cfg.sim_dt))
+            _applicera_fyrbent_motordynamik(self._mj_model, u_a, u_b, float(cfg.sim_dt))
             self._mjx_impl = str(cfg.mjx_impl).lower()
             self._naconmax = int(cfg.naconmax)
             self._njmax = int(cfg.njmax)
