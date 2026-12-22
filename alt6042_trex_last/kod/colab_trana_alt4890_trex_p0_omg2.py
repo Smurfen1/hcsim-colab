@@ -230,6 +230,8 @@ def kor_utvardering_p0ef(
         tot_yaw_rad = 0.0
         glid_per_fot = [[] for _ in range(n_fot)]
         glid_lagsta_per_fot = [[] for _ in range(n_fot)]
+        glid_jac_belastad = [[] for _ in range(4 if (bid_fram_v >= 0 and bid_fram_h >= 0) else 2)]
+        jacp_buf = np.zeros((3, m.nv), dtype=np.float64)
         stod_rutor = [0] * n_fot
         flyg_rutor = 0
         z_min = float("inf")
@@ -320,26 +322,26 @@ def kor_utvardering_p0ef(
                 for ci in range(d.ncon):
                     con = d.contact[ci]
                     b1, b2 = int(m.geom_bodyid[con.geom1]), int(m.geom_bodyid[con.geom2])
-                    if b1 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h) or b2 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h):
+                    # Astra Omg2 Section 4: kräv uttryckligen att motparten är marken (body 0)!
+                    ar_mark_par = (b1 == 0 and b2 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h)) or (b2 == 0 and b1 in (bid_fv, bid_fh, bid_fram_v, bid_fram_h))
+                    if ar_mark_par:
                         mujoco.mj_contactForce(m, d, ci, cf)
                         # P0-E + Alt 6218 + Astra 2.1: transformera kontaktkraft till världens Z per fot (2 eller 4 fötter)
                         f_world = con.frame.reshape(3, 3).T @ cf[:3]
-                        if b2 == bid_fv:
-                            fz_v_sub += max(0.0, float(f_world[2]))
-                        elif b1 == bid_fv:
-                            fz_v_sub += max(0.0, float(-f_world[2]))
-                        if b2 == bid_fh:
-                            fz_h_sub += max(0.0, float(f_world[2]))
-                        elif b1 == bid_fh:
-                            fz_h_sub += max(0.0, float(-f_world[2]))
-                        if bid_fram_v >= 0 and b2 == bid_fram_v:
-                            fz_fv_sub += max(0.0, float(f_world[2]))
-                        elif bid_fram_v >= 0 and b1 == bid_fram_v:
-                            fz_fv_sub += max(0.0, float(-f_world[2]))
-                        if bid_fram_h >= 0 and b2 == bid_fram_h:
-                            fz_fh_sub += max(0.0, float(f_world[2]))
-                        elif bid_fram_h >= 0 and b1 == bid_fram_h:
-                            fz_fh_sub += max(0.0, float(-f_world[2]))
+                        b_fot = b2 if b1 == 0 else b1
+                        fz_val = max(0.0, float(f_world[2] if b1 == 0 else -f_world[2]))
+                        if b_fot == bid_fv: fz_v_sub += fz_val
+                        elif b_fot == bid_fh: fz_h_sub += fz_val
+                        elif bid_fram_v >= 0 and b_fot == bid_fram_v: fz_fv_sub += fz_val
+                        elif bid_fram_h >= 0 and b_fot == bid_fram_h: fz_fh_sub += fz_val
+                        if s >= warmup and fz_val > mg_1pct:
+                            mujoco.mj_jac(m, d, jacp_buf, None, con.pos, b_fot)
+                            v_con = jacp_buf @ d.qvel
+                            v_tan = float(math.hypot(v_con[0], v_con[1]))
+                            if b_fot == bid_fv: glid_jac_belastad[0].append(v_tan)
+                            elif b_fot == bid_fh: glid_jac_belastad[1].append(v_tan)
+                            elif bid_fram_v >= 0 and b_fot == bid_fram_v and len(glid_jac_belastad) >= 4: glid_jac_belastad[2].append(v_tan)
+                            elif bid_fram_h >= 0 and b_fot == bid_fram_h and len(glid_jac_belastad) >= 4: glid_jac_belastad[3].append(v_tan)
                 imp_v_steg += fz_v_sub * sim_dt
                 imp_h_steg += fz_h_sub * sim_dt
                 imp_fv_steg += fz_fv_sub * sim_dt
@@ -458,6 +460,7 @@ def kor_utvardering_p0ef(
 
         tot_imp_alla = float(sum(imp_v_hist) + sum(imp_h_hist) + sum(imp_fv_hist) + sum(imp_fh_hist))
         fram_imp_sum = float(sum(imp_fv_hist) + sum(imp_fh_hist))
+        p90_jac = [round(float(np.percentile(g, 90)), 4) if g else 99.0 for g in glid_jac_belastad]
         extra_diag = {
             "fz_peak_bw": round(fz_peak_n / max(1.0, mg), 2),
             "n_kraftlosa_delsteg": int(n_kraftlosa),
@@ -467,6 +470,7 @@ def kor_utvardering_p0ef(
             "stod_kraft_bak_vh": [round(float(sum(stodk_v_hist)) / n_matt, 4), round(float(sum(stodk_h_hist)) / n_matt, 4)],
             "stod_kraft_fram_vh": ([round(float(sum(stodk_fv_hist)) / n_matt, 4), round(float(sum(stodk_fh_hist)) / n_matt, 4)] if (bid_fram_v >= 0 and bid_fram_h >= 0) else []),
             "fram_last_andel": (round(fram_imp_sum / max(1e-6, tot_imp_alla), 4) if (bid_fram_v >= 0 and bid_fram_h >= 0) else 0.0),
+            "p90_kontakt_jac_m_s": p90_jac,
         }
 
         grind11 = None

@@ -745,10 +745,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             vx = jp.where(jax.random.uniform(k2, ()) < 0.08, 0.0, vx)
             wz = jp.float32(0.0)
         rak_andel = float(getattr(self._config, "alt6058_rak_andel", 0.0))
+        rak_v_mal = float(getattr(self._config, "rak_v_mal", 0.0))
+        v_rak_target = rak_v_mal if rak_v_mal > 0.0 else float(self._ref_v)
         if rak_andel > 0.0:
             k_rak = jax.random.fold_in(rng, 6058)
             ar_rak_spec = jax.random.uniform(k_rak, ()) < rak_andel
-            vx = jp.where(ar_rak_spec, jp.float32(self._ref_v), vx)
+            vx = jp.where(ar_rak_spec, jp.float32(v_rak_target), vx)
             wz = jp.where(ar_rak_spec, jp.float32(0.0), wz)
         return jp.array([vx, 0.0, wz], dtype=jp.float32)
 
@@ -777,9 +779,11 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         rng, k_q, k_cmd, k_fas, k_dur, k_vstart = jax.random.split(rng, 6)
         cmd = self._sample_cmd(k_cmd)
         rak_andel = float(getattr(self._config, "alt6058_rak_andel", 0.0))
+        rak_v_mal = float(getattr(self._config, "rak_v_mal", 0.0))
+        v_rak_target = rak_v_mal if rak_v_mal > 0.0 else float(self._ref_v)
         dur_mix = jp.array([250, 500, 1000], dtype=jp.int32)[jax.random.randint(k_dur, (), 0, 3)]
         dur_val = jp.where(
-            (rak_andel > 0.0) & (jp.abs(cmd[2]) < 1e-4) & (jp.abs(cmd[0] - self._ref_v) < 1e-3),
+            (rak_andel > 0.0) & (jp.abs(cmd[2]) < 1e-4) & (jp.abs(cmd[0] - v_rak_target) < 1e-3),
             jp.int32(1000),
             dur_mix,
         )
@@ -1247,12 +1251,17 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     r_jnt_lim_2 = 12.0 * jp.sum(jp.square((over_lo_2 + over_hi_2) / jnt_marg_2))
                     r_flight_cost_2 = 45.0 * r_flight * move_gate
                     is_straight_2 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
-                    # Alt 6058 + Alt 6218 (Astra 6.3): skärpt rakgångs-yaw (6->10) och roll (8->14) för Grind 11
+                    # Alt 6058 + Alt 6218 + Alt 6278 (Astra Omg2): skärpt rakgångs-yaw och roll när --rak-v-mal (Steg 2) är aktiv
+                    ar_steg2_rak = float(getattr(self._config, "rak_v_mal", 0.0)) > 0.0
+                    w_yaw_s2 = 22.0 if ar_steg2_rak else 10.0
+                    s_yaw_s2 = 0.035 if ar_steg2_rak else 0.05236
+                    w_roll_s2 = 24.0 if ar_steg2_rak else 14.0
+                    s_roll_s2 = 0.038 if ar_steg2_rak else 0.052
                     r_yaw_vy_2 = (
                         is_straight_2 * (
-                            10.0 * (jp.sqrt(1.0 + jp.square(yaw_err / 0.05236)) - 1.0)
+                            w_yaw_s2 * (jp.sqrt(1.0 + jp.square(yaw_err / s_yaw_s2)) - 1.0)
                             + 16.0 * _B(linvel[1] / 0.14)
-                            + 14.0 * _B(grav[1] / 0.052)
+                            + w_roll_s2 * _B(grav[1] / s_roll_s2)
                         )
                         + (1.0 - is_straight_2) * 4.0 * _B(linvel[1] / 0.20)
                     ) * move_gate

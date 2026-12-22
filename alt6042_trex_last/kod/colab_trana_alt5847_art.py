@@ -55,6 +55,8 @@ def main():
     restore_value_fn = False
     eval_ws = False
     v_eval_override = None
+    rak_v_mal = None
+    steg2_granser = False
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
     pkg_dir = PKG_DIR
@@ -71,6 +73,8 @@ def main():
         elif a == "--restore-value-fn": restore_value_fn = True
         elif a == "--eval-ws": eval_ws = True
         elif a.startswith("--v-eval="): v_eval_override = float(a.split("=", 1)[1])
+        elif a.startswith("--rak-v-mal="): rak_v_mal = float(a.split("=", 1)[1])
+        elif a == "--steg2-granser": steg2_granser = True
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
         elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
         elif a.startswith("--naconmax="): naconmax = int(a.split("=", 1)[1])
@@ -107,7 +111,7 @@ def main():
         wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=aktivera_knuff,
         knuff_min=knuff_min, knuff_max=knuff_max, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
         mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
-        alt6058_rak_andel=alt6058_rak_andel,
+        alt6058_rak_andel=alt6058_rak_andel, rak_v_mal=rak_v_mal,
     )
     cfg_eval = am.make_alt4759_art_config(
         ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
@@ -154,7 +158,7 @@ def main():
     snap_paths: list[tuple[str, str]] = []
     eval_cnt = [0]
     last_step_seen = [0]
-    snap_evals = {4, 6, 8}
+    snap_evals = set(range(2, num_evals + 1)) if steg2_granser else {4, 6, 8}
 
     def save_ckpt(current_step, make_policy, params):
         eval_cnt[0] += 1
@@ -210,8 +214,14 @@ def main():
         shutil.copy2(out_last, out_best)
     print(f"  [{tag}-{slug}] TRÄNING KLAR på {time.time()-t0:.1f}s | best_rew={best_rew[0]:+.2f}", flush=True)
 
-    # C-utvärdering på ev. varmstart (step0), snap_04/06/08, best och last (10 rak + 5 knuffar)
-    v_ref = float(v_eval_override) if v_eval_override is not None else float(sp["v_ref"])
+    # C-utvärdering på ev. varmstart (step0), snap_*, best och last (10 rak + 5 knuffar)
+    v_ref = float(v_eval_override) if v_eval_override is not None else (float(rak_v_mal) if rak_v_mal is not None else float(sp["v_ref"]))
+    p90_g = 0.12 if steg2_granser else 0.14
+    flyg_g = 0.5 if steg2_granser else 4.0
+    zmin_g = -0.0081 if steg2_granser else (-0.004 * hoft_m)
+    v_lo_g = (v_ref - 0.15) if steg2_granser else (0.80 * v_ref)
+    v_hi_g = (v_ref + 0.15) if steg2_granser else (1.20 * v_ref)
+    fro_rak = 4858 if steg2_granser else 5871
     kake_stangd_grad = math.degrees(float(eval_env._p0a_idx.get("kake_stangd_rad", 0.0)))
     utfall = {}
     kand_list = ([("ws0", warmstart_path)] if (eval_ws and warmstart_path) else []) + snap_paths + [("best", out_best), ("last", out_last)]
@@ -220,9 +230,9 @@ def main():
             continue
         inf = jax.jit(make_inf(pickle.load(open(pkl_p, "rb")), deterministic=True))
         r_rak = b2.kor_utvardering_p0ef(
-            eval_env, inf, [(v_ref, 0.0, 0.0, 0.80 * v_ref, 1.20 * v_ref)] * 10,
-            p90_grans=0.14, max_flyg_pct=4.0, z_min_grans_m=-0.004 * hoft_m,
-            kor_11punktsgrind=True, fro_bas=5871,
+            eval_env, inf, [(v_ref, 0.0, 0.0, v_lo_g, v_hi_g)] * 10,
+            p90_grans=p90_g, max_flyg_pct=flyg_g, z_min_grans_m=zmin_g,
+            kor_11punktsgrind=True, fro_bas=fro_rak,
         )
         r_knuff = b2.kor_utvardering_p0ef(
             eval_env, inf, [(v_ref, 0.0, 0.0, 0.70 * v_ref, 1.50 * v_ref)] * 5,

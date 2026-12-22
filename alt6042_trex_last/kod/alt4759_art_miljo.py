@@ -35,6 +35,7 @@ def make_alt4759_art_config(
     njmax: int = 160,
     tvabent_glid_ledbroms: bool = False,
     alt6058_rak_andel: float = 0.0,
+    rak_v_mal: Optional[float] = None,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -52,6 +53,7 @@ def make_alt4759_art_config(
     cfg.njmax = int(njmax)
     cfg.tvabent_glid_ledbroms = bool(tvabent_glid_ledbroms)
     cfg.alt6058_rak_andel = float(alt6058_rak_andel)
+    cfg.rak_v_mal = float(rak_v_mal) if rak_v_mal is not None else 0.0
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
