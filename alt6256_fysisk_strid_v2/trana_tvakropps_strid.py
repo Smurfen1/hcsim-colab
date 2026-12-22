@@ -712,10 +712,23 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             self._mj_model = mujoco.MjModel.from_xml_path(str(xml_par))
             self._mj_model.opt.timestep = float(cfg.sim_dt)
             assert self._mj_model.nmocap == 0, "FUSK-SPÄRR: nmocap != 0!"
-            impl_v = mjx.Implementation.WARP if str(cfg.mjx_impl).lower() == "warp" else mjx.Implementation.JAX
-            self._mjx_model = mjx.put_model(self._mj_model, impl=impl_v)
+            self._mjx_impl = str(cfg.mjx_impl).lower()
             self._naconmax = int(cfg.naconmax)
             self._njmax = int(cfg.njmax)
+            if self._mjx_impl == "warp":
+                self._mjx_model = mjx.put_model(self._mj_model, impl="warp")
+                warn_ov = getattr(getattr(self._mjx_model.opt, "_impl", None), "warn_overflow", None)
+                if isinstance(warn_ov, int):
+                    try:
+                        from mujoco.mjx.warp import mujoco_warp as _mjw
+                        ov_t = getattr(_mjw, "OverflowType", None)
+                        if ov_t is not None:
+                            mask = ~(ov_t.ITERATIONS | ov_t.LS_ITERATIONS)
+                            self._mjx_model = self._mjx_model.tree_replace({"opt._impl.warn_overflow": warn_ov & mask})
+                    except Exception:
+                        pass
+            else:
+                self._mjx_model = mjx.put_model(self._mj_model)
             self._bid_a = 1
             self._bid_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_backen"))
             self._vapen_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "svans_spets" if svans_mot_b else "huvud"))
@@ -851,7 +864,12 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             ca = jp.clip(self._qref_a[ia0] + self._gff_a, self._lo_a, self._hi_a)
             cb = jp.clip(self._qref_b[ib0] + self._gff_b, self._lo_b, self._hi_b)
             ctrl = jp.concatenate([ca, cb])
-            data = mjx_env.init(self.mjx_model, qpos=qpos, qvel=qvel, ctrl=ctrl, naconmax=self._naconmax, njmax=self._njmax)
+            if self._mjx_impl == "warp":
+                data = mjx.make_data(self._mj_model, impl="warp", naconmax=self._naconmax, njmax=self._njmax)
+            else:
+                data = mjx.make_data(self._mjx_model)
+            data = data.replace(qpos=qpos, qvel=qvel, ctrl=ctrl)
+            data = mjx.forward(self._mjx_model, data)
             fas_a = ia0.astype(jp.float32) / float(self._qref_a.shape[0])
             fas_b = ib0.astype(jp.float32) / float(self._qref_b.shape[0])
             phase_a = jp.mod(self._bph_a + 2.0 * jp.pi * fas_a + jp.pi, 2.0 * jp.pi) - jp.pi
