@@ -127,6 +127,7 @@ VAG2_ROLLER = {
         "xml_par": "Acheroraptor_vs_Acheroraptor_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "acheroraptor_6269_best.pkl", "ws_b": "acheroraptor_6269_best.pkl",
+        "v_anfall_skala": 0.55,
         "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
     },
     "Nanotyrannus_lethaeus": {
@@ -134,6 +135,7 @@ VAG2_ROLLER = {
         "xml_par": "Nanotyrannus_lethaeus_vs_NanoL_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "nanotyrannus_lethaeus_6269_best.pkl", "ws_b": "nanotyrannus_lethaeus_6269_best.pkl",
+        "v_anfall_skala": 0.55,
         "skalor": {"hals_bas": 0.14, "hals_topp": 0.14, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.25, "kake": 0.035},
     },
     "Anzu_wyliei": {
@@ -141,6 +143,7 @@ VAG2_ROLLER = {
         "xml_par": "Anzu_vs_Anzu_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "anzu_6085_best.pkl", "ws_b": "anzu_6085_best.pkl",
+        "v_anfall_skala": 0.50,
         "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
     },
     "Dromaeosaurus_albertensis": {
@@ -148,6 +151,7 @@ VAG2_ROLLER = {
         "xml_par": "Dromaeosaurus_vs_Dromaeosaurus_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "dromaeosaurus_6085_best.pkl", "ws_b": "dromaeosaurus_6085_best.pkl",
+        "v_anfall_skala": 0.55,
         "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
     },
     "Saurornitholestes_langstoni": {
