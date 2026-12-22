@@ -209,6 +209,10 @@ def kor_utvardering_p0ef(
         d.qpos[:] = np.array(env._init_q, dtype=np.float64)
         d.qpos[2] = float(z_start_tab[i0])
         d.qpos[7:] = q_ref_tab[i0] + rng_np.normal(0.0, 0.004, size=m.nu)
+        # Alt 6296 (Astra Omg4): spegla negativt käkbrus inåt vid start när käkreferensen ligger på ledstoppet (0,0 rad)
+        _ki0 = int(env._p0a_idx.get("kake", -1))
+        if _ki0 >= 0 and float(getattr(env._config, "kake_marginal_rad", 0.0)) > 0.0 and float(env._p0a_idx.get("kake_stangd_rad", 0.0)) >= -1e-6:
+            d.qpos[7 + _ki0] = abs(float(d.qpos[7 + _ki0]))
         d.qvel[:] = 0.0
         v_start = float(v_mal) if omedelbar_start else float(min(v_mal, max(1.3, ref_v)))
         freq_scale0 = float(berakna_fas_frekvensskala(v_start, ref_v, np))
@@ -317,6 +321,12 @@ def kor_utvardering_p0ef(
                     yaw_lar_kd=float(getattr(env._config, "yaw_lar_kd", 0.0)),
                     kake_marginal_rad=float(getattr(env._config, "kake_marginal_rad", 0.0)),
                 )
+                if getattr(env, "_ankylo_6296_aktiv", False) and getattr(env, "_ankylo_6296_cfg", None) is not None:
+                    import ankylo_alt6296_motor as _m6296
+                    ctrl_oklippt = _m6296.korrigera(
+                        ctrl_oklippt, fas_01, idx, env._ankylo_6296_cfg["coef"],
+                        float(d.time), ramp=float(env._ankylo_6296_cfg["ramp"]), xp=np,
+                    )
             else:
                 ctrl_oklippt = q_base + grav_ff + act_filt * scale_c
             ctrl_klippt = np.clip(ctrl_oklippt, lowers, uppers)

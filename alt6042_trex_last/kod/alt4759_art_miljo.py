@@ -43,6 +43,8 @@ def make_alt4759_art_config(
     yaw_lar_kp: float = 0.0,
     yaw_lar_kd: float = 0.0,
     hals_lyft_rad: float = -0.040,
+    ankylo_alt6296_motor: bool = False,
+    bevara_xml_forcerange: bool = False,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -68,6 +70,8 @@ def make_alt4759_art_config(
     cfg.yaw_lar_kp = float(yaw_lar_kp)
     cfg.yaw_lar_kd = float(yaw_lar_kd)
     cfg.hals_lyft_rad = float(hals_lyft_rad)
+    cfg.ankylo_alt6296_motor = bool(ankylo_alt6296_motor)
+    cfg.bevara_xml_forcerange = bool(bevara_xml_forcerange)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True

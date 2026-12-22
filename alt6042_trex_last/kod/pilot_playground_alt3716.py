@@ -274,8 +274,15 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         # Alt 4255 (Rorelser): Inga dolda Python-massändringar i MuJoCo — exakt samma fysik.json-massor som Rapier i B2!
         self._ar_fyrbent = bool(config.ar_fyrbent)
         act_namn = [mujoco.mj_id2name(self._mj_model, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(self._mj_model.nu)]
+        self._act_idx_map = {nm: i for i, nm in enumerate(act_namn)}
+        self._ankylo_6296_aktiv = bool(getattr(config, "ankylo_alt6296_motor", False))
+        self._ankylo_6296_cfg = None
+        if self._ankylo_6296_aktiv:
+            _p6296 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ankylo_alt6296_parametrar.json")
+            self._ankylo_6296_cfg = json.load(open(_p6296, encoding="utf-8"))
         # Alt 3872: Stärk frambenens bärkraft (+45 %) och framkropp/hals (+35 %) på fyrfotingar mot tungt huvud
         if self._ar_fyrbent:
+            _bevara_frc = bool(getattr(config, "bevara_xml_forcerange", False))
             for i, nm in enumerate(act_namn):
                 if nm.startswith(("act_fram_", "act_vinge_")):
                     s = 1.45
@@ -287,7 +294,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     self._mj_model.actuator_gainprm[i, 0] *= s
                     self._mj_model.actuator_biasprm[i, 1] *= s
                     self._mj_model.actuator_biasprm[i, 2] *= s
-                    self._mj_model.actuator_forcerange[i, :] *= s
+                    if not _bevara_frc:
+                        self._mj_model.actuator_forcerange[i, :] *= s
         # Alt 5119 (Astra P0.1): 0,25° ledmarginal på Triceratops bakre ryggled -> 0,00 % ledövertramp över 247 000 fysikdelsteg
         if map_doc.get("art") == "Triceratops_horridus":
             jid_rygg = mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_JOINT, "rygg_bak_pitch")
@@ -938,6 +946,13 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 yaw_lar_kd=float(getattr(self._config, "yaw_lar_kd", 0.0)),
                 kake_marginal_rad=float(getattr(self._config, "kake_marginal_rad", 0.0)),
             )
+            if self._ankylo_6296_aktiv and self._ankylo_6296_cfg is not None:
+                import ankylo_alt6296_motor as _m6296
+                raw_ctrl = _m6296.korrigera(
+                    raw_ctrl, fas_01, self._act_idx_map, self._ankylo_6296_cfg["coef"],
+                    state.info["step"].astype(jp.float32) * self.dt,
+                    ramp=float(self._ankylo_6296_cfg["ramp"]), xp=jp,
+                )
             ctrl = jp.clip(raw_ctrl, self._lowers, self._uppers)
         else:
             q_pose_mal = q_base
