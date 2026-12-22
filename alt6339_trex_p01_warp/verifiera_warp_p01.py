@@ -63,9 +63,13 @@ def ladda_env(pkg_dir: Path, mjx_impl: str):
         naconmax=8192,
         njmax=160,
         tvabent_glid_ledbroms=True,
-        alt6058_rak_andel=0.70,
+        alt6058_rak_andel=0.85,
         rak_v_mal=1.30,
-        kake_marginal_rad=0.0,
+        kake_marginal_rad=0.012,
+        yaw_lar_kp=0.20,
+        yaw_lar_kd=0.03,
+        yaw_lar_cos=0.030,
+        hals_lyft_rad=-0.040,
     )
     cfg.trex_d58_motor = True
     env = am.Alt4759ArtEnv(map_doc, cfg, ref_ga_path=ref_ga, anvand_ref_residual=True)
@@ -151,7 +155,7 @@ def kor_warp_rollouts(env, inf_jit, n_trials: int = 10, n_steps: int = 1000, fro
     fot_ids = [int(i) for i in env._foot_site_ids]
     hal_ids = [int(i) for i in env._foot_hal_ids]
     huv_id = int(env._huvud_id)
-    arm_ids = [int(i) for i in env._p0a_idx.get("arm_leder", [])]
+    kontakt_m = float(getattr(env, "_kontakt_m", 0.020))
     dt_ctrl = 0.02
 
     trials = []
@@ -205,14 +209,14 @@ def kor_warp_rollouts(env, inf_jit, n_trials: int = 10, n_steps: int = 1000, fro
             z_step = float(min(np.min(sp_now[:, 2]), np.min(ha_now[:, 2])))
             if z_step < z_min_m:
                 z_min_m = z_step
-            if s >= 50:  # efter 1.0 s uppvärmning, fotmitt precis som C-eval
+            if s >= 50:  # efter 1.0 s uppvärmning, fotmitt med exakt kontakt_m som C-eval
                 for fi in range(2):
                     zf = min(float(sp_now[fi, 2]), float(ha_now[fi, 2]))
-                    if zf < 0.035:
+                    if zf <= kontakt_m:
                         vxy = float(np.linalg.norm((fot_now[fi, :2] - prev_fot[fi, :2]) / dt_ctrl))
                         slips[fi].append(vxy)
                 huv_z = float(sx_now[huv_id, 2])
-                huv_vals.append(100.0 * huv_z / float(env._hoft_m))
+                huv_vals.append(100.0 * huv_z / max(0.02, float(env._huvud_z_ref)))
                 kake_max_deg = max(kake_max_deg, float(np.degrees(q[7 + kake_i])))
             prev_fot = fot_now
             steg_klara = s + 1
@@ -295,6 +299,7 @@ def kor_warp_vs_cpu_paritet(env, inf_jit, n_steps: int = 1000) -> dict:
     x0_w, x0_c = float(st.data.qpos[0]), float(d.qpos[0])
     diff_vid["0"] = float(np.max(np.abs(np.asarray(st.data.qpos) - d.qpos)))
 
+    kontakt_m = float(getattr(env, "_kontakt_m", 0.020))
     for s in range(1, n_steps + 1):
         act, _ = inf_jit(st.obs, jax.random.PRNGKey(0))
         st = step_jit(st, act)
@@ -319,9 +324,9 @@ def kor_warp_vs_cpu_paritet(env, inf_jit, n_steps: int = 1000) -> dict:
         fc = 0.5 * (sp_c + ha_c)
         if s >= 50:
             for fi in range(2):
-                if min(sp_w[fi, 2], ha_w[fi, 2]) < 0.035:
+                if min(sp_w[fi, 2], ha_w[fi, 2]) <= kontakt_m:
                     slips_w[fi].append(float(np.linalg.norm((fw[fi, :2] - prev_w[fi, :2]) / 0.02)))
-                if min(sp_c[fi, 2], ha_c[fi, 2]) < 0.035:
+                if min(sp_c[fi, 2], ha_c[fi, 2]) <= kontakt_m:
                     slips_c[fi].append(float(np.linalg.norm((fc[fi, :2] - prev_c[fi, :2]) / 0.02)))
         prev_w, prev_c = fw, fc
 
@@ -341,9 +346,9 @@ def kor_cpu_50_15(env, inf_jit, b2) -> dict:
     jnt_lo = np.asarray(env._jnt_lo, dtype=np.float64)
     jnt_hi = np.asarray(env._jnt_hi, dtype=np.float64)
 
-    # Använd exakt samma utvardera_fysik_c med 500 Hz delstegsövertrampskoll!
+    # Använd exakt samma kor_utvardering_p0ef med 500 Hz delstegsövertrampskoll!
     import inspect
-    src = inspect.getsource(b2.utvardera_fysik_c)
+    src = inspect.getsource(b2.kor_utvardering_p0ef)
     dev_all = []
     needle = "                mujoco.mj_step(m, d)"
     assert src.count(needle) == 1
@@ -354,7 +359,7 @@ def kor_cpu_50_15(env, inf_jit, b2) -> dict:
     ns = dict(b2.__dict__)
     ns["_dev_all"] = dev_all
     exec(compile(src_mod, "<alt6339_cpu_eval>", "exec"), ns)
-    ev_fn = ns["utvardera_fysik_c"]
+    ev_fn = ns["kor_utvardering_p0ef"]
 
     serier_spec = [
         (4858, 0.0, 0.0, 10),
