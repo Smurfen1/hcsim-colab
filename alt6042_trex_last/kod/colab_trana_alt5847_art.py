@@ -151,8 +151,19 @@ def main():
         yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
     )
+    if "--trex-d58-motor" in sys.argv:
+        if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:
+            raise ValueError("Motorn kräver T. rex D58 Steg 2 vid 1,30 m/s")
+        if hashlib.sha256(Path(ref_ga).read_bytes()).hexdigest() != "8a0e98d23bf196b1ed8fa7afbd9e8fb4c80101e4d5d0d11e5a220d433aaea9b2":
+            raise ValueError("Fel referens")
+        cfg_train.trex_d58_motor = cfg_eval.trex_d58_motor = True
     env = am.Alt4759ArtEnv(map_doc, cfg_train, ref_ga_path=ref_ga, anvand_ref_residual=True)
     eval_env = am.Alt4759ArtEnv(map_doc, cfg_eval, ref_ga_path=ref_ga, anvand_ref_residual=True)
+    if getattr(cfg_train, "trex_d58_motor", False):
+        names = [f"act_bak_{led}_{sida}_{axel}" for sida in ("H","V")
+                 for led,axel in (("lar","pitch"),("lar","roll"),("lar","yaw"),("skank","pitch"),("fot","pitch"),("fot","roll"))]
+        if [env.mj_model.actuator(i).name for i in range(12)] != names:
+            raise ValueError("Fel ledordning för D58")
     assert str(env.mjx_model.impl.value).lower() == mjx_impl
     o_perm, o_sign, a_perm, a_sign = b2.bygg_obs_spegel_karta(env)
 

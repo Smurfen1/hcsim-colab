@@ -239,6 +239,8 @@ def kor_utvardering_p0ef(
         stod_rutor = [0] * n_fot
         flyg_rutor = 0
         z_min = float("inf")
+        z_min_sub = float("inf")
+        sole_ids = np.concatenate([spets_ids, hal_ids])
         vs, huvs = [], []
         # Per-steg historik efter warmup så ALLA grindmått använder EXAKT samma fönster!
         tel_rader = []
@@ -313,6 +315,9 @@ def kor_utvardering_p0ef(
             if arm_ids_c is not None:
                 scale_c[arm_ids_c] = scale_c[arm_ids_c] + lugn_arm_c * (np.minimum(scale_c[arm_ids_c], 0.050) - scale_c[arm_ids_c])
             if env._anvand_p0a_styrning:
+                if getattr(env._config, "trex_d58_motor", False) and abs(v_mal-1.30)<1e-4 and abs(wz_mal)<1e-4:
+                    import trex_motor
+                    q_base,scale_c = trex_motor.korrigera(q_base,scale_c,fas_01,d.time,grav,d.qpos,np)
                 ctrl_oklippt, _, _, _ = berakna_p0a_styrning(
                     q_base, grav_ff, act_filt, scale_c, lowers, uppers,
                     fas_01, wz_mal, yaw_err, grav, v_mal, env._p0a_idx, np, ar_fyrbent=env._ar_fyrbent,
@@ -344,6 +349,8 @@ def kor_utvardering_p0ef(
             fz_fh_sum = 0.0
             for _ in range(substeps):
                 mujoco.mj_step(m, d)
+                if s >= warmup:
+                    z_min_sub = min(z_min_sub, float(d.site_xpos[sole_ids,2].min()))
                 fz_v_sub = 0.0
                 fz_h_sub = 0.0
                 fz_fv_sub = 0.0
@@ -552,6 +559,7 @@ def kor_utvardering_p0ef(
             "stod_andel": stods,
             "flyg_pct": flyg_pct,
             "z_min_cm": round(100.0 * z_min, 2),
+            "z_min_sub_mm": round(1000.0 * z_min_sub, 5) if np.isfinite(z_min_sub) else None,
             "huv_pct": round(float(np.mean(huvs)) if huvs else 0.0, 1),
             "arm_max_spann_grad": arm_max_spann_grad,
             "kake_med_grad": kake_med_grad,

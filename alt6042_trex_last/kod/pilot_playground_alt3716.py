@@ -937,6 +937,13 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             yaw_pre = jp.arctan2(mat_pre[1, 0], mat_pre[0, 0])
             target_yaw_pre = state.info.get("target_yaw", jp.float32(0.0))
             yaw_err_pre = jp.arctan2(jp.sin(yaw_pre - target_yaw_pre), jp.cos(yaw_pre - target_yaw_pre))
+            if getattr(self._config, "trex_d58_motor", False):
+                import trex_motor
+                q_mod, sc_mod = trex_motor.korrigera(q_base, scale_eff, fas_01,
+                    state.info["step"].astype(jp.float32) * self.dt, grav_pre, state.data.qpos, jp)
+                rak = (jp.abs(cmd[0]-1.30)<1e-4) & (jp.abs(cmd[2])<1e-4)
+                q_base = jp.where(rak, q_mod, q_base)
+                scale_eff = jp.where(rak, sc_mod, scale_eff)
             raw_ctrl, q_pose_mal, _, _ = berakna_p0a_styrning(
                 q_base, self._q_grav_ff, act_filt, scale_eff,
                 self._lowers, self._uppers, fas_01, cmd[2], yaw_err_pre, grav_pre, cmd[0],
