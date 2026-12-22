@@ -174,8 +174,9 @@ def kor_warp_rollouts(env, inf_jit, n_trials: int = 10, n_steps: int = 1000, fro
         kake_start_margin = float(q0[7 + kake_i] - jnt_lo[kake_i])
         assert kake_start_margin >= 0.0199, f"Käkstart i Warp för nära gräns: {kake_start_margin:.6f}"
 
-        sp0 = np.asarray(st.data.site_xpos[fot_ids], dtype=np.float64)
-        ha0 = np.asarray(st.data.site_xpos[hal_ids], dtype=np.float64)
+        sx0 = np.asarray(st.data.site_xpos, dtype=np.float64)
+        sp0 = sx0[fot_ids]
+        ha0 = sx0[hal_ids]
         prev_fot = 0.5 * (sp0 + ha0)
         x0 = float(q0[0])
         slips = [[], []]
@@ -197,8 +198,9 @@ def kor_warp_rollouts(env, inf_jit, n_trials: int = 10, n_steps: int = 1000, fro
                 max_q_over = over
             if over > 1e-4:
                 viol_steps += 1
-            sp_now = np.asarray(st.data.site_xpos[fot_ids], dtype=np.float64)
-            ha_now = np.asarray(st.data.site_xpos[hal_ids], dtype=np.float64)
+            sx_now = np.asarray(st.data.site_xpos, dtype=np.float64)
+            sp_now = sx_now[fot_ids]
+            ha_now = sx_now[hal_ids]
             fot_now = 0.5 * (sp_now + ha_now)
             z_step = float(min(np.min(sp_now[:, 2]), np.min(ha_now[:, 2])))
             if z_step < z_min_m:
@@ -209,7 +211,7 @@ def kor_warp_rollouts(env, inf_jit, n_trials: int = 10, n_steps: int = 1000, fro
                     if zf < 0.035:
                         vxy = float(np.linalg.norm((fot_now[fi, :2] - prev_fot[fi, :2]) / dt_ctrl))
                         slips[fi].append(vxy)
-                huv_z = float(st.data.site_xpos[huv_id, 2])
+                huv_z = float(sx_now[huv_id, 2])
                 huv_vals.append(100.0 * huv_z / float(env._hoft_m))
                 kake_max_deg = max(kake_max_deg, float(np.degrees(q[7 + kake_i])))
             prev_fot = fot_now
@@ -286,7 +288,8 @@ def kor_warp_vs_cpu_paritet(env, inf_jit, n_steps: int = 1000) -> dict:
     diff_vid = {}
     fot_ids = [int(i) for i in env._foot_site_ids]
     hal_ids = [int(i) for i in env._foot_hal_ids]
-    prev_w = 0.5 * (np.asarray(st.data.site_xpos[fot_ids], dtype=np.float64) + np.asarray(st.data.site_xpos[hal_ids], dtype=np.float64))
+    sx0_w = np.asarray(st.data.site_xpos, dtype=np.float64)
+    prev_w = 0.5 * (sx0_w[fot_ids] + sx0_w[hal_ids])
     prev_c = 0.5 * (d.site_xpos[fot_ids].copy() + d.site_xpos[hal_ids].copy())
     slips_w, slips_c = [[], []], [[], []]
     x0_w, x0_c = float(st.data.qpos[0]), float(d.qpos[0])
@@ -307,8 +310,9 @@ def kor_warp_vs_cpu_paritet(env, inf_jit, n_steps: int = 1000) -> dict:
                 "x_warp": round(float(qw[0]), 4),
                 "x_cpu": round(float(d.qpos[0]), 4),
             }
-        sp_w = np.asarray(st.data.site_xpos[fot_ids], dtype=np.float64)
-        ha_w = np.asarray(st.data.site_xpos[hal_ids], dtype=np.float64)
+        sx_w = np.asarray(st.data.site_xpos, dtype=np.float64)
+        sp_w = sx_w[fot_ids]
+        ha_w = sx_w[hal_ids]
         fw = 0.5 * (sp_w + ha_w)
         sp_c = d.site_xpos[fot_ids].copy()
         ha_c = d.site_xpos[hal_ids].copy()
