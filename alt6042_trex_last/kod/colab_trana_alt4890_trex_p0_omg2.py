@@ -289,8 +289,22 @@ def kor_utvardering_p0ef(
             last_act = act_filt
             fas_01 = ((float(phase[0]) + math.pi) / (2.0 * math.pi)) % 1.0
             q_base = interpolera_q_ref(fas_01, q_ref_tab, q_ref_mean, orig_pose, abs(v_mal), ref_v, np, ramp=1.0).copy()
+            # Alt 6291 (Astra Omg3 §4.3): identisk framskenbens-/framfots-fasförskjutning i MuJoCo C-utvärderingen!
+            _fsf_c = float(getattr(env._config, "fram_skank_fas", 0.0))
+            if env._ar_fyrbent and abs(_fsf_c) > 1e-6 and env._p0a_idx.get("fram_skank_pitch") is not None:
+                _qf_c = interpolera_q_ref((fas_01 + _fsf_c) % 1.0, q_ref_tab, q_ref_mean, orig_pose, abs(v_mal), ref_v, np, ramp=1.0)
+                _sv_c, _sh_c = env._p0a_idx["fram_skank_pitch"]
+                q_base[_sv_c] = _qf_c[_sv_c]
+                q_base[_sh_c] = _qf_c[_sh_c]
+            _fff_c = float(getattr(env._config, "fram_fot_fas", 0.0))
+            if env._ar_fyrbent and abs(_fff_c) > 1e-6 and env._p0a_idx.get("fram_fot_pitch") is not None:
+                _qff_c = interpolera_q_ref((fas_01 + _fff_c) % 1.0, q_ref_tab, q_ref_mean, orig_pose, abs(v_mal), ref_v, np, ramp=1.0)
+                _fv_c, _fh_c = env._p0a_idx["fram_fot_pitch"]
+                q_base[_fv_c] = _qff_c[_fv_c]
+                q_base[_fh_c] = _qff_c[_fh_c]
+            _hals_lyft_c = float(getattr(env._config, "hals_lyft_rad", -0.040))
             if hals_bas_idx_c >= 0 and arm_ids_c is not None and abs(v_mal) > 0.10:
-                q_base[hals_bas_idx_c] -= 0.040
+                q_base[hals_bas_idx_c] += _hals_lyft_c
             scale_c = act_scale.copy()
             if arm_ids_c is not None:
                 scale_c[arm_ids_c] = scale_c[arm_ids_c] + lugn_arm_c * (np.minimum(scale_c[arm_ids_c], 0.050) - scale_c[arm_ids_c])
@@ -298,6 +312,10 @@ def kor_utvardering_p0ef(
                 ctrl_oklippt, _, _, _ = berakna_p0a_styrning(
                     q_base, grav_ff, act_filt, scale_c, lowers, uppers,
                     fas_01, wz_mal, yaw_err, grav, v_mal, env._p0a_idx, np, ar_fyrbent=env._ar_fyrbent,
+                    angvel_z=float(d.qvel[5]),
+                    yaw_lar_kp=float(getattr(env._config, "yaw_lar_kp", 0.0)),
+                    yaw_lar_kd=float(getattr(env._config, "yaw_lar_kd", 0.0)),
+                    kake_marginal_rad=float(getattr(env._config, "kake_marginal_rad", 0.0)),
                 )
             else:
                 ctrl_oklippt = q_base + grav_ff + act_filt * scale_c

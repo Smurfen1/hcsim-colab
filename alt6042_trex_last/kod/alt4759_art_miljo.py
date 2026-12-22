@@ -36,6 +36,13 @@ def make_alt4759_art_config(
     tvabent_glid_ledbroms: bool = False,
     alt6058_rak_andel: float = 0.0,
     rak_v_mal: Optional[float] = None,
+    fram_skank_fas: float = 0.0,
+    fram_fot_fas: float = 0.0,
+    fyrbent_flyg_kostnad: float = 0.0,
+    kake_marginal_rad: float = 0.0,
+    yaw_lar_kp: float = 0.0,
+    yaw_lar_kd: float = 0.0,
+    hals_lyft_rad: float = -0.040,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -54,6 +61,13 @@ def make_alt4759_art_config(
     cfg.tvabent_glid_ledbroms = bool(tvabent_glid_ledbroms)
     cfg.alt6058_rak_andel = float(alt6058_rak_andel)
     cfg.rak_v_mal = float(rak_v_mal) if rak_v_mal is not None else 0.0
+    cfg.fram_skank_fas = float(fram_skank_fas)
+    cfg.fram_fot_fas = float(fram_fot_fas)
+    cfg.fyrbent_flyg_kostnad = float(fyrbent_flyg_kostnad)
+    cfg.kake_marginal_rad = float(kake_marginal_rad)
+    cfg.yaw_lar_kp = float(yaw_lar_kp)
+    cfg.yaw_lar_kd = float(yaw_lar_kd)
+    cfg.hals_lyft_rad = float(hals_lyft_rad)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True

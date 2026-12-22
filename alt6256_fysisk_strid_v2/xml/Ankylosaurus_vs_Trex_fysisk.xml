@@ -162,8 +162,7 @@
             <inertial pos="-0.96442 0.00000 0.13091" mass="425.303" fullinertia="35.3692434 235.729342 229.897132 0 35.292917 0" />
             <joint name="svans_spets_pitch" type="hinge" axis="0 1 0" range="-15.50 15.50" armature="0.500000" damping="0.0" />
             <joint name="svans_spets_yaw" type="hinge" axis="0 0 1" range="-15.50 15.50" armature="0.500000" damping="0.0" />
-            <geom name="geom_svans_spets" type="capsule" fromto="0 0 0 -2.12073 0.00000 0.34578" size="0.2025" mass="425.30299" material="kropp_mat" contype="2" conaffinity="5" solref="0.008 1.0" />
-            <site name="vapen_svansklubba" pos="-1.73878 -0.00163 0.26021" size="0.2500" rgba="0.95 0.25 0.15 0.65" />
+            <geom name="geom_svans_skaft" type="capsule" fromto="0 0 0 -1.49153 -0.00140 0.22321" size="0.1550" mass="0.0" material="kropp_mat" contype="2" conaffinity="5" solref="0.008 1.0" /><geom name="geom_svans_klubba" type="sphere" pos="-1.73878 -0.00163 0.26021" size="0.2500" mass="0.0" material="kropp_mat" contype="2" conaffinity="5" solref="0.008 1.0" /><site name="vapen_svansklubba" pos="-1.73878 -0.00163 0.26021" size="0.2500" rgba="0.95 0.25 0.15 0.65" />
           </body>
         </body>
       </body>

@@ -239,6 +239,9 @@ def _applicera_fyrbent_motordynamik(m: mujoco.MjModel, u_a: dict, u_b: dict, sim
             if jid >= 0:
                 dof = int(m.jnt_dofadr[jid])
                 m.dof_armature[dof] = float(m.dof_armature[dof]) + float(sim_dt) * kv
+    if segment:
+        # Astra Omg3 §3.1: uppdatera härledda modellkonstanter (dof_invweight0 m.fl.) efter ändrad armature!
+        mujoco.mj_setConst(m, mujoco.MjData(m))
 
 
 def _wrap_pi(a: float) -> float:
@@ -527,12 +530,19 @@ def utvardera_tvakropps_strid_c(
     svans_mot_b = bool(roll_cfg.get("svans_mot_b", False))
     extra_dist = float(roll_cfg.get("start_extra_m", 0.0)) + float(start_dist_extra)
 
-    # Kategorisera geoms strikt (Astra Omg2 §2.5: skilj svansspets från rot/mitt, fot-fot från fot-kropp!)
+    # Kategorisera geoms strikt (Astra Omg2 §2.5 + Omg3 §2.3: skilj fysisk klubba, distalt skaft och övrig svans!)
     geom_names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, i) or "" for i in range(m.ngeom)]
+    klubba_sid_a = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "vapen_svansklubba")
+    def _ar_klubba_geom_a(gn: str) -> bool:
+        if gn.startswith("b_"): return False
+        return "klubba" in gn
+    def _ar_skaft_geom_a(gn: str) -> bool:
+        if gn.startswith("b_"): return False
+        return "svans_skaft" in gn
     def _ar_vapen_spets_a(gn: str) -> bool:
         if gn.startswith("b_"): return False
         if roll_namn in ("klubba_forsvar", "flykt_svansslag"):
-            return ("svans_spets" in gn) or ("klubba" in gn)
+            return ("svans_spets" in gn) or ("klubba" in gn) or ("svans_skaft" in gn)
         return any(k in gn for k in ("huvud", "kake", "nos", "skalle", "horn", "krage"))
     def _ar_vapen_geom_a(gn: str) -> bool:
         if gn.startswith("b_"): return False
@@ -637,13 +647,13 @@ def utvardera_tvakropps_strid_c(
             else:
                 break
 
-        # Kontroll 1: verifiera både A-B-penetration OCH markpenetration efter kalibrering!
+        # Kontroll 1: verifiera både A-B-penetration OCH markpenetration efter kalibrering (Astra Omg3 §3.1: c.dist < 0.0)!
         for ci in range(d.ncon):
             c = d.contact[ci]
             ct1, ct2 = int(m.geom_contype[c.geom1]), int(m.geom_contype[c.geom2])
             if (ct1 == 2 and ct2 == 4) or (ct1 == 4 and ct2 == 2):
                 n_init_pen_ab += 1
-            elif c.dist < -1e-4 and ((ct1 == 1 and ct2 in (2, 4)) or (ct2 == 1 and ct1 in (2, 4))):
+            elif c.dist < 0.0 and ((ct1 == 1 and ct2 in (2, 4)) or (ct2 == 1 and ct1 in (2, 4))):
                 n_init_pen_ground += 1
                 max_init_depth_m = max(max_init_depth_m, float(-c.dist))
 
@@ -653,10 +663,18 @@ def utvardera_tvakropps_strid_c(
         last_act_b = np.zeros(nu_b, dtype=np.float64)
         prev_fxy_a = 0.5 * (d.site_xpos[spets_ids, :2] + d.site_xpos[hal_ids, :2])
         glid_a = [[] for _ in spets_ids]
+        glid_jac_a = {int(b): [] for b in fot_bids_a}
+        jacp_buf = np.zeros((3, m.nv), dtype=np.float64)
 
         imp_vapen = 0.0
         imp_vapen_norm = 0.0
         imp_vapen_spets = 0.0
+        imp_vapen_spets_norm = 0.0
+        imp_klubba = 0.0
+        imp_klubba_norm = 0.0
+        imp_skaft = 0.0
+        imp_skaft_norm = 0.0
+        min_klubba_avst = 99.0
         imp_fot_fot = 0.0
         imp_fot_kropp = 0.0
         imp_tot_ab = 0.0
@@ -764,18 +782,34 @@ def utvardera_tvakropps_strid_c(
                                 imp_vapen_norm += imp_n
                                 if _ar_vapen_spets_a(gn_a):
                                     imp_vapen_spets += imp
+                                    imp_vapen_spets_norm += imp_n
+                                if _ar_klubba_geom_a(gn_a):
+                                    imp_klubba += imp
+                                    imp_klubba_norm += imp_n
+                                elif _ar_skaft_geom_a(gn_a):
+                                    imp_skaft += imp
+                                    imp_skaft_norm += imp_n
+                                if klubba_sid_a >= 0 and _ar_vapen_spets_a(gn_a):
+                                    da_kl = float(np.linalg.norm(con.pos - d.site_xpos[klubba_sid_a]))
+                                    if da_kl < min_klubba_avst:
+                                        min_klubba_avst = da_kl
                                 hit_vapen = True
                             elif _ar_fot_geom(gn_a) and _ar_fot_geom(gn_b):
                                 imp_fot_fot += imp
                             elif _ar_fot_geom(gn_a) or _ar_fot_geom(gn_b):
                                 imp_fot_kropp += imp
-                    # Markkontakt för A:s fötter
+                    # Markkontakt för A:s fötter (Astra Omg3 §2.4: mät även belastat Jacobian-glid > 1% kroppsvikt!)
                     elif (ct1 == 1 and ct2 == 2) or (ct1 == 2 and ct2 == 1):
                         b_f = int(m.geom_bodyid[g2 if ct1 == 1 else g1])
                         if b_f in fot_bids_a:
                             mujoco.mj_contactForce(m, d, ci, cf)
                             fw = con.frame.reshape(3, 3).T @ cf[:3]
-                            fz_sub_a += max(0.0, float(fw[2] if ct1 == 1 else -fw[2]))
+                            fz_v = max(0.0, float(fw[2] if ct1 == 1 else -fw[2]))
+                            fz_sub_a += fz_v
+                            if s >= 20 and fz_v > 0.01 * mg_a:
+                                mujoco.mj_jac(m, d, jacp_buf, None, con.pos, b_f)
+                                vc = jacp_buf @ d.qvel
+                                glid_jac_a[b_f].append(float(math.hypot(vc[0], vc[1])))
                 if hit_ab: n_ab_sub += 1
                 if hit_vapen: n_vapen_sub += 1
                 fz_mark_sum += fz_sub_a
@@ -806,28 +840,42 @@ def utvardera_tvakropps_strid_c(
             phase_b = np.mod(phase_b + 2.0 * math.pi * dt * freq_b + math.pi, 2.0 * math.pi) - math.pi
 
         p90_a = [round(float(np.percentile(g, 90)), 4) if g else 99.0 for g in glid_a]
+        p90_jac_list = [round(float(np.percentile(g, 90)), 4) for g in glid_jac_a.values() if g]
+        p90_jac_max = round(max(p90_jac_list), 4) if p90_jac_list else 99.0
         prov_res.append({
             "fro": fr, "steg": steg, "uppratt_a": bool((steg == n_steg) and (not fel_avbrott)),
             "impuls_vapen_ns": round(imp_vapen, 2),
             "impuls_vapen_normal_ns": round(imp_vapen_norm, 2),
             "impuls_vapen_spets_ns": round(imp_vapen_spets, 2),
+            "impuls_vapen_spets_normal_ns": round(imp_vapen_spets_norm, 2),
+            "impuls_klubba_ns": round(imp_klubba, 2),
+            "impuls_klubba_normal_ns": round(imp_klubba_norm, 2),
+            "impuls_skaft_ns": round(imp_skaft, 2),
+            "impuls_skaft_normal_ns": round(imp_skaft_norm, 2),
+            "min_klubba_avstand_m": round(min_klubba_avst, 4) if min_klubba_avst < 50.0 else None,
             "impuls_fot_ns": round(imp_fot_fot, 2),
             "impuls_fot_kropp_ns": round(imp_fot_kropp, 2),
             "impuls_tot_ab_ns": round(imp_tot_ab, 2),
             "n_vapen_sub": int(n_vapen_sub),
             "n_ab_sub": int(n_ab_sub),
             "p90_a": p90_a,
+            "p90_jac_a_max": p90_jac_max,
             "medel_fotkraft_bw": round((fz_mark_sum / max(1, tot_sub)) / max(1.0, mg_a), 3),
         })
 
     n_up = sum(1 for r in prov_res if r["uppratt_a"])
     n_vap = sum(1 for r in prov_res if r["impuls_vapen_ns"] >= 5.0)
     n_spets = sum(1 for r in prov_res if r["impuls_vapen_spets_ns"] >= 5.0)
+    n_klubba = sum(1 for r in prov_res if r["impuls_klubba_ns"] >= 5.0)
     n_ab = sum(1 for r in prov_res if r["impuls_tot_ab_ns"] >= 5.0)
     med_vap = round(float(np.mean([r["impuls_vapen_ns"] for r in prov_res])), 1)
     med_spets = round(float(np.mean([r["impuls_vapen_spets_ns"] for r in prov_res])), 1)
+    med_klubba = round(float(np.mean([r["impuls_klubba_ns"] for r in prov_res])), 1)
+    med_klubba_norm = round(float(np.mean([r["impuls_klubba_normal_ns"] for r in prov_res])), 1)
+    med_skaft_norm = round(float(np.mean([r["impuls_skaft_normal_ns"] for r in prov_res])), 1)
     med_fot = round(float(np.mean([r["impuls_fot_ns"] for r in prov_res])), 1)
     med_p90 = round(float(np.mean([max(r["p90_a"]) for r in prov_res if max(r["p90_a"]) < 50])), 4) if any(max(r["p90_a"]) < 50 for r in prov_res) else 9.9
+    med_p90_jac = round(float(np.mean([r["p90_jac_a_max"] for r in prov_res if r["p90_jac_a_max"] < 50])), 4) if any(r["p90_jac_a_max"] < 50 for r in prov_res) else 9.9
     n_nan_bad = bad_nonfinite + bad_qvel_a + bad_qvel_b
     return {
         "art": art, "roll": roll_cfg["roll"], "sim_dt": sim_dt, "nmocap": int(m.nmocap),
@@ -837,10 +885,12 @@ def utvardera_tvakropps_strid_c(
         "n_nan_bad": int(n_nan_bad), "bad_nonfinite": int(bad_nonfinite),
         "bad_qvel_a": int(bad_qvel_a), "bad_qvel_b": int(bad_qvel_b),
         "n_uppratt": int(n_up), "n_prov": int(n_prov),
-        "n_vapen_traff": int(n_vap), "n_spets_traff": int(n_spets), "n_ab_traff": int(n_ab),
+        "n_vapen_traff": int(n_vap), "n_spets_traff": int(n_spets), "n_klubba_traff": int(n_klubba), "n_ab_traff": int(n_ab),
         "medel_impuls_vapen_ns": med_vap, "medel_impuls_spets_ns": med_spets,
+        "medel_impuls_klubba_ns": med_klubba, "medel_impuls_klubba_normal_ns": med_klubba_norm,
+        "medel_impuls_skaft_normal_ns": med_skaft_norm,
         "medel_impuls_fot_ns": med_fot,
-        "medel_p90_a": med_p90, "prov": prov_res,
+        "medel_p90_a": med_p90, "medel_p90_jac_a": med_p90_jac, "prov": prov_res,
     }
 
 
@@ -911,6 +961,8 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             self._bid_a = 1
             self._bid_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_backen"))
             self._vapen_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "svans_spets" if svans_mot_b else "huvud"))
+            # Astra Omg3 §2.3: använd vapen_svansklubba-site som målpunkt för klubbslag i stället för svans_spets origo!
+            self._vapen_sid_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, "vapen_svansklubba")) if svans_mot_b else -1
             self._mal_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_huvud"))
             self._huv_sid_a = _hitta_huvud_site(self._mj_model)
             assert self._huv_sid_a >= 0, "Kunde inte hitta huvud_site i MJX-modellen!"
@@ -1093,7 +1145,20 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, self._gff_b, act_b, self._scale_b, self._lo_b, self._hi_b, fas01_b, 0.0, yaw_err_b, grav_b, self._vref_b, self._p0a_b, jp, ar_fyrbent=self._fyr_b)
             ctrl_b = jp.clip(ctrl_b, self._lo_b, self._hi_b)
 
-            data_ny = mjx_env.step(self.mjx_model, data, jp.concatenate([ctrl_a, ctrl_b]), self.n_substeps)
+            ctrl_all = jp.concatenate([ctrl_a, ctrl_b])
+            # Astra Omg3 §3.2: kontrollera isfinite(qpos/qvel) och |qvel|<=80 i VARJE fysikdelsteg via jax.lax.scan!
+            def _sub_fn(carry, _):
+                d_c, bad_c = carry
+                d_n = mjx.step(self.mjx_model, d_c.replace(ctrl=ctrl_all))
+                bad_n = (
+                    bad_c
+                    | (~jp.all(jp.isfinite(d_n.qpos)))
+                    | (~jp.all(jp.isfinite(d_n.qvel)))
+                    | (jp.max(jp.abs(d_n.qvel)) > 80.0)
+                )
+                return (d_n, bad_n), None
+
+            (data_ny, substep_bad), _ = jax.lax.scan(_sub_fn, (data, jp.bool_(False)), None, length=self.n_substeps)
 
             # 3. Skriv fram faserna FÖRE nästa observation (fixar Astra Omg2 §2.6 1-stegs fasfördröjning!)
             freq_a = float(berakna_fas_frekvensskala(self._vcmd_a, self._vref_a, np)) / max(0.3, self._cyk_a)
@@ -1114,20 +1179,22 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             r_bal = 14.0 * jp.exp(-(jp.square(grav_ny[0]) + 2.5 * jp.square(grav_ny[1])) / 0.08)
             r_hojd = 8.0 * jp.exp(-jp.square((data_ny.xpos[self._bid_a, 2] - self._hoft_z_ref) / max(0.2, self._hoft_m)) / 0.06)
             r_yaw = 10.0 * jp.exp(-jp.square(yaw_err_ny) / 0.15)
-            d_vap = jp.linalg.norm(data_ny.xpos[self._vapen_a] - data_ny.xpos[self._mal_b])
-            r_narm = 16.0 * jp.exp(-jp.square(jp.maximum(0.0, d_vap - 0.40)) / 2.2)
+            vap_pos_a = data_ny.site_xpos[self._vapen_sid_a] if self._vapen_sid_a >= 0 else data_ny.xpos[self._vapen_a]
+            d_vap = jp.linalg.norm(vap_pos_a - data_ny.xpos[self._mal_b])
+            r_narm = 16.0 * jp.exp(-jp.square(jp.maximum(0.0, d_vap - 0.30)) / 2.0)
             r_fart = 8.0 * jp.exp(-jp.square((lv_ny[0] - self._vcmd_a) / max(0.4, 0.4 * self._vref_a)))
             r_mjuk = 4.0 * jp.mean(jp.square(act_a - state.info["last_act_a"]))
             net = r_bal + r_hojd + r_yaw + r_narm + r_fart - r_slip - r_mjuk
             pos_sum = 5.0 * jp.logaddexp(0.0, net / 5.0)
 
-            # Astra Omg2 §2.3: kontrollera hastighetsgränsen på BÅDE Djur A och Djur B!
+            # Astra Omg2 §2.3 + Omg3 §3.2: kontrollera balans + per-delsteg numeriskt fel på BÅDE A och B!
             fallen = (
-                (data_ny.xpos[self._bid_a, 2] < 0.60 * self._hoft_z_ref)
+                substep_bad
+                | (data_ny.xpos[self._bid_a, 2] < 0.60 * self._hoft_z_ref)
                 | (grav_ny[2] < 0.65)
                 | (huv_z_a < 0.35 * self._huv_z_ref)
-                | jp.any(jp.isnan(data_ny.qpos))
-                | jp.any(jp.isnan(data_ny.qvel))
+                | (~jp.all(jp.isfinite(data_ny.qpos)))
+                | (~jp.all(jp.isfinite(data_ny.qvel)))
                 | (jp.max(jp.abs(data_ny.qvel)) > 80.0)
             )
             done = fallen.astype(jp.float32)
@@ -1190,17 +1257,21 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
         pa = pickle.load(open(pkl_p, "rb"))
         r1 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, u_b, pa, p_ws_b, n_prov=10, sim_dt_override=0.001)
         r2 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, u_b, pa, p_ws_b, n_prov=10, sim_dt_override=0.002)
+        # Astra Omg3 §3.1: spara HELA 500 Hz-utvärderingen (inkl. alla frön, klubba/skaft/Jacobian) i JSON!
+        r1["jamforelse_500hz_full"] = r2
         r1["jamforelse_500hz"] = {
             "up": r2["n_uppratt"], "n": r2["n_prov"], "nan": r2["n_nan_bad"],
             "vapen_imp": r2["medel_impuls_vapen_ns"], "spets_imp": r2["medel_impuls_spets_ns"],
-            "p90": r2["medel_p90_a"],
+            "klubba_imp": r2["medel_impuls_klubba_ns"], "klubba_traff": r2["n_klubba_traff"],
+            "p90": r2["medel_p90_a"], "p90_jac": r2["medel_p90_jac_a"],
         }
         utfall[et] = r1
         print(
             f"  [ALT6256 FYSISK 1000Hz {args.art} {et:5s}] nmocap={r1['nmocap']} pen_ab={r1['n_init_pen_ab']} pen_mark={r1['n_init_pen_ground']} dold={r1['max_hidden_force']} "
             f"bad=(nf={r1['bad_nonfinite']},qa={r1['bad_qvel_a']},qb={r1['bad_qvel_b']}) "
             f"| up={r1['n_uppratt']}/10 vapen={r1['n_vapen_traff']}/10({r1['medel_impuls_vapen_ns']}Ns) spets={r1['n_spets_traff']}/10({r1['medel_impuls_spets_ns']}Ns) "
-            f"fot={r1['medel_impuls_fot_ns']}Ns p90={r1['medel_p90_a']} | 500Hz: up={r2['n_uppratt']}/10 spets={r2['medel_impuls_spets_ns']}Ns p90={r2['medel_p90_a']} nan={r2['n_nan_bad']}",
+            f"klubba={r1['n_klubba_traff']}/10({r1['medel_impuls_klubba_ns']}Ns) "
+            f"fot={r1['medel_impuls_fot_ns']}Ns p90={r1['medel_p90_a']}(jac={r1['medel_p90_jac_a']}) | 500Hz: up={r2['n_uppratt']}/10 spets={r2['medel_impuls_spets_ns']}Ns klubba={r2['n_klubba_traff']}/10({r2['medel_impuls_klubba_ns']}Ns) p90={r2['medel_p90_a']} nan={r2['n_nan_bad']}",
             flush=True,
         )
     (ut_mapp / f"{slug}_alt6256_fysisk_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -1243,11 +1314,13 @@ def main():
         print(
             f"[FYSISK TVÅKROPP C-BASLINJE {args.art}] nmocap={r1['nmocap']} pen_ab={r1['n_init_pen_ab']} pen_mark={r1['n_init_pen_ground']} "
             f"dold={r1['max_hidden_force']} | 1000Hz: up={r1['n_uppratt']}/{r1['n_prov']} spets={r1['n_spets_traff']}/{r1['n_prov']}({r1['medel_impuls_spets_ns']}Ns) "
-            f"p90={r1['medel_p90_a']} nan={r1['n_nan_bad']} | 500Hz: up={r2['n_uppratt']}/{r2['n_prov']} spets={r2['n_spets_traff']}/{r2['n_prov']}({r2['medel_impuls_spets_ns']}Ns) "
+            f"klubba={r1['n_klubba_traff']}/{r1['n_prov']}({r1['medel_impuls_klubba_ns']}Ns) "
+            f"p90={r1['medel_p90_a']}(jac={r1['medel_p90_jac_a']}) nan={r1['n_nan_bad']} | 500Hz: up={r2['n_uppratt']}/{r2['n_prov']} spets={r2['n_spets_traff']}/{r2['n_prov']}({r2['medel_impuls_spets_ns']}Ns) "
+            f"klubba={r2['n_klubba_traff']}/{r2['n_prov']}({r2['medel_impuls_klubba_ns']}Ns) "
             f"p90={r2['medel_p90_a']} nan={r2['n_nan_bad']}"
         )
-        assert r1["nmocap"] == 0 and r1["n_init_pen_ab"] == 0 and r1["n_init_pen_ground"] == 0 and r1["max_hidden_force"] == 0.0
-        assert r2["nmocap"] == 0 and r2["n_init_pen_ab"] == 0 and r2["n_init_pen_ground"] == 0 and r2["max_hidden_force"] == 0.0
+        assert r1["nmocap"] == 0 and r1["n_init_pen_ab"] == 0 and r1["n_init_pen_ground"] == 0 and r1["max_hidden_force"] == 0.0 and r1["n_nan_bad"] == 0
+        assert r2["nmocap"] == 0 and r2["n_init_pen_ab"] == 0 and r2["n_init_pen_ground"] == 0 and r2["max_hidden_force"] == 0.0 and r2["n_nan_bad"] == 0
     else:
         _kor_mjx_tvakropps_traning(args, rcfg, u_a, u_b, xml_par, ws_a, ws_b)
 

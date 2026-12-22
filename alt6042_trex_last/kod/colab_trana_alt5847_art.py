@@ -57,6 +57,13 @@ def main():
     v_eval_override = None
     rak_v_mal = None
     steg2_granser = False
+    fram_skank_fas = 0.0
+    fram_fot_fas = 0.0
+    fyrbent_flyg_kostnad = 0.0
+    kake_marginal_rad = 0.0
+    yaw_lar_kp = 0.0
+    yaw_lar_kd = 0.0
+    hals_lyft_rad = -0.040
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
     pkg_dir = PKG_DIR
@@ -75,6 +82,13 @@ def main():
         elif a.startswith("--v-eval="): v_eval_override = float(a.split("=", 1)[1])
         elif a.startswith("--rak-v-mal="): rak_v_mal = float(a.split("=", 1)[1])
         elif a == "--steg2-granser": steg2_granser = True
+        elif a.startswith("--fram-skank-fas="): fram_skank_fas = float(a.split("=", 1)[1])
+        elif a.startswith("--fram-fot-fas="): fram_fot_fas = float(a.split("=", 1)[1])
+        elif a.startswith("--fyrbent-flyg-kostnad="): fyrbent_flyg_kostnad = float(a.split("=", 1)[1])
+        elif a.startswith("--kake-marginal="): kake_marginal_rad = float(a.split("=", 1)[1])
+        elif a.startswith("--yaw-lar-kp="): yaw_lar_kp = float(a.split("=", 1)[1])
+        elif a.startswith("--yaw-lar-kd="): yaw_lar_kd = float(a.split("=", 1)[1])
+        elif a.startswith("--hals-lyft="): hals_lyft_rad = float(a.split("=", 1)[1])
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
         elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
         elif a.startswith("--naconmax="): naconmax = int(a.split("=", 1)[1])
@@ -112,11 +126,19 @@ def main():
         knuff_min=knuff_min, knuff_max=knuff_max, knuff_prob=knuff_prob, v_rask_cmd=sp["v_rask"],
         mjx_impl=mjx_impl, naconmax=naconmax, njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
         alt6058_rak_andel=alt6058_rak_andel, rak_v_mal=rak_v_mal,
+        fram_skank_fas=fram_skank_fas, fram_fot_fas=fram_fot_fas,
+        fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
+        yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, hals_lyft_rad=hals_lyft_rad,
     )
+    # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
         ar_fyrbent=ar_fyrbent, v_min=sp["v_min"], v_max=sp["v_max"], sim_dt=sim_dt, ctrl_dt=0.02,
         wz_max=0.35, cmd_v_norm=sp["cmd_v_norm"], aktivera_knuff=False, v_rask_cmd=sp["v_rask"],
         mjx_impl=mjx_impl, naconmax=max(4096, naconmax // 4), njmax=njmax, tvabent_glid_ledbroms=tvabent_glid_ledbroms,
+        alt6058_rak_andel=alt6058_rak_andel, rak_v_mal=rak_v_mal,
+        fram_skank_fas=fram_skank_fas, fram_fot_fas=fram_fot_fas,
+        fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
+        yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, hals_lyft_rad=hals_lyft_rad,
     )
     env = am.Alt4759ArtEnv(map_doc, cfg_train, ref_ga_path=ref_ga, anvand_ref_residual=True)
     eval_env = am.Alt4759ArtEnv(map_doc, cfg_eval, ref_ga_path=ref_ga, anvand_ref_residual=True)
@@ -268,6 +290,23 @@ def main():
             f"v={v_snitt_m} p90={p90_m} huv={huv_m}% arm={arm_m}° kake={kake_m}°",
             flush=True,
         )
+    # Alt 6291 (Astra Omg3 §4.3 & §5.4): välj vinnande checkpoint direkt ur den FULLSTÄNDIGA C-grinden!
+    c_kand = [(et, p) for et, p in kand_list if et in utfall and et != "ws0" and os.path.isfile(p)]
+    if c_kand:
+        def _c_score(item):
+            u = utfall[item[0]]
+            return (
+                int(u["kombi_godkanda"]),
+                int(u["klara_allt"]),
+                int(u["rak"]["klara_grind11"]),
+                int(u["knuff"]["klara_20s"]),
+                -float(u["p90_snitt"]),
+            )
+        b_et, b_pkl = max(c_kand, key=_c_score)
+        out_cbest = str(out_dir / f"{slug}_{tag}_cgrind_best_params.pkl")
+        shutil.copy2(b_pkl, out_cbest)
+        utfall["_cgrind_vinnare"] = b_et
+        print(f"  [{art}] C-GRIND VINNARE: {b_et} -> {out_cbest} (kombi={utfall[b_et]['kombi_godkanda']}/10, allt={utfall[b_et]['klara_allt']}/10, g11={utfall[b_et]['rak']['klara_grind11']}/10, p90={utfall[b_et]['p90_snitt']})", flush=True)
     (out_dir / f"{slug}_{tag}_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"KLAR_{tag.upper()}_{art.upper()}", flush=True)
 

@@ -49,6 +49,62 @@ def _collect_names(root: ET.Element):
     return bodies, joints, geoms, sites, acts
 
 
+def _dela_ankylo_svansklubba(body_elem: ET.Element) -> bool:
+    """Astra Omg3 §2.3: Dela Ankylosaurus 2,15 m distala geom_svans_spets i smalt skaft + fysisk
+    0,25 m klubbsfär exakt vid vapen_svansklubba — med orörd <inertial> (bevarad massa 425,303 kg och tröghetsmoment)."""
+    for b in body_elem.iter("body"):
+        if b.attrib.get("name") != "svans_spets":
+            continue
+        site_kl = None
+        geom_sp = None
+        for ch in list(b):
+            if ch.tag == "site" and ch.attrib.get("name") == "vapen_svansklubba":
+                site_kl = ch
+            elif ch.tag == "geom" and ch.attrib.get("name") == "geom_svans_spets":
+                geom_sp = ch
+        if site_kl is None or geom_sp is None:
+            return False
+        assert b.find("inertial") is not None, "svans_spets saknar <inertial> — kan ej garantera bevarad massa!"
+        spos = [float(x) for x in site_kl.attrib["pos"].split()]
+        srad = float(site_kl.attrib.get("size", "0.25"))
+        # Skaft från (0,0,0) fram till klubbans framkant (avstånd |spos| - srad längs samma axel)
+        slen = math.sqrt(sum(v * v for v in spos))
+        f_skaft = max(0.50, (slen - srad) / max(1e-6, slen))
+        sk_end = [v * f_skaft for v in spos]
+        ct = geom_sp.attrib.get("contype", "2")
+        ca = geom_sp.attrib.get("conaffinity", "5")
+        mat = geom_sp.attrib.get("material", "kropp_mat")
+        sref = geom_sp.attrib.get("solref", "0.008 1.0")
+        idx_g = list(b).index(geom_sp)
+        b.remove(geom_sp)
+        g_skaft = ET.Element("geom", {
+            "name": "geom_svans_skaft",
+            "type": "capsule",
+            "fromto": f"0 0 0 {sk_end[0]:.5f} {sk_end[1]:.5f} {sk_end[2]:.5f}",
+            "size": "0.1550",
+            "mass": "0.0",
+            "material": mat,
+            "contype": ct,
+            "conaffinity": ca,
+            "solref": sref,
+        })
+        g_klubba = ET.Element("geom", {
+            "name": "geom_svans_klubba",
+            "type": "sphere",
+            "pos": f"{spos[0]:.5f} {spos[1]:.5f} {spos[2]:.5f}",
+            "size": f"{srad:.4f}",
+            "mass": "0.0",
+            "material": mat,
+            "contype": ct,
+            "conaffinity": ca,
+            "solref": sref,
+        })
+        b.insert(idx_g, g_skaft)
+        b.insert(idx_g + 1, g_klubba)
+        return True
+    return False
+
+
 def _set_masks_on_body(body_elem: ET.Element, contype: int, conaffinity: int) -> None:
     for e in body_elem.iter("geom"):
         # Behåll endast kolliderande geometrier aktiva (rör inte rena visuella geoms med contype=0 & conaffinity=0)
@@ -90,6 +146,7 @@ def bygg_tvakropps_xml(
     body_b_orig = wb_b.find("body")
     assert body_a is not None and body_b_orig is not None
     _set_masks_on_body(body_a, contype=2, conaffinity=5)
+    _dela_ankylo_svansklubba(body_a)
 
     # Mät A:s främsta och B:s främsta x-utsträckning i neutral pose för garanterat >= min_ytavstand_m utan överlappning
     m_a_tmp = mujoco.MjModel.from_xml_path(str(xml_a_path))

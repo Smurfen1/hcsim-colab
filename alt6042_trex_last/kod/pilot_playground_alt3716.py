@@ -876,6 +876,22 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             q_base = interpolera_q_ref(
                 fas_01, self._q_ref_tab, self._q_ref_mean, self._orig_pose_jp, jp.abs(cmd[0]), self._ref_v, jp, ramp=1.0
             )
+            # Alt 6291 (Astra Omg3 §4.3): förskjut framskenbenets (och ev. framfotens) gångfas på fyrbenta
+            # (-0,32 cykler på Ankylosaurus: 22,75 % -> 0,00 % flygfas och 37,9 % -> 51,5 % framstöd i 10/10 starter!)
+            _fsf = float(getattr(self._config, "fram_skank_fas", 0.0))
+            if self._ar_fyrbent and abs(_fsf) > 1e-6 and self._p0a_idx.get("fram_skank_pitch") is not None:
+                _qf = interpolera_q_ref(
+                    (fas_01 + _fsf) % 1.0, self._q_ref_tab, self._q_ref_mean, self._orig_pose_jp, jp.abs(cmd[0]), self._ref_v, jp, ramp=1.0
+                )
+                _sv, _sh = self._p0a_idx["fram_skank_pitch"]
+                q_base = q_base.at[_sv].set(_qf[_sv]).at[_sh].set(_qf[_sh])
+            _fff = float(getattr(self._config, "fram_fot_fas", 0.0))
+            if self._ar_fyrbent and abs(_fff) > 1e-6 and self._p0a_idx.get("fram_fot_pitch") is not None:
+                _qff = interpolera_q_ref(
+                    (fas_01 + _fff) % 1.0, self._q_ref_tab, self._q_ref_mean, self._orig_pose_jp, jp.abs(cmd[0]), self._ref_v, jp, ramp=1.0
+                )
+                _fv, _fh = self._p0a_idx["fram_fot_pitch"]
+                q_base = q_base.at[_fv].set(_qff[_fv]).at[_fh].set(_qff[_fh])
             if self._z_start_ref_tab is not None:
                 _nf = self._z_start_ref_tab.shape[0]
                 _ff = (fas_01 % 1.0) * _nf
@@ -892,9 +908,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             hoft_z_mal = self._hoft_z_ref
         # Alt 6058 (Astra 6.3): mjukt huvudlyft (-0,040 rad på hals_bas_pitch i gång) + 0,050 rad lugnt armutslag
         # vid ostörd gång (full rörlighet under 40 steg efter knuff och 10 steg mjuk kubisk återgång u*u*(3-2*u))!
+        _hals_lyft = float(getattr(self._config, "hals_lyft_rad", -0.040))
         if self._hals_bas_idx >= 0 and self._arm_act_ids is not None:
             q_base = q_base.at[self._hals_bas_idx].add(
-                jp.where(jp.abs(cmd[0]) > 0.10, jp.float32(-0.040), jp.float32(0.0))
+                jp.where(jp.abs(cmd[0]) > 0.10, jp.float32(_hals_lyft), jp.float32(0.0))
             )
         kk_pre = state.info.get("knuff_kvar", jp.int32(0))
         u_lugn = jp.clip((10.0 - kk_pre.astype(jp.float32)) / 10.0, 0.0, 1.0)
@@ -916,6 +933,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 q_base, self._q_grav_ff, act_filt, scale_eff,
                 self._lowers, self._uppers, fas_01, cmd[2], yaw_err_pre, grav_pre, cmd[0],
                 self._p0a_idx, jp, ar_fyrbent=self._ar_fyrbent,
+                angvel_z=state.data.qvel[5],
+                yaw_lar_kp=float(getattr(self._config, "yaw_lar_kp", 0.0)),
+                yaw_lar_kd=float(getattr(self._config, "yaw_lar_kd", 0.0)),
+                kake_marginal_rad=float(getattr(self._config, "kake_marginal_rad", 0.0)),
             )
             ctrl = jp.clip(raw_ctrl, self._lowers, self._uppers)
         else:
@@ -1187,6 +1208,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 # Alt 6218 + Alt 6249: skärpt stödkrav (45->70), starkare direkt fartbrist utan move_gate (18->45 så
                 # Didelphodon faktiskt når målfart >= 0,52 m/s!) och mjukt logaddexp-golv så gradienten inte släcks.
                 r_min_stod_cost = 70.0 * jp.maximum(0.0, 0.42 - min_stod_ema) * move_gate
+                # Alt 6291 (Astra Omg3 §4.3): direkt flygkostnad i fyrbent net_4 (täpper belöningsluckan mot hoppande gång!)
+                _fyr_flyg_w = float(getattr(self._config, "fyrbent_flyg_kostnad", 0.0))
+                all_air_4 = (~contact[0] & ~contact[1] & ~contact[2] & ~contact[3]).astype(jp.float32)
+                r_flight_cost_4 = (_fyr_flyg_w * (all_air_4 + 0.35 * r_flight)) * move_gate if _fyr_flyg_w > 0.0 else 0.0
                 want_move_4 = (jp.abs(cmd[0]) > 0.10).astype(jp.float32)
                 r_v_brist_4 = want_move_4 * 45.0 * jp.square(
                     jp.maximum(0.0, 0.90 * jp.abs(cmd[0]) - vbar) / jp.maximum(0.25, jp.abs(cmd[0]))
@@ -1202,7 +1227,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     + 0.35 * r_p_stab
                     + 0.60 * r_p_mjuk
                 )
-                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_v_brist_4
+                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4
                 pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
                 rew_dict["tracking_lin_vel"] = move_gate * rv_ny
                 rew_dict["feet_slip"] = move_gate * rs_ny - r_slip_cost
@@ -1251,15 +1276,17 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     r_jnt_lim_2 = 12.0 * jp.sum(jp.square((over_lo_2 + over_hi_2) / jnt_marg_2))
                     r_flight_cost_2 = 45.0 * r_flight * move_gate
                     is_straight_2 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
-                    # Alt 6058 + Alt 6218 + Alt 6278 (Astra Omg2): skärpt rakgångs-yaw och roll när --rak-v-mal (Steg 2) är aktiv
+                    # Alt 6291 (Astra Omg3 §5.4): omättad mjuk girkostnad (undviker -104,5-mättningen vid 11° i Alt 6278a!)
                     ar_steg2_rak = float(getattr(self._config, "rak_v_mal", 0.0)) > 0.0
-                    w_yaw_s2 = 22.0 if ar_steg2_rak else 10.0
-                    s_yaw_s2 = 0.035 if ar_steg2_rak else 0.05236
-                    w_roll_s2 = 24.0 if ar_steg2_rak else 14.0
-                    s_roll_s2 = 0.038 if ar_steg2_rak else 0.052
+                    w_yaw_s2 = 10.0 if ar_steg2_rak else 10.0
+                    w_yaw_b_s2 = 16.0 if ar_steg2_rak else 0.0
+                    s_yaw_s2 = 0.05236
+                    w_roll_s2 = 22.0 if ar_steg2_rak else 14.0
+                    s_roll_s2 = 0.042 if ar_steg2_rak else 0.052
                     r_yaw_vy_2 = (
                         is_straight_2 * (
                             w_yaw_s2 * (jp.sqrt(1.0 + jp.square(yaw_err / s_yaw_s2)) - 1.0)
+                            + w_yaw_b_s2 * _B(yaw_err / 0.05236)
                             + 16.0 * _B(linvel[1] / 0.14)
                             + w_roll_s2 * _B(grav[1] / s_roll_s2)
                         )

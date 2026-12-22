@@ -114,6 +114,8 @@ def bygg_p0a_styrindex(
         "fram_lar_roll": _par("act_fram_lar_V_roll", "act_fram_lar_H_roll") or _par("act_vinge_lar_V_roll", "act_vinge_lar_H_roll"),
         "fram_fot_roll": _par("act_fram_fot_V_roll", "act_fram_fot_H_roll"),
         "fram_lar_pitch": _par("act_fram_lar_V_pitch", "act_fram_lar_H_pitch") or _par("act_vinge_lar_V_pitch", "act_vinge_lar_H_pitch"),
+        "fram_skank_pitch": _par("act_fram_skank_V_pitch", "act_fram_skank_H_pitch"),
+        "fram_fot_pitch": _par("act_fram_fot_V_pitch", "act_fram_fot_H_pitch"),
         "kake": idx.get("act_kake_pitch", -1),
         "kake_stangd_rad": 0.0,
         "ar_passgang": False,
@@ -210,6 +212,10 @@ def berakna_p0a_styrning(
     p0a_idx: dict,
     xp,
     ar_fyrbent: bool = False,
+    angvel_z=0.0,
+    yaw_lar_kp: float = 0.0,
+    yaw_lar_kd: float = 0.0,
+    kake_marginal_rad: float = 0.0,
 ):
     """Alt 4902 (Astras P0-A & P0-B): Exakt spegelsymmetrisk, fasberoende och marginalmedveten motorstyrning.
 
@@ -317,7 +323,7 @@ def berakna_p0a_styrning(
 
     kake_i = int(p0a_idx.get("kake", -1))
     if kake_i >= 0:
-        center = _set_idx(center, kake_i, float(p0a_idx.get("kake_stangd_rad", 0.0)) + grav_ff[kake_i], xp)
+        center = _set_idx(center, kake_i, float(p0a_idx.get("kake_stangd_rad", 0.0)) + float(kake_marginal_rad) + grav_ff[kake_i], xp)
 
     if (not ar_fyrbent) and p0a_idx.get("lar_pitch") is not None:
         iv, ih = p0a_idx["lar_pitch"]
@@ -338,6 +344,14 @@ def berakna_p0a_styrning(
         gain = _set_idx(gain, kake_i, 0.0, xp)
 
     raw_ctrl = center_safe + act_filt * gain
+    # Alt 6291 (Astra Omg3 §6): verifierad differentiell lårpitch-giråterkoppling för tvåbenta
+    # (halverade T. rex gir-RMS 11,60° -> 5,51° i 4/4 starter, dämpas linjärt bort vid aktiv sväng wz_mal).
+    if (not ar_fyrbent) and (yaw_lar_kp > 0.0 or yaw_lar_kd > 0.0) and p0a_idx.get("lar_pitch") is not None:
+        iv, ih = p0a_idx["lar_pitch"]
+        b_lp = xp.maximum(0.0, 1.0 - xp.abs(wz_mal) / 0.25) * move_s
+        d_lp = b_lp * (float(yaw_lar_kp) * xp.clip(yaw_err, -0.25, 0.25) + float(yaw_lar_kd) * angvel_z)
+        raw_ctrl = _add_idx(raw_ctrl, iv, d_lp, xp)
+        raw_ctrl = _add_idx(raw_ctrl, ih, -d_lp, xp)
     return raw_ctrl, q_adapt, center_safe, gain
 
 
