@@ -52,6 +52,8 @@ def main():
     knuff_min = 0.40
     knuff_max = 0.80
     aktivera_knuff = True
+    restore_value_fn = False
+    eval_ws = False
     v_eval_override = None
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
@@ -66,6 +68,8 @@ def main():
         elif a.startswith("--knuff-min="): knuff_min = float(a.split("=", 1)[1])
         elif a.startswith("--knuff-max="): knuff_max = float(a.split("=", 1)[1])
         elif a == "--ingen-knuff": aktivera_knuff = False
+        elif a == "--restore-value-fn": restore_value_fn = True
+        elif a == "--eval-ws": eval_ws = True
         elif a.startswith("--v-eval="): v_eval_override = float(a.split("=", 1)[1])
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
         elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
@@ -198,7 +202,7 @@ def main():
     )
     if restore_params is not None:
         train_kw["restore_params"] = restore_params
-        train_kw["restore_value_fn"] = False
+        train_kw["restore_value_fn"] = restore_value_fn
     make_inf, params, _ = brax_ppo.train(**train_kw)
     with open(out_last + ".tmp", "wb") as f: pickle.dump(params, f)
     os.replace(out_last + ".tmp", out_last)
@@ -206,11 +210,12 @@ def main():
         shutil.copy2(out_last, out_best)
     print(f"  [{tag}-{slug}] TRÄNING KLAR på {time.time()-t0:.1f}s | best_rew={best_rew[0]:+.2f}", flush=True)
 
-    # C-utvärdering på snap_04/06/08, best och last (10 rak + 5 knuffar)
+    # C-utvärdering på ev. varmstart (step0), snap_04/06/08, best och last (10 rak + 5 knuffar)
     v_ref = float(v_eval_override) if v_eval_override is not None else float(sp["v_ref"])
     kake_stangd_grad = math.degrees(float(eval_env._p0a_idx.get("kake_stangd_rad", 0.0)))
     utfall = {}
-    for etikett, pkl_p in snap_paths + [("best", out_best), ("last", out_last)]:
+    kand_list = ([("ws0", warmstart_path)] if (eval_ws and warmstart_path) else []) + snap_paths + [("best", out_best), ("last", out_last)]
+    for etikett, pkl_p in kand_list:
         if not os.path.isfile(pkl_p):
             continue
         inf = jax.jit(make_inf(pickle.load(open(pkl_p, "rb")), deterministic=True))
