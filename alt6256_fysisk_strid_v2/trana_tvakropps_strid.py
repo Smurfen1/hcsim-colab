@@ -945,7 +945,8 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             phase_a_ny = jp.mod(state.info["phase_a"] + 2.0 * jp.pi * self.dt * freq_a + jp.pi, 2.0 * jp.pi) - jp.pi
             phase_b_ny = jp.mod(state.info["phase_b"] + 2.0 * jp.pi * self.dt * freq_b + jp.pi, 2.0 * jp.pi) - jp.pi
             info_ny = {
-                "rng": rng, "step": state.info["step"] + 1,
+                **state.info,
+                "rng": rng, "step": state.info["step"] + jp.int32(1),
                 "last_act_a": act_a, "last_act_b": act_b,
                 "phase_a": phase_a_ny, "phase_b": phase_b_ny, "prev_fxy_a": fxy_a,
             }
