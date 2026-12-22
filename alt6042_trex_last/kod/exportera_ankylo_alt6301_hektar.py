@@ -342,6 +342,16 @@ def main():
             "verifiering_fall": verif_fall,
         },
         "leder": leder_meta,
+        "rigg_overforing": {
+            "koordinat_basbyte": "C(x,y,z) = (x, z, -y) från MuJoCo (+X fram, +Y vänster, +Z upp) till Bevy/glTF (+X fram, +Y upp, -Z vänster); R_h = C * R_m * C^T",
+            "ledaxlar_mujoco_till_hektar": {
+                "pitch_mujoco_y": "+Y (vänster) i MuJoCo -> -Z i Bevy/glTF (teckenbyte vid basbyte)",
+                "roll_mujoco_x": "+X (framåt) i MuJoCo -> +X i Bevy/glTF (bevarat tecken)",
+                "yaw_mujoco_z": "+Z (uppåt) i MuJoCo -> +Y i Bevy/glTF (bevarat tecken)",
+            },
+            "vilorotation_bas": "neutral qpos0 utan böjning; mjcf_leder appliceras i angiven ledordning ovanpå vilorotationen med delbensandelar ur rigg_108_mappning",
+            "rigg_108_mappning": doc.get("rigg_108_mappning", {}),
+        },
         "verifiering": {
             "max_abs_diff_f32_mot_pkl": mlp_diff,
             "test_obs": [float(x) for x in test_obs],
@@ -374,10 +384,110 @@ def main():
     print(f"[EXPORT SLUT-TILL-SLUT FRÅN F32-DISK] rak={kombi}/10 (p90_max={p90_max:.4f}) knuff={r_knuff['klara_allt']}/5", flush=True)
     assert kombi == 10 and r_knuff["klara_allt"] == 5, f"Exportpaket höll ej gränsen: kombi={kombi}/10 knuff={r_knuff['klara_allt']}/5"
 
-    # 7. Kopiera Astras 10 verkliga MuJoCo-spelarprov (inkl. z_start_m & dq_ref_rad_s) till paketet om de finns
-    spelarprov_src = pathlib.Path("/home/hakan/Projekt/software30/piharness/.agenter/svar/2026-12-22_190840_astra_alt6302_astra_verifiering_omg5/filer/underlag/Alt6301_spelarprov.json")
-    if spelarprov_src.is_file():
-        shutil.copy2(spelarprov_src, ut_dir / "Alt6301_spelarprov.json")
+    # 7. Generera 10 verkliga MuJoCo-spelarprov direkt under exporten (100 % reproducerbart, ingen extern sökväg!)
+    #    Inkluderar 3 konsekutiva startsteg (0, 1, 2) + spridda steg upp till 999 samt explicit act_filt_prev!
+    def _generera_spelarprov() -> dict:
+        d_sp = mujoco.MjData(m)
+        rng_sp = np.random.default_rng(4858)
+        fas_start = 0.0
+        n_ref = q_ref_disk.shape[0]
+        k0 = int(round(fas_start * n_ref)) % n_ref
+        z_start_tab = np.asarray(env._z_start_ref_tab, dtype=np.float64)
+        dq_ref_tab = np.asarray(env._dq_ref_tab, dtype=np.float64)
+        q_noise = rng_sp.normal(0.0, 0.004, size=(nu,))
+        q_start = q_ref_disk[k0] + q_noise
+        kake_i = int(env._p0a_idx["kake"])
+        q_start[kake_i] = abs(float(q_start[kake_i]))
+        d_sp.qpos[:] = np.asarray(env._init_q, dtype=np.float64)
+        d_sp.qpos[2] = float(z_start_tab[k0])
+        d_sp.qpos[7:] = q_start
+        d_sp.qvel[:] = 0.0
+        d_sp.qvel[0] = 1.0
+        d_sp.qvel[6:] = dq_ref_tab[k0]
+        d_sp.ctrl[:] = np.clip(q_ref_disk[k0] + grav_ff, lo, hi)
+        d_sp.ctrl[kake_i] = 0.0
+        mujoco.mj_forward(m, d_sp)
+
+        base_phase = np.array([-math.pi, 0.0, 0.0, -math.pi], dtype=np.float64)
+        phase = ((base_phase + 2.0 * math.pi * fas_start + math.pi) % (2.0 * math.pi)) - math.pi
+        act_filt = np.zeros(nu, dtype=np.float64)
+        target_yaw = 0.0
+        v_mal, wz_mal = 1.0, 0.0
+        mal_steg = [0, 1, 2, 10, 50, 100, 200, 350, 600, 999]
+        mal_set = set(mal_steg)
+        q_ref_mean_d = np.mean(q_ref_disk, axis=0)
+        act_off = np.asarray(env._default_pose, dtype=np.float64)
+        fall_lista = []
+        for s in range(1000):
+            tid_s = s * 0.02
+            rmat = d_sp.xmat[1].reshape(3, 3).copy()
+            grav = rmat[2, :].copy()
+            lin_lok = rmat.T @ d_sp.qvel[:3]
+            ang_lok = d_sp.qvel[3:6].copy()
+            yaw_nu = math.atan2(float(rmat[1, 0]), float(rmat[0, 0]))
+            yaw_err = (yaw_nu - target_yaw + math.pi) % (2.0 * math.pi) - math.pi
+            act_filt_prev = act_filt.copy()
+            obs = np.concatenate([
+                grav,
+                0.5 * lin_lok,
+                0.25 * ang_lok,
+                d_sp.qpos[7:] - act_off,
+                0.2 * d_sp.qvel[6:],
+                act_filt_prev,
+                np.sin(phase),
+                np.cos(phase),
+                [v_mal / float(sp["cmd_v_norm"]), yaw_err, wz_mal],
+            ])
+            obs = np.clip(obs, -10.0, 10.0)
+            act = _sym_mlp_f32(obs.astype(np.float32), obs_mean, obs_std, lager_disk, nu, o_perm, o_sign, a_perm, a_sign).astype(np.float64)
+            act_filt = 0.5 * act + 0.5 * act_filt_prev
+            fas_01 = ((float(phase[0]) + math.pi) / (2.0 * math.pi)) % 1.0
+            q_base = mg.interpolera_q_ref(fas_01, q_ref_disk, q_ref_mean_d, orig_pose, abs(v_mal), ref_v, np, ramp=1.0).copy()
+            qf = mg.interpolera_q_ref((fas_01 - 0.32) % 1.0, q_ref_disk, q_ref_mean_d, orig_pose, abs(v_mal), ref_v, np, ramp=1.0)
+            q_base[sv_i] = qf[sv_i]
+            q_base[sh_i] = qf[sh_i]
+            ctrl_u, _, _, _ = mg.berakna_p0a_styrning(
+                q_base, grav_ff, act_filt, act_scale, lo, hi,
+                fas_01, wz_mal, yaw_err, grav, v_mal,
+                env._p0a_idx, np, ar_fyrbent=True, kake_marginal_rad=float(cfg6296["jaw"]),
+            )
+            ctrl_u = m6296.korrigera(ctrl_u, fas_01, idx_map, cfg6296["coef"], tid_s, ramp=float(cfg6296["ramp"]), xp=np)
+            ctrl_kl = np.clip(ctrl_u, lo, hi)
+            if s in mal_set:
+                fall_lista.append({
+                    "steg": int(s),
+                    "tid_s": round(tid_s, 6),
+                    "qpos": [float(x) for x in d_sp.qpos],
+                    "qvel": [float(x) for x in d_sp.qvel],
+                    "backen_R": [[float(c) for c in row] for row in rmat],
+                    "fas_rad": [float(x) for x in phase],
+                    "target_yaw_rad": float(target_yaw),
+                    "act_filt_prev": [float(x) for x in act_filt_prev],
+                    "obs": [float(x) for x in obs],
+                    "act": [float(x) for x in act],
+                    "act_filt": [float(x) for x in act_filt],
+                    "ctrl_fore_klipp": [float(x) for x in ctrl_u],
+                    "ctrl_forvantad": [float(x) for x in ctrl_kl],
+                })
+            d_sp.ctrl[:] = ctrl_kl
+            for _ in range(10):
+                mujoco.mj_step(m, d_sp)
+            r_v = abs(v_mal) / max(0.3, ref_v)
+            freq = (r_v if r_v <= 1.0 else math.sqrt(r_v)) / float(env._ref_cykel_s)
+            phase = ((phase + 2.0 * math.pi * 0.02 * freq + math.pi) % (2.0 * math.pi)) - math.pi
+            target_yaw += wz_mal * 0.02
+        return {
+            "fro": 4858,
+            "v_mal": v_mal,
+            "wz_mal": wz_mal,
+            "mal_steg": mal_steg,
+            "z_start_m": [float(x) for x in z_start_tab],
+            "dq_ref_rad_s": [[float(c) for c in row] for row in dq_ref_tab],
+            "fall": fall_lista,
+        }
+
+    spelarprov = _generera_spelarprov()
+    (ut_dir / "Alt6301_spelarprov.json").write_text(json.dumps(spelarprov, indent=2, ensure_ascii=False), encoding="utf-8")
 
     # 8. Skriv LEVERANS_ALT6301.md och SHA256SUMS.txt
     (ut_dir / "LEVERANS_ALT6301.md").write_text(
