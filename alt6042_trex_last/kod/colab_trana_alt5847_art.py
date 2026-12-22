@@ -287,21 +287,25 @@ def main():
         kombi = sum(
             1 for f in r_rak["fron"]
             if f["ok"] and f["grind11"]["godkand"] and f.get("huv_pct", 0.0) >= 90.0
+            and f["grind11"]["matt"].get("led_overtramp_pct", 99.0) == 0.0
             and (ar_fyrbent or f.get("arm_max_spann_grad", 99.0) <= 12.0)
             and _kake_ok(f.get("kake_max_grad", 0.0))
         )
+        p90_max_m = round(float(max((max(f["p90_m_s"]) for f in r_rak["fron"]), default=9.9)), 4)
+        ov_max_m = round(float(max((f["grind11"]["matt"].get("led_overtramp_pct", 99.0) for f in r_rak["fron"]), default=99.0)), 4)
         utfall[etikett] = {
-            "rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m, "v_snitt": v_snitt_m,
+            "rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m, "p90_max": p90_max_m,
+            "led_overtramp_max_pct": ov_max_m, "v_snitt": v_snitt_m,
             "arm_max_grad": arm_m, "huv_snitt_pct": huv_m, "kake_max_grad": kake_m,
             "klara_allt": r_rak["klara_allt"], "kombi_godkanda": kombi,
         }
         print(
             f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 allt={r_rak['klara_allt']}/10 "
             f"g11={r_rak['klara_grind11']}/10 kombi={kombi}/10 knuff={r_knuff['klara_20s']}/5(ok={r_knuff['klara_allt']}/5) "
-            f"v={v_snitt_m} p90={p90_m} huv={huv_m}% arm={arm_m}° kake={kake_m}°",
+            f"v={v_snitt_m} p90={p90_m}(max={p90_max_m}) ovMax={ov_max_m}% huv={huv_m}% arm={arm_m}° kake={kake_m}°",
             flush=True,
         )
-    # Alt 6291 (Astra Omg3 §4.3 & §5.4): välj vinnande checkpoint direkt ur den FULLSTÄNDIGA C-grinden!
+    # Alt 6311 (Astra Omg5 P0): rangordna med kombi, klara_allt, överlevda 20s-prov, g11, godkända knuffar, lägst p90_max!
     c_kand = [(et, p) for et, p in kand_list if et in utfall and et != "ws0" and os.path.isfile(p)]
     if c_kand:
         def _c_score(item):
@@ -309,9 +313,10 @@ def main():
             return (
                 int(u["kombi_godkanda"]),
                 int(u["klara_allt"]),
+                int(u["rak"]["klara_20s"]),
                 int(u["rak"]["klara_grind11"]),
-                int(u["knuff"]["klara_20s"]),
-                -float(u["p90_snitt"]),
+                int(u["knuff"]["klara_allt"]),
+                -float(u["p90_max"]),
             )
         b_et, b_pkl = max(c_kand, key=_c_score)
         out_cbest = str(out_dir / f"{slug}_{tag}_cgrind_best_params.pkl")
