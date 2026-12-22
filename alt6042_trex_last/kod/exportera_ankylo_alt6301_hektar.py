@@ -28,6 +28,28 @@ import trana_tvakropps_strid as tv
 from verifiera_ankylo_alt6296_gron import _ladda_integrerad_kod
 
 
+def _svenskt_ben_for_led(led: str) -> str:
+    """Mappar lednamn till exakt samma svenskt_ben-konvention som kamp_fysik.rs & triceratops_alt5551."""
+    for suf in ("_pitch", "_roll", "_yaw"):
+        if led.endswith(suf):
+            bas = led[: -len(suf)]
+            break
+    else:
+        bas = led
+    return {
+        "rygg_bak": "rygg0",
+        "rygg_mitt": "rygg1",
+        "rygg_fram": "rygg2",
+        "hals_bas": "hals0",
+        "hals_topp": "hals_topp",
+        "huvud": "huvud",
+        "kake": "kake",
+        "svans_rot": "svans_rot",
+        "svans_mitt": "svans_mitt",
+        "svans_spets": "svans_spets",
+    }.get(bas, bas)
+
+
 def _extrakt_lager(params) -> tuple[np.ndarray, np.ndarray, list[tuple[str, np.ndarray, np.ndarray]]]:
     norm_p, pol_p = params[0], params[1]
     obs_mean = np.asarray(norm_p.mean, dtype=np.float32)
@@ -122,7 +144,9 @@ def main():
                 "ut_dim": int(w.shape[1]),
                 "aktivering": "silu" if li < len(lager) - 1 else "linear",
                 "kernel_byte_offset": k_off,
+                "kernel_bytes": len(wb),
                 "bias_byte_offset": b_off,
+                "bias_bytes": len(bb),
             })
 
     # 2. Skriv ref_ga_q.f32 och kopiera XML
@@ -188,6 +212,7 @@ def main():
         leder_meta.append({
             "index": i,
             "led": led,
+            "svenskt_ben": _svenskt_ben_for_led(led),
             "kp_nm_per_rad": round(float(m.actuator_gainprm[i, 0]), 3),
             "kd_nms_per_rad": round(float(-m.actuator_biasprm[i, 2]), 3),
             "max_torque_nm": round(float(abs(m.actuator_forcerange[i, 1])), 3),
@@ -230,6 +255,9 @@ def main():
             "traning": "MuJoCo (+X framåt, +Y vänster, +Z upp)",
             "hektar_gltf": "Bevy/glTF (+X framåt, +Y upp, -Z vänster)",
             "konvertering_pos_mujoco_till_hektar": "[x_h, y_h, z_h] = [x_m, z_m, -y_m]",
+            "konvertering_rot_mujoco_till_hektar": "R_h = C * R_m * C^T med C(x,y,z)=(x,z,-y)",
+            "armature_inkluderar_h_kd": True,
+            "varning_armature": "Använd leder[*].dof_armature_p01 som slutlig armature i Euler-integratorn — addera INTE h*kd en andra gång!",
         },
         "enheter": {"langd": "m", "vinkel": "rad", "massa": "kg", "kraft": "N", "moment": "Nm"},
         "obs_dim": obs_dim,
@@ -238,6 +266,26 @@ def main():
         "utdata_aktivering": "tanh",
         "act_filter_alpha": 0.5,
         "cmd_v_norm": float(sp["cmd_v_norm"]),
+        "obs_raw_clip": 10.0,
+        "obs_ordning": [
+            "0..3: lokal uppvektor (tredje raden av backen_R)",
+            "3..6: 0.5 * R^T * v_varld",
+            "6..9: 0.25 * lokal vinkelhastighet (qvel[3:6])",
+            "9..54: qpos[7:] - action_offset_rad i aktuatorordning",
+            "54..99: 0.2 * qvel[6:]",
+            "99..144: föregående filtrerade handling (initialt 0)",
+            "144..148: sin(fas_rad) för [fram_H, fram_V, bak_H, bak_V]",
+            "148..152: cos(fas_rad) för [fram_H, fram_V, bak_H, bak_V]",
+            "152..155: [v_mal / cmd_v_norm, lindat(yaw - target_yaw_rad), wz_mal]",
+        ],
+        "start_och_fas": {
+            "base_phase_rad": [-math.pi, 0.0, 0.0, -math.pi],
+            "frekvensregel": "r / cykel_s om r <= 1.0 annars sqrt(r) / cykel_s där r = |v_mal| / v_ref",
+            "kake_start_abs_efter_brus": True,
+            "kake_start_ctrl_rad": 0.0,
+            "act_filt_start": 0.0,
+            "spelarprov_fil": "Alt6301_spelarprov.json",
+        },
         "spegelsymmetri": {
             "aktiv": True,
             "formel": "tanh(0.5 * (f(o) + S_a * f(S_o * o)))",
@@ -326,7 +374,12 @@ def main():
     print(f"[EXPORT SLUT-TILL-SLUT FRÅN F32-DISK] rak={kombi}/10 (p90_max={p90_max:.4f}) knuff={r_knuff['klara_allt']}/5", flush=True)
     assert kombi == 10 and r_knuff["klara_allt"] == 5, f"Exportpaket höll ej gränsen: kombi={kombi}/10 knuff={r_knuff['klara_allt']}/5"
 
-    # 7. Skriv LEVERANS_ALT6301.md och SHA256SUMS.txt
+    # 7. Kopiera Astras 10 verkliga MuJoCo-spelarprov (inkl. z_start_m & dq_ref_rad_s) till paketet om de finns
+    spelarprov_src = pathlib.Path("/home/hakan/Projekt/software30/piharness/.agenter/svar/2026-12-22_190840_astra_alt6302_astra_verifiering_omg5/filer/underlag/Alt6301_spelarprov.json")
+    if spelarprov_src.is_file():
+        shutil.copy2(spelarprov_src, ut_dir / "Alt6301_spelarprov.json")
+
+    # 8. Skriv LEVERANS_ALT6301.md och SHA256SUMS.txt
     (ut_dir / "LEVERANS_ALT6301.md").write_text(
         f"""# Leverans Alt 6301 — `Ankylosaurus_magniventris` 100 % GRÖN 500 Hz gångpolicy (`hektar-policy-v1`)
 

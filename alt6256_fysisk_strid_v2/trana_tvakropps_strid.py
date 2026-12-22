@@ -549,10 +549,22 @@ def utvardera_tvakropps_strid_c(
     def _ar_skaft_geom_a(gn: str) -> bool:
         if gn.startswith("b_"): return False
         return "svans_skaft" in gn
+    def _ar_horn_v_geom_a(gn: str) -> bool:
+        if gn.startswith("b_"): return False
+        return "horn_V" in gn
+    def _ar_horn_h_geom_a(gn: str) -> bool:
+        if gn.startswith("b_"): return False
+        return "horn_H" in gn
+    def _ar_huvud_skalle_geom_a(gn: str) -> bool:
+        if gn.startswith("b_"): return False
+        return any(k in gn for k in ("huvud", "kake", "nos", "skalle", "krage")) and ("horn" not in gn)
     def _ar_vapen_spets_a(gn: str) -> bool:
         if gn.startswith("b_"): return False
         if roll_namn in ("klubba_forsvar", "flykt_svansslag"):
             return ("svans_spets" in gn) or ("klubba" in gn) or ("svans_skaft" in gn)
+        if roll_namn == "horn_forsvar":
+            # Astra Omg5 §3.2: vid hornförsvar räknas ENBART riktiga fysiska horngeometrier (aldrig geom_huvud/krage)!
+            return "horn" in gn
         return any(k in gn for k in ("huvud", "kake", "nos", "skalle", "horn", "krage"))
     def _ar_vapen_geom_a(gn: str) -> bool:
         if gn.startswith("b_"): return False
@@ -684,6 +696,9 @@ def utvardera_tvakropps_strid_c(
         imp_klubba_norm = 0.0
         imp_skaft = 0.0
         imp_skaft_norm = 0.0
+        imp_horn_v = 0.0
+        imp_horn_h = 0.0
+        imp_huvud_skalle = 0.0
         min_klubba_avst = 99.0
         imp_fot_fot = 0.0
         imp_fot_kropp = 0.0
@@ -800,6 +815,12 @@ def utvardera_tvakropps_strid_c(
                                 elif _ar_skaft_geom_a(gn_a):
                                     imp_skaft += imp
                                     imp_skaft_norm += imp_n
+                                if _ar_horn_v_geom_a(gn_a):
+                                    imp_horn_v += imp
+                                elif _ar_horn_h_geom_a(gn_a):
+                                    imp_horn_h += imp
+                                elif _ar_huvud_skalle_geom_a(gn_a):
+                                    imp_huvud_skalle += imp
                                 if klubba_sid_a >= 0 and _ar_vapen_spets_a(gn_a):
                                     da_kl = float(np.linalg.norm(con.pos - d.site_xpos[klubba_sid_a]))
                                     if da_kl < min_klubba_avst:
@@ -863,6 +884,10 @@ def utvardera_tvakropps_strid_c(
             "impuls_klubba_normal_ns": round(imp_klubba_norm, 2),
             "impuls_skaft_ns": round(imp_skaft, 2),
             "impuls_skaft_normal_ns": round(imp_skaft_norm, 2),
+            "impuls_horn_v_ns": round(imp_horn_v, 2),
+            "impuls_horn_h_ns": round(imp_horn_h, 2),
+            "impuls_horn_tot_ns": round(imp_horn_v + imp_horn_h, 2),
+            "impuls_huvud_skalle_ns": round(imp_huvud_skalle, 2),
             "min_klubba_avstand_m": round(min_klubba_avst, 4) if min_klubba_avst < 50.0 else None,
             "impuls_fot_ns": round(imp_fot_fot, 2),
             "impuls_fot_kropp_ns": round(imp_fot_kropp, 2),
@@ -878,12 +903,17 @@ def utvardera_tvakropps_strid_c(
     n_vap = sum(1 for r in prov_res if r["impuls_vapen_ns"] >= 5.0)
     n_spets = sum(1 for r in prov_res if r["impuls_vapen_spets_ns"] >= 5.0)
     n_klubba = sum(1 for r in prov_res if r["impuls_klubba_ns"] >= 5.0)
+    n_horn = sum(1 for r in prov_res if r["impuls_horn_tot_ns"] >= 5.0)
     n_ab = sum(1 for r in prov_res if r["impuls_tot_ab_ns"] >= 5.0)
     med_vap = round(float(np.mean([r["impuls_vapen_ns"] for r in prov_res])), 1)
     med_spets = round(float(np.mean([r["impuls_vapen_spets_ns"] for r in prov_res])), 1)
     med_klubba = round(float(np.mean([r["impuls_klubba_ns"] for r in prov_res])), 1)
     med_klubba_norm = round(float(np.mean([r["impuls_klubba_normal_ns"] for r in prov_res])), 1)
     med_skaft_norm = round(float(np.mean([r["impuls_skaft_normal_ns"] for r in prov_res])), 1)
+    med_horn_v = round(float(np.mean([r["impuls_horn_v_ns"] for r in prov_res])), 1)
+    med_horn_h = round(float(np.mean([r["impuls_horn_h_ns"] for r in prov_res])), 1)
+    med_horn_tot = round(float(np.mean([r["impuls_horn_tot_ns"] for r in prov_res])), 1)
+    med_huvud_skalle = round(float(np.mean([r["impuls_huvud_skalle_ns"] for r in prov_res])), 1)
     med_fot = round(float(np.mean([r["impuls_fot_ns"] for r in prov_res])), 1)
     med_p90 = round(float(np.mean([max(r["p90_a"]) for r in prov_res if max(r["p90_a"]) < 50])), 4) if any(max(r["p90_a"]) < 50 for r in prov_res) else 9.9
     med_p90_jac = round(float(np.mean([r["p90_jac_a_max"] for r in prov_res if r["p90_jac_a_max"] < 50])), 4) if any(r["p90_jac_a_max"] < 50 for r in prov_res) else 9.9
@@ -896,10 +926,12 @@ def utvardera_tvakropps_strid_c(
         "n_nan_bad": int(n_nan_bad), "bad_nonfinite": int(bad_nonfinite),
         "bad_qvel_a": int(bad_qvel_a), "bad_qvel_b": int(bad_qvel_b),
         "n_uppratt": int(n_up), "n_prov": int(n_prov),
-        "n_vapen_traff": int(n_vap), "n_spets_traff": int(n_spets), "n_klubba_traff": int(n_klubba), "n_ab_traff": int(n_ab),
+        "n_vapen_traff": int(n_vap), "n_spets_traff": int(n_spets), "n_klubba_traff": int(n_klubba), "n_horn_traff": int(n_horn), "n_ab_traff": int(n_ab),
         "medel_impuls_vapen_ns": med_vap, "medel_impuls_spets_ns": med_spets,
         "medel_impuls_klubba_ns": med_klubba, "medel_impuls_klubba_normal_ns": med_klubba_norm,
         "medel_impuls_skaft_normal_ns": med_skaft_norm,
+        "medel_impuls_horn_v_ns": med_horn_v, "medel_impuls_horn_h_ns": med_horn_h,
+        "medel_impuls_horn_tot_ns": med_horn_tot, "medel_impuls_huvud_skalle_ns": med_huvud_skalle,
         "medel_impuls_fot_ns": med_fot,
         "medel_p90_a": med_p90, "medel_p90_jac_a": med_p90_jac, "prov": prov_res,
     }
@@ -973,8 +1005,10 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             self._bid_a = 1
             self._bid_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_backen"))
             self._vapen_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "svans_spets" if svans_mot_b else "huvud"))
-            # Astra Omg3 §2.3: använd vapen_svansklubba-site som målpunkt för klubbslag i stället för svans_spets origo!
+            # Astra Omg3 §2.3 & Omg5 §3.2: använd vapen_svansklubba eller hornspetsar som målpunkt!
             self._vapen_sid_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, "vapen_svansklubba")) if svans_mot_b else -1
+            self._horn_v_sid_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, "vapen_horn_V")) if (not svans_mot_b and str(rcfg["roll"]) == "horn_forsvar") else -1
+            self._horn_h_sid_a = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_SITE, "vapen_horn_H")) if (not svans_mot_b and str(rcfg["roll"]) == "horn_forsvar") else -1
             self._mal_b = int(mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_BODY, "b_huvud"))
             self._huv_sid_a = _hitta_huvud_site(self._mj_model)
             assert self._huv_sid_a >= 0, "Kunde inte hitta huvud_site i MJX-modellen!"
@@ -1192,7 +1226,12 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             r_bal = 14.0 * jp.exp(-(jp.square(grav_ny[0]) + 2.5 * jp.square(grav_ny[1])) / 0.08)
             r_hojd = 8.0 * jp.exp(-jp.square((data_ny.xpos[self._bid_a, 2] - self._hoft_z_ref) / max(0.2, self._hoft_m)) / 0.06)
             r_yaw = 10.0 * jp.exp(-jp.square(yaw_err_ny) / 0.15)
-            vap_pos_a = data_ny.site_xpos[self._vapen_sid_a] if self._vapen_sid_a >= 0 else data_ny.xpos[self._vapen_a]
+            if self._vapen_sid_a >= 0:
+                vap_pos_a = data_ny.site_xpos[self._vapen_sid_a]
+            elif self._horn_v_sid_a >= 0 and self._horn_h_sid_a >= 0:
+                vap_pos_a = 0.5 * (data_ny.site_xpos[self._horn_v_sid_a] + data_ny.site_xpos[self._horn_h_sid_a])
+            else:
+                vap_pos_a = data_ny.xpos[self._vapen_a]
             d_vap = jp.linalg.norm(vap_pos_a - data_ny.xpos[self._mal_b])
             r_narm = 16.0 * jp.exp(-jp.square(jp.maximum(0.0, d_vap - 0.30)) / 2.0)
             r_fart = 8.0 * jp.exp(-jp.square((lv_ny[0] - self._vcmd_a) / max(0.4, 0.4 * self._vref_a)))

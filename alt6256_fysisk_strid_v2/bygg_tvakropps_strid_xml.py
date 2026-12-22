@@ -105,6 +105,82 @@ def _dela_ankylo_svansklubba(body_elem: ET.Element) -> bool:
     return False
 
 
+def _lagg_till_fysiska_horn(body_elem: ET.Element, m_single: mujoco.MjModel) -> bool:
+    """Astra Omg5 §3.2: Lägg till två riktiga kolliderande hornkapslar (geom_horn_V, geom_horn_H) på
+    Torosaurus/ceratopsid-huvudet ut till vapen_horn_V/H — med exakt bevarad huvudmassa och tröghetstensor!"""
+    for b in body_elem.iter("body"):
+        if b.attrib.get("name") != "huvud":
+            continue
+        site_v = None
+        site_h = None
+        geom_huv = None
+        har_horn = False
+        for ch in list(b):
+            if ch.tag == "site" and ch.attrib.get("name") == "vapen_horn_V":
+                site_v = ch
+            elif ch.tag == "site" and ch.attrib.get("name") == "vapen_horn_H":
+                site_h = ch
+            elif ch.tag == "geom" and ch.attrib.get("name") == "geom_huvud":
+                geom_huv = ch
+            elif ch.tag == "geom" and ch.attrib.get("name") in ("geom_horn_V", "geom_horn_H"):
+                har_horn = True
+        if site_v is None or site_h is None or geom_huv is None or har_horn:
+            return False
+        bid = mujoco.mj_name2id(m_single, mujoco.mjtObj.mjOBJ_BODY, "huvud")
+        assert bid >= 0, "Kunde inte hitta body 'huvud' i m_single!"
+        # Lås exakt huvudets ursprungliga massa och tröghetstensor via explicit <inertial> innan masslösa hornkapslar läggs in!
+        if b.find("inertial") is None:
+            ipos = m_single.body_ipos[bid]
+            iquat = m_single.body_iquat[bid]
+            imass = float(m_single.body_mass[bid])
+            idiag = m_single.body_inertia[bid]
+            inert = ET.Element("inertial", {
+                "pos": f"{ipos[0]:.8f} {ipos[1]:.8f} {ipos[2]:.8f}",
+                "quat": f"{iquat[0]:.8f} {iquat[1]:.8f} {iquat[2]:.8f} {iquat[3]:.8f}",
+                "mass": f"{imass:.8f}",
+                "diaginertia": f"{idiag[0]:.8f} {idiag[1]:.8f} {idiag[2]:.8f}",
+            })
+            b.insert(0, inert)
+        pv = [float(x) for x in site_v.attrib["pos"].split()]
+        ph = [float(x) for x in site_h.attrib["pos"].split()]
+        rad_v = float(site_v.attrib.get("size", "0.0700"))
+        rad_h = float(site_h.attrib.get("size", "0.0700"))
+        # Pannbas vid (0.32, ±0.24, 0.08) -> ut till exakta hornspetsarna vapen_horn_V/H (~1,18 m långa ögonbrynshorn)
+        bas_v = [0.32, 0.24 if pv[1] >= 0 else -0.24, 0.08]
+        bas_h = [0.32, -0.24 if ph[1] <= 0 else 0.24, 0.08]
+        ct = geom_huv.attrib.get("contype", "2")
+        ca = geom_huv.attrib.get("conaffinity", "5")
+        mat = geom_huv.attrib.get("material", "kropp_mat")
+        sref = geom_huv.attrib.get("solref", "0.008 1.0")
+        idx_g = list(b).index(geom_huv) + 1
+        g_hv = ET.Element("geom", {
+            "name": "geom_horn_V",
+            "type": "capsule",
+            "fromto": f"{bas_v[0]:.5f} {bas_v[1]:.5f} {bas_v[2]:.5f} {pv[0]:.5f} {pv[1]:.5f} {pv[2]:.5f}",
+            "size": f"{rad_v:.4f}",
+            "mass": "0.0",
+            "material": mat,
+            "contype": ct,
+            "conaffinity": ca,
+            "solref": sref,
+        })
+        g_hh = ET.Element("geom", {
+            "name": "geom_horn_H",
+            "type": "capsule",
+            "fromto": f"{bas_h[0]:.5f} {bas_h[1]:.5f} {bas_h[2]:.5f} {ph[0]:.5f} {ph[1]:.5f} {ph[2]:.5f}",
+            "size": f"{rad_h:.4f}",
+            "mass": "0.0",
+            "material": mat,
+            "contype": ct,
+            "conaffinity": ca,
+            "solref": sref,
+        })
+        b.insert(idx_g, g_hv)
+        b.insert(idx_g + 1, g_hh)
+        return True
+    return False
+
+
 def _set_masks_on_body(body_elem: ET.Element, contype: int, conaffinity: int) -> None:
     for e in body_elem.iter("geom"):
         # Behåll endast kolliderande geometrier aktiva (rör inte rena visuella geoms med contype=0 & conaffinity=0)
@@ -145,15 +221,21 @@ def bygg_tvakropps_xml(
     body_a = wb_a.find("body")
     body_b_orig = wb_b.find("body")
     assert body_a is not None and body_b_orig is not None
+    m_a_tmp = mujoco.MjModel.from_xml_path(str(xml_a_path))
     _set_masks_on_body(body_a, contype=2, conaffinity=5)
     _dela_ankylo_svansklubba(body_a)
+    har_nya_horn = _lagg_till_fysiska_horn(body_a, m_a_tmp)
 
-    # Mät A:s främsta och B:s främsta x-utsträckning i neutral pose för garanterat >= min_ytavstand_m utan överlappning
-    m_a_tmp = mujoco.MjModel.from_xml_path(str(xml_a_path))
+    # Mät A:s främsta och B:s främsta x-utsträckning i neutral pose (inkl. ev. nya fysiska horn!)
     d_a_tmp = mujoco.MjData(m_a_tmp)
     d_a_tmp.qpos[:] = m_a_tmp.key_qpos[0] if m_a_tmp.nkey > 0 else m_a_tmp.qpos0
     mujoco.mj_forward(m_a_tmp, d_a_tmp)
     max_x_a = float(max(d_a_tmp.geom_xpos[i, 0] + m_a_tmp.geom_rbound[i] for i in range(m_a_tmp.ngeom) if m_a_tmp.geom_bodyid[i] > 0))
+    if har_nya_horn:
+        for s_nm in ("vapen_horn_V", "vapen_horn_H"):
+            sid = mujoco.mj_name2id(m_a_tmp, mujoco.mjtObj.mjOBJ_SITE, s_nm)
+            if sid >= 0:
+                max_x_a = max(max_x_a, float(d_a_tmp.site_xpos[sid, 0] + m_a_tmp.site_size[sid, 0]))
 
     m_b_tmp = mujoco.MjModel.from_xml_path(str(xml_b_path))
     d_b_tmp = mujoco.MjData(m_b_tmp)
@@ -242,6 +324,13 @@ def bygg_tvakropps_xml(
     assert m.nmocap == 0, f"FUSK-SPÄRR: nmocap={m.nmocap} != 0!"
     assert ncon_ab == 0, f"PENETRATIONSSPÄRR: {ncon_ab} A-B-kontakter vid t=0!"
     assert abs(mass_tot - (mass_a + mass_b)) < 1e-2, f"Massafel: {mass_tot} vs {mass_a}+{mass_b}"
+    if har_nya_horn:
+        h_orig = mujoco.mj_name2id(m_a_tmp, mujoco.mjtObj.mjOBJ_BODY, "huvud")
+        h_ny = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "huvud")
+        assert abs(float(m.body_mass[h_ny]) - float(m_a_tmp.body_mass[h_orig])) < 1e-4, "Huvudmassa ändrades av horn!"
+        assert float(np.max(np.abs(m.body_inertia[h_ny] - m_a_tmp.body_inertia[h_orig]))) < 1e-3, "Huvudtröghet ändrades av horn!"
+        assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "geom_horn_V") >= 0
+        assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "geom_horn_H") >= 0
 
     return {
         "xml": str(out_xml_path),

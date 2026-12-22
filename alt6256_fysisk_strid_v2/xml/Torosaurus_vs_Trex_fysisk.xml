@@ -135,7 +135,7 @@
                   <joint name="huvud_yaw" type="hinge" axis="0 0 1" range="-20.00 20.00" armature="0.500000" damping="0.0" />
                   <joint name="huvud_roll" type="hinge" axis="1 0 0" range="-10.00 10.00" armature="0.500000" damping="0.0" />
                   <geom name="geom_huvud" type="capsule" fromto="0 0 0 0.89815 0.00000 -0.79602" size="0.3963" mass="974.69224" material="kropp_mat" contype="2" conaffinity="5" solref="0.008 1.0" />
-                  <site name="vapen_horn_V" pos="1.46743 0.36800 0.31385" size="0.0700" rgba="0.95 0.25 0.15 0.65" />
+                  <geom name="geom_horn_V" type="capsule" fromto="0.32000 0.24000 0.08000 1.46743 0.36800 0.31385" size="0.0700" mass="0.0" material="kropp_mat" contype="2" conaffinity="5" solref="0.008 1.0" /><geom name="geom_horn_H" type="capsule" fromto="0.32000 -0.24000 0.08000 1.46743 -0.36800 0.31385" size="0.0700" mass="0.0" material="kropp_mat" contype="2" conaffinity="5" solref="0.008 1.0" /><site name="vapen_horn_V" pos="1.46743 0.36800 0.31385" size="0.0700" rgba="0.95 0.25 0.15 0.65" />
                   <site name="vapen_horn_H" pos="1.46743 -0.36800 0.31385" size="0.0700" rgba="0.95 0.25 0.15 0.65" />
                   <site name="huvud_site" pos="0.89815 0.00000 -0.79602" size="0.0473" />
                   <body name="kake" pos="0.07773 0.00000 -0.65939">
@@ -169,7 +169,7 @@
         </body>
       </body>
     </body>
-  <body name="b_backen" pos="12.8690 0.0000 2.7878" quat="0 0 0 1">
+  <body name="b_backen" pos="13.0890 0.0000 2.7878" quat="0 0 0 1">
       
       
       <inertial pos="0.00000 0.00000 0.20224" mass="1393.10738" fullinertia="420.505063 420.505063 420.505063 0.000000 0.000000 0.000000" />
