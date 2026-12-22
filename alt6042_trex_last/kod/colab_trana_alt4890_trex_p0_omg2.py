@@ -319,6 +319,7 @@ def kor_utvardering_p0ef(
                     angvel_z=float(d.qvel[5]),
                     yaw_lar_kp=float(getattr(env._config, "yaw_lar_kp", 0.0)),
                     yaw_lar_kd=float(getattr(env._config, "yaw_lar_kd", 0.0)),
+                    yaw_lar_cos=float(getattr(env._config, "yaw_lar_cos", 0.0)),
                     kake_marginal_rad=float(getattr(env._config, "kake_marginal_rad", 0.0)),
                 )
                 if getattr(env, "_ankylo_6296_aktiv", False) and getattr(env, "_ankylo_6296_cfg", None) is not None:

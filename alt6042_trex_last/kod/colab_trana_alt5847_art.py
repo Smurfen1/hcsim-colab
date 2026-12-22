@@ -63,6 +63,7 @@ def main():
     kake_marginal_rad = 0.0
     yaw_lar_kp = 0.0
     yaw_lar_kd = 0.0
+    yaw_lar_cos = 0.0
     hals_lyft_rad = -0.040
     ankylo_alt6296_motor = False
     bevara_xml_forcerange = False
@@ -90,6 +91,7 @@ def main():
         elif a.startswith("--kake-marginal="): kake_marginal_rad = float(a.split("=", 1)[1])
         elif a.startswith("--yaw-lar-kp="): yaw_lar_kp = float(a.split("=", 1)[1])
         elif a.startswith("--yaw-lar-kd="): yaw_lar_kd = float(a.split("=", 1)[1])
+        elif a.startswith("--yaw-lar-cos="): yaw_lar_cos = float(a.split("=", 1)[1])
         elif a.startswith("--hals-lyft="): hals_lyft_rad = float(a.split("=", 1)[1])
         elif a == "--ankylo-alt6296-motor": ankylo_alt6296_motor = True
         elif a == "--bevara-xml-forcerange": bevara_xml_forcerange = True
@@ -132,7 +134,7 @@ def main():
         alt6058_rak_andel=alt6058_rak_andel, rak_v_mal=rak_v_mal,
         fram_skank_fas=fram_skank_fas, fram_fot_fas=fram_fot_fas,
         fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
-        yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, hals_lyft_rad=hals_lyft_rad,
+        yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
@@ -143,7 +145,7 @@ def main():
         alt6058_rak_andel=alt6058_rak_andel, rak_v_mal=rak_v_mal,
         fram_skank_fas=fram_skank_fas, fram_fot_fas=fram_fot_fas,
         fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
-        yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, hals_lyft_rad=hals_lyft_rad,
+        yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
     )
     env = am.Alt4759ArtEnv(map_doc, cfg_train, ref_ga_path=ref_ga, anvand_ref_residual=True)

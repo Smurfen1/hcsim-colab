@@ -42,6 +42,7 @@ def make_alt4759_art_config(
     kake_marginal_rad: float = 0.0,
     yaw_lar_kp: float = 0.0,
     yaw_lar_kd: float = 0.0,
+    yaw_lar_cos: float = 0.0,
     hals_lyft_rad: float = -0.040,
     ankylo_alt6296_motor: bool = False,
     bevara_xml_forcerange: bool = False,
@@ -69,6 +70,7 @@ def make_alt4759_art_config(
     cfg.kake_marginal_rad = float(kake_marginal_rad)
     cfg.yaw_lar_kp = float(yaw_lar_kp)
     cfg.yaw_lar_kd = float(yaw_lar_kd)
+    cfg.yaw_lar_cos = float(yaw_lar_cos)
     cfg.hals_lyft_rad = float(hals_lyft_rad)
     cfg.ankylo_alt6296_motor = bool(ankylo_alt6296_motor)
     cfg.bevara_xml_forcerange = bool(bevara_xml_forcerange)

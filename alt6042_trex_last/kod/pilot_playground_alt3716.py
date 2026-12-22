@@ -944,6 +944,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 angvel_z=state.data.qvel[5],
                 yaw_lar_kp=float(getattr(self._config, "yaw_lar_kp", 0.0)),
                 yaw_lar_kd=float(getattr(self._config, "yaw_lar_kd", 0.0)),
+                yaw_lar_cos=float(getattr(self._config, "yaw_lar_cos", 0.0)),
                 kake_marginal_rad=float(getattr(self._config, "kake_marginal_rad", 0.0)),
             )
             if self._ankylo_6296_aktiv and self._ankylo_6296_cfg is not None:

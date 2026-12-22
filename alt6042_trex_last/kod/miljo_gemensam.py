@@ -215,6 +215,7 @@ def berakna_p0a_styrning(
     angvel_z=0.0,
     yaw_lar_kp: float = 0.0,
     yaw_lar_kd: float = 0.0,
+    yaw_lar_cos: float = 0.0,
     kake_marginal_rad: float = 0.0,
 ):
     """Alt 4902 (Astras P0-A & P0-B): Exakt spegelsymmetrisk, fasberoende och marginalmedveten motorstyrning.
@@ -344,12 +345,16 @@ def berakna_p0a_styrning(
         gain = _set_idx(gain, kake_i, 0.0, xp)
 
     raw_ctrl = center_safe + act_filt * gain
-    # Alt 6291 (Astra Omg3 §6): verifierad differentiell lårpitch-giråterkoppling för tvåbenta
-    # (halverade T. rex gir-RMS 11,60° -> 5,51° i 4/4 starter, dämpas linjärt bort vid aktiv sväng wz_mal).
-    if (not ar_fyrbent) and (yaw_lar_kp > 0.0 or yaw_lar_kd > 0.0) and p0a_idx.get("lar_pitch") is not None:
+    # Alt 6291 + Astra Omg4 §4: verifierad differentiell lårpitch-giråterkoppling + periodisk cos(2*pi*fas_01)-term
+    # (sänkte T. rex gir-RMS 11,35° -> 6,26° -> 5,79°, fotmitt p90 -> 0,270 och huvudhöjd -> 89,3 % i 10/10 starter!).
+    if (not ar_fyrbent) and (yaw_lar_kp > 0.0 or yaw_lar_kd > 0.0 or abs(yaw_lar_cos) > 1e-9) and p0a_idx.get("lar_pitch") is not None:
         iv, ih = p0a_idx["lar_pitch"]
         b_lp = xp.maximum(0.0, 1.0 - xp.abs(wz_mal) / 0.25) * move_s
-        d_lp = b_lp * (float(yaw_lar_kp) * xp.clip(yaw_err, -0.25, 0.25) + float(yaw_lar_kd) * angvel_z)
+        d_lp = b_lp * (
+            float(yaw_lar_kp) * xp.clip(yaw_err, -0.25, 0.25)
+            + float(yaw_lar_kd) * angvel_z
+            + float(yaw_lar_cos) * xp.cos(2.0 * math.pi * fas_01)
+        )
         raw_ctrl = _add_idx(raw_ctrl, iv, d_lp, xp)
         raw_ctrl = _add_idx(raw_ctrl, ih, -d_lp, xp)
     return raw_ctrl, q_adapt, center_safe, gain

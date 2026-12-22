@@ -1188,7 +1188,7 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             ckon = fz_a <= self._kontakt_z
             nkon = jp.sum(ckon.astype(jp.float32))
             slip_err = jp.maximum(0.0, fv_a - 0.14) * ckon.astype(jp.float32)
-            r_slip = 22.0 * jp.sum(slip_err) / jp.maximum(nkon, 1.0) + 14.0 * jp.max(slip_err)
+            r_slip = float(args.slip_vikt) * (22.0 * jp.sum(slip_err) / jp.maximum(nkon, 1.0) + 14.0 * jp.max(slip_err))
             r_bal = 14.0 * jp.exp(-(jp.square(grav_ny[0]) + 2.5 * jp.square(grav_ny[1])) / 0.08)
             r_hojd = 8.0 * jp.exp(-jp.square((data_ny.xpos[self._bid_a, 2] - self._hoft_z_ref) / max(0.2, self._hoft_m)) / 0.06)
             r_yaw = 10.0 * jp.exp(-jp.square(yaw_err_ny) / 0.15)
@@ -1278,13 +1278,18 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             "klubba_imp": r2["medel_impuls_klubba_ns"], "klubba_traff": r2["n_klubba_traff"],
             "p90": r2["medel_p90_a"], "p90_jac": r2["medel_p90_jac_a"],
         }
+        hz2_str = ""
+        if getattr(args, "eval_2000hz", False):
+            r3 = utvardera_tvakropps_strid_c(args.art, xml_par, u_a, u_b, pa, p_ws_b, n_prov=10, sim_dt_override=0.0005)
+            r1["jamforelse_2000hz_full"] = r3
+            hz2_str = f" | 2000Hz: up={r3['n_uppratt']}/10 klubba={r3['n_klubba_traff']}/10({r3['medel_impuls_klubba_ns']}Ns) p90={r3['medel_p90_a']} nan={r3['n_nan_bad']}"
         utfall[et] = r1
         print(
             f"  [ALT6256 FYSISK 1000Hz {args.art} {et:5s}] nmocap={r1['nmocap']} pen_ab={r1['n_init_pen_ab']} pen_mark={r1['n_init_pen_ground']} dold={r1['max_hidden_force']} "
             f"bad=(nf={r1['bad_nonfinite']},qa={r1['bad_qvel_a']},qb={r1['bad_qvel_b']}) "
             f"| up={r1['n_uppratt']}/10 vapen={r1['n_vapen_traff']}/10({r1['medel_impuls_vapen_ns']}Ns) spets={r1['n_spets_traff']}/10({r1['medel_impuls_spets_ns']}Ns) "
             f"klubba={r1['n_klubba_traff']}/10({r1['medel_impuls_klubba_ns']}Ns) "
-            f"fot={r1['medel_impuls_fot_ns']}Ns p90={r1['medel_p90_a']}(jac={r1['medel_p90_jac_a']}) | 500Hz: up={r2['n_uppratt']}/10 spets={r2['medel_impuls_spets_ns']}Ns klubba={r2['n_klubba_traff']}/10({r2['medel_impuls_klubba_ns']}Ns) p90={r2['medel_p90_a']} nan={r2['n_nan_bad']}",
+            f"fot={r1['medel_impuls_fot_ns']}Ns p90={r1['medel_p90_a']}(jac={r1['medel_p90_jac_a']}) | 500Hz: up={r2['n_uppratt']}/10 spets={r2['medel_impuls_spets_ns']}Ns klubba={r2['n_klubba_traff']}/10({r2['medel_impuls_klubba_ns']}Ns) p90={r2['medel_p90_a']} nan={r2['n_nan_bad']}{hz2_str}",
             flush=True,
         )
     (ut_mapp / f"{slug}_alt6256_fysisk_eval.json").write_text(json.dumps(utfall, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -1308,6 +1313,8 @@ def main():
     ap.add_argument("--impl", choices=["jax", "warp"], default="warp")
     ap.add_argument("--naconmax", type=int, default=65536)
     ap.add_argument("--njmax", type=int, default=512)
+    ap.add_argument("--slip-vikt", type=float, default=1.0, help="Multiplikator på fotglidskostnaden i strid (Alt 6297: 2,2 för strikt lågt glid)")
+    ap.add_argument("--eval-2000hz", action="store_true", help="Kör även matchad 2 000 Hz C-konvergenskontroll efter träning (Astra Omg4 §3)")
     ap.add_argument("--ut-mapp", type=str, default="/content/work_alt6256_fysisk")
     args = ap.parse_args()
 
