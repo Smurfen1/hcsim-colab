@@ -67,6 +67,7 @@ def main():
     hals_lyft_rad = -0.040
     ankylo_alt6296_motor = False
     bevara_xml_forcerange = False
+    ref_ga_override = None
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
     pkg_dir = PKG_DIR
@@ -95,6 +96,7 @@ def main():
         elif a.startswith("--hals-lyft="): hals_lyft_rad = float(a.split("=", 1)[1])
         elif a == "--ankylo-alt6296-motor": ankylo_alt6296_motor = True
         elif a == "--bevara-xml-forcerange": bevara_xml_forcerange = True
+        elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
         elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
         elif a.startswith("--naconmax="): naconmax = int(a.split("=", 1)[1])
@@ -118,7 +120,8 @@ def main():
     xml_p0 = art_dir / f"{art}_alt5847_p0.xml"
     xml_path = str(xml_p0 if xml_p0.is_file() else (art_dir / f"{art}_alt3471.xml"))
     map_path = str(art_dir / f"{art}_mappning.json")
-    ref_ga = str(art_dir / f"{art}_ref_ga.npz")
+    ref_ga = str(Path(ref_ga_override)) if ref_ga_override else str(art_dir / f"{art}_ref_ga.npz")
+    assert Path(ref_ga).is_file(), f"Saknar ref_ga: {ref_ga}"
     map_doc = json.loads(Path(map_path).read_text(encoding="utf-8"))
     map_doc["xml"] = xml_path
     hoft_m = float(map_doc["hoft_m"])
