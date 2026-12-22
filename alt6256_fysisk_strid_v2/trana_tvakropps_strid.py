@@ -155,6 +155,7 @@ VAG2_ROLLER = {
         "xml_par": "Saurornitholestes_vs_Saurornith_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "saurornitholestes_6085_best.pkl", "ws_b": "saurornitholestes_6085_best.pkl",
+        "v_anfall_skala": 0.55,
         "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.35, "kake": 0.035},
     },
     "Richardoestesia_gilmorei": {
@@ -162,6 +163,7 @@ VAG2_ROLLER = {
         "xml_par": "Richardoestesia_gilmorei_vs_Rg_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "richardoestesia_gilmorei_6085_best.pkl", "ws_b": "richardoestesia_gilmorei_6085_best.pkl",
+        "v_anfall_skala": 0.55,
         "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.30, "kake": 0.035},
     },
     "Richardoestesia_isosceles": {
@@ -169,6 +171,7 @@ VAG2_ROLLER = {
         "xml_par": "Richardoestesia_isosceles_vs_Ri_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "richardoestesia_isosceles_6085_best.pkl", "ws_b": "richardoestesia_isosceles_6085_best.pkl",
+        "v_anfall_skala": 0.55,
         "skalor": {"hals_bas": 0.20, "hals_topp": 0.20, "huvud": 0.12, "huvud_roll": 0.07, "arm_strid": 0.30, "kake": 0.035},
     },
     "Thescelosaurus_neglectus": {
@@ -176,6 +179,7 @@ VAG2_ROLLER = {
         "xml_par": "Thescelosaurus_vs_Thescelosaurus_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "thescelosaurus_6085_best.pkl", "ws_b": "thescelosaurus_6085_best.pkl",
+        "v_anfall_skala": 0.50,
         "skalor": {"hals_bas": 0.16, "hals_topp": 0.16, "huvud": 0.14, "huvud_roll": 0.07, "arm_strid": 0.18, "kake": 0.035},
     },
     "Didelphodon_vorax": {
@@ -183,6 +187,7 @@ VAG2_ROLLER = {
         "xml_par": "Didelphodon_vs_Didelphodon_fysisk.xml",
         "pkg": PKG_6060, "spec": "spec_alt6060_16arter.json",
         "ws_a": "didelphodon_6249_last.pkl", "ws_b": "didelphodon_6249_last.pkl",
+        "start_extra_m": -0.45,
         "skalor": {"hals_bas": 0.18, "hals_topp": 0.18, "huvud": 0.16, "huvud_roll": 0.08, "arm_strid": 0.0, "kake": 0.050},
     },
     "Borealosuchus_sternbergii": {
@@ -528,6 +533,7 @@ def utvardera_tvakropps_strid_c(
     roll_cfg = VAG2_ROLLER[art]
     roll_namn = str(roll_cfg["roll"])
     svans_mot_b = bool(roll_cfg.get("svans_mot_b", False))
+    v_skala = float(roll_cfg.get("v_anfall_skala", 1.0))
     extra_dist = float(roll_cfg.get("start_extra_m", 0.0)) + float(start_dist_extra)
 
     # Kategorisera geoms strikt (Astra Omg2 §2.5 + Omg3 §2.3: skilj fysisk klubba, distalt skaft och övrig svans!)
@@ -621,8 +627,8 @@ def utvardera_tvakropps_strid_c(
         d.qpos[:nq_a] = qa
         d.qpos[nq_a:] = qb
         d.qvel[:] = 0.0
-        d.qvel[0] = (-v_ref_a * 0.4) if svans_mot_b else (v_ref_a * 0.8)
-        d.qvel[nv_a + 0] = -v_ref_b * 0.8
+        d.qvel[0] = (-v_ref_a * 0.4) if svans_mot_b else (v_ref_a * 0.8 * v_skala)
+        d.qvel[nv_a + 0] = -v_ref_b * 0.8 * v_skala
         d.ctrl[:nu_a] = np.clip(u_a["q_ref"][ia0] + u_a["q_grav_ff"], u_a["lowers"], u_a["uppers"])
         d.ctrl[nu_a:] = np.clip(u_b["q_ref"][ib0] + u_b["q_grav_ff"], u_b["lowers"], u_b["uppers"])
         mujoco.mj_forward(m, d)
@@ -702,7 +708,8 @@ def utvardera_tvakropps_strid_c(
             dy_ab = float(d.xpos[bid_b, 1] - d.xpos[bid_a, 1])
             yaw_tgt_a = math.atan2(-dy_ab, -dx_ab) if svans_mot_b else math.atan2(dy_ab, dx_ab)
             yaw_err_a = _wrap_pi(yaw_a - yaw_tgt_a)
-            v_cmd_a = (v_ref_a * 0.55) if svans_mot_b else v_ref_a
+            v_cmd_a = (v_ref_a * 0.55) if svans_mot_b else (v_ref_a * v_skala)
+            v_cmd_b = v_ref_b * v_skala
             obs_a = np.clip(np.concatenate([
                 grav_a, lv_a * 0.5, av_a * 0.25,
                 d.qpos[7:nq_a] - u_a["default_pose"], d.qvel[6:nv_a] * 0.2, last_act_a,
@@ -733,13 +740,13 @@ def utvardera_tvakropps_strid_c(
                 grav_b, lv_b * 0.5, av_b * 0.25,
                 d.qpos[nq_a + 7:] - u_b["default_pose"], d.qvel[nv_a + 6:] * 0.2, last_act_b,
                 np.sin(phase_b), np.cos(phase_b),
-                [v_ref_b / max(0.5, v_norm_b), np.clip(yaw_err_b, -0.8, 0.8), 0.0],
+                [v_cmd_b / max(0.5, v_norm_b), np.clip(yaw_err_b, -0.8, 0.8), 0.0],
             ]), -10.0, 10.0)
             act_b = 0.5 * np.clip(_numpy_policy_infer(params_b, obs_b, o_perm_b, o_sign_b, u_b["a_perm"], u_b["a_sign"]), -1.0, 1.0) + 0.5 * last_act_b
             last_act_b = act_b
             fas01_b = ((float(phase_b[0]) + math.pi) / (2.0 * math.pi)) % 1.0
-            qb_b = interpolera_q_ref(fas01_b, u_b["q_ref"], u_b["q_ref_mean"], u_b["orig_pose"], v_ref_b, v_ref_b, np, ramp=1.0).copy()
-            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, u_b["q_grav_ff"], act_b, scale_b, u_b["lowers"], u_b["uppers"], fas01_b, 0.0, yaw_err_b, grav_b, v_ref_b, u_b["p0a_idx"], np, ar_fyrbent=u_b["ar_fyrbent"])
+            qb_b = interpolera_q_ref(fas01_b, u_b["q_ref"], u_b["q_ref_mean"], u_b["orig_pose"], v_cmd_b, v_ref_b, np, ramp=1.0).copy()
+            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, u_b["q_grav_ff"], act_b, scale_b, u_b["lowers"], u_b["uppers"], fas01_b, 0.0, yaw_err_b, grav_b, v_cmd_b, u_b["p0a_idx"], np, ar_fyrbent=u_b["ar_fyrbent"])
             d.ctrl[nu_a:] = np.clip(ctrl_b, u_b["lowers"], u_b["uppers"])
 
             for _ in range(substeps):
@@ -835,7 +842,7 @@ def utvardera_tvakropps_strid_c(
                         glid_a[fi].append(float(fv_a[fi]))
 
             freq_a = float(berakna_fas_frekvensskala(v_cmd_a, v_ref_a, np)) / max(0.3, ref_cykel_a)
-            freq_b = float(berakna_fas_frekvensskala(v_ref_b, v_ref_b, np)) / max(0.3, ref_cykel_b)
+            freq_b = float(berakna_fas_frekvensskala(v_cmd_b, v_ref_b, np)) / max(0.3, ref_cykel_b)
             phase_a = np.mod(phase_a + 2.0 * math.pi * dt * freq_a + math.pi, 2.0 * math.pi) - math.pi
             phase_b = np.mod(phase_b + 2.0 * math.pi * dt * freq_b + math.pi, 2.0 * math.pi) - math.pi
 
@@ -932,6 +939,7 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
     net_b = make_networks_b(obs_dim_b, nu_b, preprocess_observations_fn=running_statistics.normalize)
     inf_b_fn = ppo_networks.make_inference_fn(net_b)(p_ws_b, deterministic=True)
     svans_mot_b = bool(rcfg.get("svans_mot_b", False))
+    v_skala = float(rcfg.get("v_anfall_skala", 1.0))
     extra_dist = float(rcfg.get("start_extra_m", 0.0))
 
     class TvakroppsFysiskStridEnv(mjx_env.MjxEnv):
@@ -982,7 +990,7 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             self._zst_a = jp.array(u_a["z_start"], dtype=jp.float32)
             self._bph_a = jp.array(u_a["base_phase"], dtype=jp.float32)
             self._vref_a = float(u_a["v_ref"])
-            self._vcmd_a = float(u_a["v_ref"] * 0.55) if svans_mot_b else float(u_a["v_ref"])
+            self._vcmd_a = float(u_a["v_ref"] * 0.55) if svans_mot_b else float(u_a["v_ref"] * v_skala)
             self._vnorm_a = float(u_a["sp"]["cmd_v_norm"])
             self._cyk_a = float(u_a["cykel_s"])
             self._p0a_a = u_a["p0a_idx"]
@@ -999,6 +1007,7 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             self._zst_b = jp.array(u_b["z_start"], dtype=jp.float32)
             self._bph_b = jp.array(u_b["base_phase"], dtype=jp.float32)
             self._vref_b = float(u_b["v_ref"])
+            self._vcmd_b = float(u_b["v_ref"] * v_skala)
             self._vnorm_b = float(u_b["sp"]["cmd_v_norm"])
             self._cyk_b = float(u_b["cykel_s"])
             self._p0a_b = u_b["p0a_idx"]
@@ -1068,7 +1077,7 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             obs = jp.concatenate([
                 grav, lv * 0.5, av * 0.25, q_rel, qd, last_act,
                 jp.sin(phase), jp.cos(phase),
-                jp.array([self._vref_b / max(0.5, self._vnorm_b), jp.clip(yaw_err, -0.8, 0.8), 0.0]),
+                jp.array([self._vcmd_b / max(0.5, self._vnorm_b), jp.clip(yaw_err, -0.8, 0.8), 0.0]),
             ])
             return jp.clip(jp.nan_to_num(obs, nan=0.0, posinf=10.0, neginf=-10.0), -10.0, 10.0), yaw_err, grav, lv
 
@@ -1091,8 +1100,8 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             qb = qb.at[7:].set(self._qref_b[ib0] + jax.random.normal(knb, (nu_b,)) * 0.003)
             qpos = jp.concatenate([qa, qb])
             qvel = jp.zeros(nv_a + nv_b, dtype=jp.float32)
-            vx_a0 = (-self._vref_a * 0.4) if svans_mot_b else (self._vref_a * 0.8)
-            qvel = qvel.at[0].set(vx_a0).at[nv_a].set(-self._vref_b * 0.8)
+            vx_a0 = (-self._vref_a * 0.4) if svans_mot_b else (self._vref_a * 0.8 * v_skala)
+            qvel = qvel.at[0].set(vx_a0).at[nv_a].set(-self._vref_b * 0.8 * v_skala)
             ca = jp.clip(self._qref_a[ia0] + self._gff_a, self._lo_a, self._hi_a)
             cb = jp.clip(self._qref_b[ib0] + self._gff_b, self._lo_b, self._hi_b)
             ctrl = jp.concatenate([ca, cb])
@@ -1141,8 +1150,8 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
             act_b_raw, _ = inf_b_fn(obs_b, kb_inf)
             act_b = 0.5 * jp.clip(act_b_raw, -1.0, 1.0) + 0.5 * state.info["last_act_b"]
             fas01_b = jp.mod((state.info["phase_b"][0] + jp.pi) / (2.0 * jp.pi), 1.0)
-            qb_b = interpolera_q_ref(fas01_b, self._qref_b, self._qrefm_b, self._orig_b, self._vref_b, self._vref_b, jp, ramp=1.0)
-            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, self._gff_b, act_b, self._scale_b, self._lo_b, self._hi_b, fas01_b, 0.0, yaw_err_b, grav_b, self._vref_b, self._p0a_b, jp, ar_fyrbent=self._fyr_b)
+            qb_b = interpolera_q_ref(fas01_b, self._qref_b, self._qrefm_b, self._orig_b, self._vcmd_b, self._vref_b, jp, ramp=1.0)
+            ctrl_b, _, _, _ = berakna_p0a_styrning(qb_b, self._gff_b, act_b, self._scale_b, self._lo_b, self._hi_b, fas01_b, 0.0, yaw_err_b, grav_b, self._vcmd_b, self._p0a_b, jp, ar_fyrbent=self._fyr_b)
             ctrl_b = jp.clip(ctrl_b, self._lo_b, self._hi_b)
 
             ctrl_all = jp.concatenate([ctrl_a, ctrl_b])
@@ -1162,7 +1171,7 @@ def _kor_mjx_tvakropps_traning(args, rcfg: dict, u_a: dict, u_b: dict, xml_par: 
 
             # 3. Skriv fram faserna FÖRE nästa observation (fixar Astra Omg2 §2.6 1-stegs fasfördröjning!)
             freq_a = float(berakna_fas_frekvensskala(self._vcmd_a, self._vref_a, np)) / max(0.3, self._cyk_a)
-            freq_b = float(berakna_fas_frekvensskala(self._vref_b, self._vref_b, np)) / max(0.3, self._cyk_b)
+            freq_b = float(berakna_fas_frekvensskala(self._vcmd_b, self._vref_b, np)) / max(0.3, self._cyk_b)
             phase_a_ny = jp.mod(state.info["phase_a"] + 2.0 * jp.pi * self.dt * freq_a + jp.pi, 2.0 * jp.pi) - jp.pi
             phase_b_ny = jp.mod(state.info["phase_b"] + 2.0 * jp.pi * self.dt * freq_b + jp.pi, 2.0 * jp.pi) - jp.pi
 
