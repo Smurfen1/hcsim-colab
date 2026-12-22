@@ -352,6 +352,7 @@ def main():
     ap.add_argument("--naconmax", type=int, default=32768)
     ap.add_argument("--njmax", type=int, default=180)
     ap.add_argument("--ut-mapp", type=str, default="")
+    ap.add_argument("--warmstart-pkl", type=str, default="")
     ap.add_argument("--torrprov", action="store_true")
     args = ap.parse_args()
 
@@ -366,7 +367,7 @@ def main():
     map_doc = json.load(open(os.path.join(art_dir, f"{art}_mappning.json"), encoding="utf-8"))
     map_doc["xml"] = os.path.join(DIR, "xml", f"{art}_alt6070_rovdjur.xml")
     ref_ga = os.path.join(art_dir, f"{art}_ref_ga.npz")
-    ws_p = os.path.join(DIR, "varmstart", f"{art.lower()}_alt6060_del1_best_params.pkl")
+    ws_p = args.warmstart_pkl or os.path.join(DIR, "varmstart", f"{art.lower()}_alt6060_del1_best_params.pkl")
 
     def _mk_cfg(knuff: bool):
         c = am.make_alt4759_art_config(
