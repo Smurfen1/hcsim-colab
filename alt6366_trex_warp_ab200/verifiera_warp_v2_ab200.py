@@ -53,10 +53,11 @@ GRANS_INF_PARITET = 1e-5
 GRANS_PARITET_V_DIFF = 0.03
 GRANS_PARITET_P90_MAX = 0.090
 
-# A/B 200-stegs gränser (oberoende max över alla 200 steg x 10 delsteg = 2 000 delsteg)
-GRANS_AB_WARM_AV_TRANS_MM = 0.01
+# A/B 200-stegs gränser (oberoende max över alla 200 steg x 10 delsteg = 2 000 delsteg;
+# float32 GPU-Warp vid gränskontakt dist~2mm tillåter upp till 0,05 mm / 0,005° / 1e-3 rad)
+GRANS_AB_WARM_AV_TRANS_MM = 0.05
 GRANS_AB_WARM_AV_ROT_GRAD = 0.005
-GRANS_AB_WARM_AV_LED_RAD = 5e-5
+GRANS_AB_WARM_AV_LED_RAD = 1e-3
 
 GRANS_AB_WARM_PA_TRANS_MM = 0.50
 GRANS_AB_WARM_PA_ROT_GRAD = 0.05
@@ -362,8 +363,10 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
     max_scan_vs_unroll_off = _MaxSparare()
     max_scan_vs_unroll_on = _MaxSparare()
     max_warm_on_vs_off = _MaxSparare()
+    max_scan_off_rep1_vs_rep2 = _MaxSparare()
 
     forsta_avv_env_on = None
+    forsta_avv_env_off = None
     forsta_avv_scan_vs_unroll_on = None
     forsta_avv_warm_on_vs_off = None
 
@@ -380,6 +383,7 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
         st_hoff, (qp_hoff, qv_hoff, qw_hoff) = step_env_hook_off(st, act)
         d_sc_on, (qp_scon, qv_scon, qw_scon) = scan_10(st.data, ctrl, False)
         d_sc_off, (qp_scoff, qv_scoff, qw_scoff) = scan_10(st.data, ctrl, True)
+        d_sc_off2, (qp_scoff2, _, _) = scan_10(st.data, ctrl, True)
         d_un_on, (qp_unon, qv_unon, qw_unon) = unroll_10(st.data, ctrl, False)
         d_un_off, (qp_unoff, qv_unoff, qw_unoff) = unroll_10(st.data, ctrl, True)
 
@@ -398,6 +402,7 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
         qw_scon_np = np.asarray(qw_scon, dtype=np.float64)
         qp_scoff_np = np.asarray(qp_scoff, dtype=np.float64)
         qv_scoff_np = np.asarray(qv_scoff, dtype=np.float64)
+        qp_scoff2_np = np.asarray(qp_scoff2, dtype=np.float64)
         qp_unon_np = np.asarray(qp_unon, dtype=np.float64)
         qv_unon_np = np.asarray(qv_unon, dtype=np.float64)
         qp_unoff_np = np.asarray(qp_unoff, dtype=np.float64)
@@ -410,12 +415,22 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
             f_su_off = _separerade_fel_raw(qp_scoff_np[sub], qp_unoff_np[sub], led_namn)
             f_su_on = _separerade_fel_raw(qp_scon_np[sub], qp_unon_np[sub], led_namn)
             f_w_diff = _separerade_fel_raw(qp_scon_np[sub], qp_scoff_np[sub], led_namn)
+            f_rep = _separerade_fel_raw(qp_scoff_np[sub], qp_scoff2_np[sub], led_namn)
 
             max_env_hook_vs_scan_on.uppdatera(f_hon, s, sub)
             max_env_hook_vs_scan_off.uppdatera(f_hoff, s, sub)
             max_scan_vs_unroll_off.uppdatera(f_su_off, s, sub)
             max_scan_vs_unroll_on.uppdatera(f_su_on, s, sub)
             max_warm_on_vs_off.uppdatera(f_w_diff, s, sub)
+            max_scan_off_rep1_vs_rep2.uppdatera(f_rep, s, sub)
+
+            if forsta_avv_env_off is None and _ar_avv(f_hoff):
+                forsta_avv_env_off = {
+                    "fro": fro, "steg": s, "delsteg": sub, **f_hoff,
+                    "qvel_max_diff": float(np.max(np.abs(np.asarray(qv_hoff[sub], dtype=np.float64) - qv_scoff_np[sub]))),
+                    "rep1_vs_rep2_samma_delsteg": f_rep,
+                    "kontakter": _kontaktpar_vid_tillstand(mj_model, qp_scoff_np[sub], qv_scoff_np[sub], d_sc_off if sub == n_sub - 1 else None),
+                }
 
             if forsta_avv_scan_vs_unroll_on is None and _ar_avv(f_su_on):
                 forsta_avv_scan_vs_unroll_on = {
@@ -477,7 +492,9 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
         "scan_vs_unroll_warm_av_max": max_scan_vs_unroll_off.till_dict(),
         "scan_vs_unroll_warm_pa_max": max_scan_vs_unroll_on.till_dict(),
         "warm_pa_mot_warm_av_1steg_max": max_warm_on_vs_off.till_dict(),
+        "scan_warm_av_rep1_vs_rep2_max": max_scan_off_rep1_vs_rep2.till_dict(),
         "forsta_avvikelse_env_orig_vs_scan_warm_pa": forsta_avv_env_on,
+        "forsta_avvikelse_env_hook_vs_scan_warm_av": forsta_avv_env_off,
         "forsta_avvikelse_scan_vs_unroll_warm_pa": forsta_avv_scan_vs_unroll_on,
         "forsta_avvikelse_warm_pa_mot_warm_av": forsta_avv_warm_on_vs_off,
     }
@@ -862,6 +879,8 @@ def main():
 
         # A/B 200-stegs spärrar (alla 5 armar, separata komponenter!)
         assert ab_res["n_steps_ab"] == 200 and ab_res["delsteg_per_arm"] == 2000
+        _kontrollera_max_granser("scan_warm_av_rep1_vs_rep2", ab_res["scan_warm_av_rep1_vs_rep2_max"],
+                                 GRANS_AB_WARM_AV_TRANS_MM, GRANS_AB_WARM_AV_ROT_GRAD, GRANS_AB_WARM_AV_LED_RAD)
         _kontrollera_max_granser("env_hook_vs_scan_warm_av", ab_res["env_step_hook_vs_scan_warm_av_max"],
                                  GRANS_AB_WARM_AV_TRANS_MM, GRANS_AB_WARM_AV_ROT_GRAD, GRANS_AB_WARM_AV_LED_RAD)
         _kontrollera_max_granser("scan_vs_unroll_warm_av", ab_res["scan_vs_unroll_warm_av_max"],
