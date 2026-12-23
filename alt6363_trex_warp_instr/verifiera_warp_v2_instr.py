@@ -12,6 +12,7 @@ T. rex Arm D snap_04 (`trex_d58_sd3_p01_solref006_j20_zfix_v2`) enligt Astra 6.3
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
@@ -111,18 +112,22 @@ def _bygg_fryst_v2(tmp: pathlib.Path):
 
 def _bygg_policy(env, b2, pkl_path: pathlib.Path):
     assert hashlib.sha256(pkl_path.read_bytes()).hexdigest() == D04_SHA256
+    from brax.training.acme import running_statistics
+    from brax.training.agents.ppo import networks as ppo_networks
+
     params = pickle.load(open(pkl_path, "rb"))
     o_perm, o_sign, a_perm, a_sign = b2.bygg_obs_spegel_karta(env)
     net = b2.make_symmetric_ppo_networks(
         observation_size=int(env.observation_size),
         action_size=int(env.action_size),
+        preprocess_observations_fn=running_statistics.normalize,
         o_perm=o_perm, o_sign=o_sign, a_perm=a_perm, a_sign=a_sign,
         policy_hidden_layer_sizes=(256, 256, 128),
         value_hidden_layer_sizes=(256, 256, 128),
     )
-    from brax.training.agents.ppo import networks as ppo_networks
+    p_inf = (params[0], params[1]) if isinstance(params, (tuple, list)) and len(params) >= 2 else params
     make_inf = ppo_networks.make_inference_fn(net)
-    inf_jit = jax.jit(make_inf(params, deterministic=True))
+    inf_jit = jax.jit(make_inf(p_inf, deterministic=True))
 
     norm_p = params[0]
     pol_p = params[1]["params"] if "params" in params[1] else params[1]
@@ -187,7 +192,7 @@ def kor_ab_warmstart_diagnos(env, inf_jit, st0, fro: int, led_namn: list[str], n
     n_sub = int(env.n_substeps)
     step_env_jit = jax.jit(env.step)
 
-    @jax.jit
+    @functools.partial(jax.jit, static_argnums=(2,))
     def scan_10(data_in, ctrl, clear_warmstart: bool):
         def body(d, _):
             if clear_warmstart:
