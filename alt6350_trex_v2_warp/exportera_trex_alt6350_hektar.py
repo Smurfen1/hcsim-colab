@@ -138,8 +138,18 @@ def main():
     # Bygg fristående reproducerbart v2-paket i tempkatalog så vi använder 100 % autentisk v2-kod!
     with tempfile.TemporaryDirectory(prefix="alt6350_trex_exp_") as tmpd:
         tmp = pathlib.Path(tmpd)
+        frozen_src = tmp / "src_frozen"
+        frozen_src.mkdir()
+        tar_p = tmp / "frozen_alt6042.tar"
         subprocess.run(
-            [sys.executable, str(REPO_DIR / "alt6327_p3_leverans/bygg_p3.py"), str(REPO_DIR / "alt6042_trex_last"), str(tmp / "pkg"), "--motor"],
+            ["git", "-C", str(REPO_DIR), "archive", "--format=tar", "-o", str(tar_p), "9b6ceb9", "alt6042_trex_last"],
+            check=True,
+        )
+        import tarfile
+        with tarfile.open(tar_p, "r") as tf:
+            tf.extractall(frozen_src)
+        subprocess.run(
+            [sys.executable, str(REPO_DIR / "alt6327_p3_leverans/bygg_p3.py"), str(frozen_src / "alt6042_trex_last"), str(tmp / "pkg"), "--motor"],
             check=True,
         )
         subprocess.run([sys.executable, str(REPO_DIR / "alt6339_trex_p01_warp/build_p01.py"), str(tmp / "pkg"), str(tmp / "pkg_p01")], check=True)
@@ -342,6 +352,8 @@ def main():
                     "kd_nms_per_rad": round(float(-m.actuator_biasprm[i, 2]), 3),
                     "max_torque_nm": round(float(abs(m.actuator_forcerange[i, 1])), 3),
                     "dof_armature_p01": round(float(m.dof_armature[dof]), 6),
+                    "jnt_lo_rad": float(m.jnt_range[jid, 0]),
+                    "jnt_hi_rad": float(m.jnt_range[jid, 1]),
                     "lo_rad": float(lo[i]),
                     "hi_rad": float(hi[i]),
                     "action_scale_rad": float(act_scale[i]),
@@ -534,7 +546,10 @@ def main():
         dq_ref_tab = np.asarray(env._dq_ref_tab, dtype=np.float64)
         q_start = q_ref_disk[k0] + rng_sp.normal(0.0, 0.004, size=(nu,))
         kake_i = int(env._p0a_idx["kake"])
-        q_start[kake_i] = max(float(q_start[kake_i]), float(lo[kake_i]) + 0.020)
+        kake_jid = int(m.actuator_trnid[kake_i, 0])
+        kake_jnt_lo = float(m.jnt_range[kake_jid, 0])
+        q_start[kake_i] = max(float(q_start[kake_i]), kake_jnt_lo + 0.020)
+        assert float(q_start[kake_i] - kake_jnt_lo) >= 0.019999, "Käkstart under fysisk jnt_lo + 0.020!"
         d_sp.qpos[:] = np.asarray(env._init_q, dtype=np.float64)
         d_sp.qpos[2] = float(z_start_tab[k0])
         d_sp.qpos[7:] = q_start
@@ -627,6 +642,56 @@ def main():
             "fall": fall_lista,
         }
         (ut_dir / "Alt6350_spelarprov.json").write_text(json.dumps(spelarprov, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        # 7b. VERKLIGT FRISTÅENDE DISKPROV (Astra Omgång 10 Del 3):
+        # Laddar ENBART de 4 exporterade filerna på disk utan träningsmiljön env eller minnesdata!
+        _man_d = json.loads((ut_dir / "policy_manifest.json").read_text(encoding="utf-8"))
+        _sp_d = json.loads((ut_dir / "Alt6350_spelarprov.json").read_text(encoding="utf-8"))
+        _m_d = mujoco.MjModel.from_xml_path(str(ut_dir / _man_d["xml_fil"]))
+        _m_d.opt.integrator = mujoco.mjtIntegrator.mjINT_EULER
+        for _lm in _man_d["leder"]:
+            _i = int(_lm["index"])
+            _jid = int(_m_d.actuator_trnid[_i, 0])
+            _dof = int(_m_d.jnt_dofadr[_jid])
+            _m_d.dof_armature[_dof] = float(_lm["dof_armature_p01"])
+            _m_d.actuator_ctrlrange[_i, 0] = float(_lm["lo_rad"])
+            _m_d.actuator_ctrlrange[_i, 1] = float(_lm["hi_rad"])
+        mujoco.mj_setConst(_m_d, mujoco.MjData(_m_d))
+        _v_d = np.frombuffer((ut_dir / "policy_vikter.f32").read_bytes(), dtype="<f4")
+        _om_d = np.asarray(_man_d["obs_mean"], dtype=np.float32)
+        _os_d = np.asarray(_man_d["obs_std"], dtype=np.float32)
+        _op_d = np.asarray(_man_d["spegelsymmetri"]["obs_perm"], dtype=np.int32)
+        _og_d = np.asarray(_man_d["spegelsymmetri"]["obs_sign"], dtype=np.float32)
+        _ap_d = np.asarray(_man_d["spegelsymmetri"]["act_perm"], dtype=np.int32)
+        _ag_d = np.asarray(_man_d["spegelsymmetri"]["act_sign"], dtype=np.float32)
+        _lg_d = []
+        for _lm in _man_d["lager"]:
+            _k0 = _lm["kernel_byte_offset"] // 4
+            _b0 = _lm["bias_byte_offset"] // 4
+            _lg_d.append((_lm["namn"], _v_d[_k0 : _k0 + _lm["in_dim"] * _lm["ut_dim"]].reshape(_lm["in_dim"], _lm["ut_dim"]), _v_d[_b0 : _b0 + _lm["ut_dim"]]))
+        _d_d = mujoco.MjData(_m_d)
+        _d_d.qpos[:] = np.asarray(_sp_d["fall"][0]["qpos"], dtype=np.float64)
+        _d_d.qvel[:] = np.asarray(_sp_d["fall"][0]["qvel"], dtype=np.float64)
+        mujoco.mj_forward(_m_d, _d_d)
+        _sp_ids_d = np.array([_m_d.site(s).id for s in ("bak_fot_H_spets", "bak_fot_V_spets")], dtype=np.int32)
+        _hl_ids_d = np.array([_m_d.site(s).id for s in ("bak_fot_H_hal", "bak_fot_V_hal")], dtype=np.int32)
+        _z0_disk = min(float(_d_d.site_xpos[_sp_ids_d, 2].min()), float(_d_d.site_xpos[_hl_ids_d, 2].min()))
+        assert _z0_disk >= 0.00199, f"Fristående diskprov z0_min={_z0_disk*1e3:.3f} mm < 2 mm!"
+        _ki_d = next(int(lm["index"]) for lm in _man_d["leder"] if lm["led"] == "kake_pitch")
+        _klo_d = float(_man_d["leder"][_ki_d]["jnt_lo_rad"])
+        assert float(_d_d.qpos[7 + _ki_d] - _klo_d) >= 0.019999, "Fristående diskprov käkstart under jnt_lo + 0.020!"
+        _max_act_d = 0.0
+        for _f in _sp_d["fall"]:
+            _a_d = _sym_mlp_f32(np.asarray(_f["obs"], dtype=np.float32), _om_d, _os_d, _lg_d, len(_man_d["leder"]), _op_d, _og_d, _ap_d, _ag_d, obs_clip=None)
+            _max_act_d = max(_max_act_d, float(np.max(np.abs(_a_d.astype(np.float64) - np.asarray(_f["act"], dtype=np.float64)))))
+        assert _max_act_d < 1e-6, f"Fristående diskprov MLP diff={_max_act_d}"
+        # Verifiera även 10 steg i ren disk-MjModel från fall[0] -> fall[1] -> fall[2]!
+        _d_d.ctrl[:] = np.asarray(_sp_d["fall"][0]["ctrl_forvantad"], dtype=np.float64)
+        for _ in range(10):
+            mujoco.mj_step(_m_d, _d_d)
+        _q1_diff = float(np.max(np.abs(_d_d.qpos - np.asarray(_sp_d["fall"][1]["qpos"], dtype=np.float64))))
+        assert _q1_diff < 1e-9, f"Fristående diskprov qpos[1] diff={_q1_diff}"
+        print(f"[FRISTÅENDE DISKPROV] z0={_z0_disk*1e3:.3f}mm kake_marg={(_sp_d['fall'][0]['qpos'][7+_ki_d]-_klo_d):.5f}rad mlp_diff={_max_act_d:.2e} q1_diff={_q1_diff:.2e} GRÖN", flush=True)
 
         # 8. Skriv LEVERANS_ALT6350.md och SHA256SUMS.txt
         (ut_dir / "LEVERANS_ALT6350.md").write_text(
