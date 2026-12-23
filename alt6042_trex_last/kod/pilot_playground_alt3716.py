@@ -302,9 +302,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             if jid_rygg >= 0:
                 self._mj_model.jnt_margin[jid_rygg] = math.radians(0.25)
         # Alt 5465 / Astra Alt 5415 P0.1: samordna motorns hastighetsdämpning (h*kv) med kontaktlösaren
-        # för fyrfotingar (oförändrad fryst T. rex när _ar_fyrbent=False!).
+        # (Alt 6362: kan även aktiveras för tvåbenta via config.p01_alla_arter=True; annars oförändrad fryst T. rex!)
         self._orig_armature = self._mj_model.dof_armature.copy()
-        if self._ar_fyrbent:
+        if self._ar_fyrbent or bool(getattr(config, "p01_alla_arter", False)):
             m = self._mj_model
             h_dt = float(m.opt.timestep)
             assert (abs(h_dt - 0.002) < 1e-9 or abs(h_dt - 0.001) < 1e-9) and m.opt.integrator == mujoco.mjtIntegrator.mjINT_IMPLICITFAST
@@ -322,6 +322,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             assert np.all(kv_p01 >= 0)
             m.dof_armature[ids_p01] += h_dt * kv_p01
             m.opt.integrator = mujoco.mjtIntegrator.mjINT_EULER
+            mujoco.mj_setConst(m, mujoco.MjData(m))
+        _sol_t = float(getattr(config, "solref_kontakt_t", 0.0))
+        if _sol_t > 0.0:
+            m = self._mj_model
+            _g_mp = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "mark_plan")
+            assert _g_mp >= 0, "Saknar mark_plan för solref_kontakt_t"
+            m.geom_solref[_g_mp] = [_sol_t, 1.0]
+            _c2 = np.where(m.geom_contype == 2)[0]
+            assert len(_c2) >= 4, f"För få contype==2 fotsulor: {len(_c2)}"
+            m.geom_solref[_c2] = [_sol_t, 1.0]
             mujoco.mj_setConst(m, mujoco.MjData(m))
         # Alt 5465 / Astra P0.2a: fotkapslar (contype==2) för exakt starthöjdskalibrering efter brus
         fot_k_ids = np.where(self._mj_model.geom_contype == 2)[0]
@@ -841,6 +851,22 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             data = mjx.make_data(self._mjx_model)
             data = data.replace(qpos=qpos, qvel=qvel, ctrl=ctrl0)
         data = mjx.forward(self._mjx_model, data)
+        if bool(getattr(self._config, "zfix_v2", False)):
+            _ki_z = int(self._p0a_idx.get("kake", -1))
+            if _ki_z >= 0 and float(getattr(self._config, "kake_marginal_rad", 0.0)) > 0.0:
+                _klo_z = float(self._jnt_lo[_ki_z]) + 0.020
+                qpos = qpos.at[7 + _ki_z].set(jp.maximum(qpos[7 + _ki_z], jp.float32(_klo_z)))
+                data = data.replace(qpos=qpos)
+                data = mjx.forward(self._mjx_model, data)
+            if not self._ar_fyrbent:
+                _z_low_b = jp.minimum(
+                    jp.min(data.site_xpos[self._foot_site_ids, 2]),
+                    jp.min(data.site_xpos[self._foot_hal_ids, 2]),
+                )
+                _lift_b = jp.maximum(jp.float32(0.0), jp.float32(0.002) - _z_low_b)
+                qpos = qpos.at[2].add(_lift_b)
+                data = data.replace(qpos=qpos)
+                data = mjx.forward(self._mjx_model, data)
         if self._ar_fyrbent and self._fot_kapsel_ids.size > 0:
             z_k = (
                 data.geom_xpos[self._fot_kapsel_ids_jp, 2]

@@ -209,10 +209,13 @@ def kor_utvardering_p0ef(
         d.qpos[:] = np.array(env._init_q, dtype=np.float64)
         d.qpos[2] = float(z_start_tab[i0])
         d.qpos[7:] = q_ref_tab[i0] + rng_np.normal(0.0, 0.004, size=m.nu)
-        # Alt 6296 (Astra Omg4): spegla negativt käkbrus inåt vid start när käkreferensen ligger på ledstoppet (0,0 rad)
+        # Alt 6296 (Astra Omg4) + Alt 6362 zfix_v2: håll käkstart >= lo + 0,020 rad när kake_marginal > 0
         _ki0 = int(env._p0a_idx.get("kake", -1))
-        if _ki0 >= 0 and float(getattr(env._config, "kake_marginal_rad", 0.0)) > 0.0 and float(env._p0a_idx.get("kake_stangd_rad", 0.0)) >= -1e-6:
-            d.qpos[7 + _ki0] = abs(float(d.qpos[7 + _ki0]))
+        if _ki0 >= 0 and float(getattr(env._config, "kake_marginal_rad", 0.0)) > 0.0:
+            if bool(getattr(env._config, "zfix_v2", False)):
+                d.qpos[7 + _ki0] = max(float(d.qpos[7 + _ki0]), float(jnt_lo[_ki0]) + 0.020)
+            elif float(env._p0a_idx.get("kake_stangd_rad", 0.0)) >= -1e-6:
+                d.qpos[7 + _ki0] = abs(float(d.qpos[7 + _ki0]))
         d.qvel[:] = 0.0
         v_start = float(v_mal) if omedelbar_start else float(min(v_mal, max(1.3, ref_v)))
         freq_scale0 = float(berakna_fas_frekvensskala(v_start, ref_v, np))
@@ -223,6 +226,24 @@ def kor_utvardering_p0ef(
             c0[int(env._p0a_idx["kake"])] = float(env._p0a_idx.get("kake_stangd_rad", 0.0))
         d.ctrl[:] = c0
         mujoco.mj_forward(m, d)
+        if bool(getattr(env._config, "zfix_v2", False)):
+            if not env._ar_fyrbent:
+                _z_low_c = min(float(d.site_xpos[spets_ids, 2].min()), float(d.site_xpos[hal_ids, 2].min()))
+                _lift_c = max(0.0, 0.002 - _z_low_c)
+                if _lift_c > 0.0:
+                    d.qpos[2] += _lift_c
+                    mujoco.mj_forward(m, d)
+            elif getattr(env, "_fot_kapsel_ids", np.array([])).size > 0:
+                _fk = np.asarray(env._fot_kapsel_ids, dtype=np.int32)
+                _zk = (
+                    d.geom_xpos[_fk, 2]
+                    - m.geom_size[_fk, 1] * np.abs(d.geom_xmat[_fk, 8])
+                    - m.geom_size[_fk, 0]
+                )
+                _lift_f = 0.002 - float(np.min(_zk))
+                if abs(_lift_f) > 1e-6:
+                    d.qpos[2] += _lift_f
+                    mujoco.mj_forward(m, d)
 
         phase = np.mod(base_phase + 2.0 * math.pi * fas0 + math.pi, 2.0 * math.pi) - math.pi
         last_act = np.zeros(m.nu, dtype=np.float64)

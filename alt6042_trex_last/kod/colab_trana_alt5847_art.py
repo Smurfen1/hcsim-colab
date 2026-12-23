@@ -67,6 +67,9 @@ def main():
     hals_lyft_rad = -0.040
     ankylo_alt6296_motor = False
     bevara_xml_forcerange = False
+    p01_alla_arter = False
+    solref_kontakt_t = 0.0
+    zfix_v2 = False
     ref_ga_override = None
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
@@ -96,6 +99,9 @@ def main():
         elif a.startswith("--hals-lyft="): hals_lyft_rad = float(a.split("=", 1)[1])
         elif a == "--ankylo-alt6296-motor": ankylo_alt6296_motor = True
         elif a == "--bevara-xml-forcerange": bevara_xml_forcerange = True
+        elif a == "--p01-alla-arter": p01_alla_arter = True
+        elif a.startswith("--solref-kontakt="): solref_kontakt_t = float(a.split("=", 1)[1])
+        elif a == "--zfix-v2": zfix_v2 = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
         elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
@@ -139,6 +145,7 @@ def main():
         fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
         yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
+        p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -150,6 +157,7 @@ def main():
         fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
         yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
+        p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2,
     )
     if "--trex-d58-motor" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:
@@ -165,6 +173,25 @@ def main():
         if [env.mj_model.actuator(i).name for i in range(12)] != names:
             raise ValueError("Fel ledordning för D58")
     assert str(env.mjx_model.impl.value).lower() == mjx_impl
+    if ar_fyrbent or p01_alla_arter:
+        _kv_chk = -env.mj_model.actuator_biasprm[:, 2]
+        _exp_arm = env._orig_armature[6:] + float(env.mj_model.opt.timestep) * _kv_chk
+        assert int(env.mj_model.opt.integrator) == int(mujoco.mjtIntegrator.mjINT_EULER), "P0.1 integrator saknas i MjModel!"
+        assert float(np.max(np.abs(env.mj_model.dof_armature[6:] - _exp_arm))) < 1e-6, "P0.1 armature fel i MjModel!"
+        assert int(np.asarray(env.mjx_model.opt.integrator).reshape(-1)[0]) == int(mujoco.mjtIntegrator.mjINT_EULER), "P0.1 integrator saknas i Warp!"
+        assert float(np.max(np.abs(np.asarray(env.mjx_model.dof_armature).reshape(-1)[6:] - _exp_arm))) < 1e-4, "P0.1 armature fel i Warp!"
+        print(f"  [AUDIT P0.1+Warp] {art}: integrator=EULER, armature 1x GRÖN (max_diff_warp={float(np.max(np.abs(np.asarray(env.mjx_model.dof_armature).reshape(-1)[6:] - _exp_arm))):.2e})", flush=True)
+    if solref_kontakt_t > 0.0:
+        _gids_s = [int(mujoco.mj_name2id(env.mj_model, mujoco.mjtObj.mjOBJ_GEOM, "mark_plan"))] + [int(g) for g in np.where(env.mj_model.geom_contype == 2)[0]]
+        assert np.allclose(env.mj_model.geom_solref[_gids_s], np.array([[solref_kontakt_t, 1.0]] * len(_gids_s)), atol=1e-9), "solref fel i MjModel!"
+        _msol = np.asarray(env.mjx_model.geom_solref)
+        if _msol.ndim == 3:
+            _msol = _msol[0]
+        assert np.allclose(_msol[_gids_s], np.array([[solref_kontakt_t, 1.0]] * len(_gids_s)), atol=1e-6), "solref fel i Warp!"
+        print(f"  [AUDIT solref+Warp] {art}: {len(_gids_s)} kontaktgeometrier=[{solref_kontakt_t}, 1.0] GRÖN", flush=True)
+    if bevara_xml_forcerange:
+        _raw_m = mujoco.MjModel.from_xml_path(xml_path)
+        assert np.array_equal(env.mj_model.actuator_forcerange, _raw_m.actuator_forcerange), "XML forcerange ändrades!"
     o_perm, o_sign, a_perm, a_sign = b2.bygg_obs_spegel_karta(env)
 
     ok_k1 = pp.k1_cpu_nollprov(env, f"{art}_Alt5847", sp["v_ref"])
