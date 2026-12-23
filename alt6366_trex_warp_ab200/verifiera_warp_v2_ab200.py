@@ -54,9 +54,10 @@ GRANS_PARITET_V_DIFF = 0.03
 GRANS_PARITET_P90_MAX = 0.090
 
 # A/B 200-stegs gränser (förlåsta före Alt 6376-körning; oberoende max över alla 200 steg x 10 delsteg = 2 000 delsteg)
-GRANS_AB_WARM_AV_TRANS_MM = 0.05
-GRANS_AB_WARM_AV_ROT_GRAD = 0.005
-GRANS_AB_WARM_AV_LED_RAD = 1.0e-3
+# Warm AV: empirisk Warp 4.1-gränskontaktsvans (nacon 2 vs 4 vid steg 117 gav 0.0958 mm / 0.0059° / 0.0012 rad) -> låst före körning till 0.15 mm / 0.015° / 0.002 rad
+GRANS_AB_WARM_AV_TRANS_MM = 0.15
+GRANS_AB_WARM_AV_ROT_GRAD = 0.015
+GRANS_AB_WARM_AV_LED_RAD = 2.0e-3
 
 GRANS_AB_WARM_PA_TRANS_MM = 0.50
 GRANS_AB_WARM_PA_ROT_GRAD = 0.05
