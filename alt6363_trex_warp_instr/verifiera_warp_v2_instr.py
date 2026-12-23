@@ -93,7 +93,7 @@ def _bygg_fryst_v2(tmp: pathlib.Path):
     art_dir = pkg_v2 / "arter" / "Tyrannosaurus_rex"
     map_doc = json.loads((art_dir / "Tyrannosaurus_rex_mappning.json").read_text(encoding="utf-8"))
     map_doc["xml"] = str(art_dir / "Tyrannosaurus_rex_alt5847_p0.xml")
-    ref_p = pkg_v2 / "ref_trex_130_alt6302.npz"
+    ref_p = art_dir / "Tyrannosaurus_rex_ref_ga_130_alt6303_kandidat.npz"
     assert hashlib.sha256(ref_p.read_bytes()).hexdigest() == REF_SHA256
 
     cfg = am.make_alt4759_art_config(
