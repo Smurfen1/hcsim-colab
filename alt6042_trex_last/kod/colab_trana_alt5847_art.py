@@ -161,12 +161,14 @@ def main():
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
         p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2,
     )
-    if "--trex-d58-motor" in sys.argv:
+    if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:
             raise ValueError("Motorn kräver T. rex D58 Steg 2 vid 1,30 m/s")
         if hashlib.sha256(Path(ref_ga).read_bytes()).hexdigest() != "8a0e98d23bf196b1ed8fa7afbd9e8fb4c80101e4d5d0d11e5a220d433aaea9b2":
             raise ValueError("Fel referens")
         cfg_train.trex_d58_motor = cfg_eval.trex_d58_motor = True
+        if "--trex-motor-alltid" in sys.argv:
+            cfg_train.trex_d58_motor_alltid = cfg_eval.trex_d58_motor_alltid = True
     env = am.Alt4759ArtEnv(map_doc, cfg_train, ref_ga_path=ref_ga, anvand_ref_residual=True)
     eval_env = am.Alt4759ArtEnv(map_doc, cfg_eval, ref_ga_path=ref_ga, anvand_ref_residual=True)
     if getattr(cfg_train, "trex_d58_motor", False):
