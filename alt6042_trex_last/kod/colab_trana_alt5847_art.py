@@ -70,6 +70,7 @@ def main():
     p01_alla_arter = False
     solref_kontakt_t = 0.0
     zfix_v2 = False
+    feet_slip_mult = 1.0
     snabb_cgrind = False
     ref_ga_override = None
     tag = "alt5847"
@@ -103,6 +104,7 @@ def main():
         elif a == "--p01-alla-arter": p01_alla_arter = True
         elif a.startswith("--solref-kontakt="): solref_kontakt_t = float(a.split("=", 1)[1])
         elif a == "--zfix-v2": zfix_v2 = True
+        elif a.startswith("--feet-slip-mult="): feet_slip_mult = float(a.split("=", 1)[1])
         elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
@@ -147,7 +149,7 @@ def main():
         fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
         yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
-        p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2,
+        p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -159,7 +161,7 @@ def main():
         fyrbent_flyg_kostnad=fyrbent_flyg_kostnad, kake_marginal_rad=kake_marginal_rad,
         yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
-        p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2,
+        p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult,
     )
     if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:

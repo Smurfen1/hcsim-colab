@@ -49,6 +49,7 @@ def make_alt4759_art_config(
     p01_alla_arter: bool = False,
     solref_kontakt_t: float = 0.0,
     zfix_v2: bool = False,
+    feet_slip_mult: float = 1.0,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -98,7 +99,7 @@ def make_alt4759_art_config(
     sc.feet_air_time = 7.0
     sc.feet_min_stod = -25.0
     sc.feet_flight = -8.0 if ar_fyrbent else -6.0
-    sc.feet_slip = -20.0
+    sc.feet_slip = -20.0 * float(feet_slip_mult)
     sc.feet_sink = -45.0
     sc.orientation = -24.0
     sc.base_height = -12.0
