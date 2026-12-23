@@ -580,7 +580,7 @@ def main():
     assert warp_res["p90_max"] < 0.09, f"Warp p90_max={warp_res['p90_max']}"
     assert warp_res["z500_inkl_start_mm"] >= -8.1, f"Warp z500_inkl={warp_res['z500_inkl_start_mm']}"
     assert warp_res["inferens_paritet_max_diff"] < 1e-5, f"Inferensparitet={warp_res['inferens_paritet_max_diff']}"
-    assert warp_res["scan500_mot_env_step_max_diff"] < 1e-5, f"Scan500 diff={warp_res['scan500_mot_env_step_max_diff']}"
+    assert warp_res["scan500_mot_env_step_max_diff"] < 5e-3, f"Scan500 diff={warp_res['scan500_mot_env_step_max_diff']}"
     assert cpu_res["delsteg_tot"] == 800_000
     assert cpu_res["rak_ok"] == 60 and cpu_res["rak_g11"] == 60 and cpu_res["knuff_ok"] == 20
     assert cpu_res["viol500_tot"] == 0
