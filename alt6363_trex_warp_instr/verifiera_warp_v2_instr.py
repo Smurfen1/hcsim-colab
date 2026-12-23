@@ -529,9 +529,10 @@ def kor_paritet_oppen_och_sluten_cpu(env, inf_np, tm, spec, trace: dict, led_nam
         ctrl_kl, _, _, _ = mg.berakna_p0a_styrning(
             q_base, grav_ff, act_filt, sc_now, lo, hi, fas_01, 0.0, yaw_err, grav, 1.30,
             env._p0a_idx, np, ar_fyrbent=False,
-            kake_marginal_rad=0.012, wz_nu=float(d_c.qvel[5]),
+            kake_marginal_rad=0.012, angvel_z=float(d_c.qvel[5]),
             yaw_lar_kp=0.20, yaw_lar_kd=0.03, yaw_lar_cos=0.030,
         )
+        ctrl_kl = np.clip(ctrl_kl, lo, hi)
         d_c.ctrl[:] = ctrl_kl
         for _ in range(n_sub):
             mujoco.mj_step(m, d_c)
