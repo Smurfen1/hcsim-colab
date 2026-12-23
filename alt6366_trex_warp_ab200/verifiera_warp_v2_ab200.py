@@ -157,9 +157,9 @@ def _extrakt_warp_kontakt_sub(d, max_k: int = 64):
             g_arr = getattr(con, "geom", None)
             d_arr = getattr(con, "dist", None)
     if g_arr is None:
-        return nacon_s, jp.full((max_k, 2), -1, dtype=jp.int32), jp.zeros((max_k,), dtype=jp.float32)
+        return nacon_s, jp.full((max_k, 2), -1, dtype=jp.int32), jp.full((max_k,), jp.nan, dtype=jp.float32)
     g_all = jp.reshape(g_arr, (-1, 2)).astype(jp.int32)
-    d_all = jp.reshape(d_arr, (-1,)).astype(jp.float32) if d_arr is not None else jp.zeros((g_all.shape[0],), dtype=jp.float32)
+    d_all = jp.reshape(d_arr, (-1,)).astype(jp.float32) if d_arr is not None else jp.full((g_all.shape[0],), jp.nan, dtype=jp.float32)
     g_flat = g_all[:max_k]
     d_flat = d_all[:max_k]
     return nacon_s, g_flat, d_flat
@@ -367,7 +367,7 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
             if clear_warmstart:
                 d = d.replace(qacc_warmstart=jp.zeros_like(d.qacc_warmstart))
             d2 = mjx.step(env._mjx_model, d.replace(ctrl=ctrl))
-            nc, cg, cd = _extrakt_warp_kontakt_sub(d2, 16)
+            nc, cg, cd = _extrakt_warp_kontakt_sub(d2, 64)
             return d2, (d2.qpos, d2.qvel, d2.qacc_warmstart, nc, cg, cd)
         d_end, traces = jax.lax.scan(body, data_in, (), n_sub)
         return d_end, traces
@@ -962,17 +962,28 @@ def main():
         assert ab_res["n_steps_ab"] == 200 and ab_res["delsteg_per_arm"] == 2000
         # Slutspärr: verifiera SAMTLIGA loggade Warp-kontaktposter rekursivt i hela ab_res (inkl. rep1, rep2 och forsta_avvikande_delsteg_pa_steget!)
         def _validera_warp_kontaktpost(etikett_k: str, kobj: dict | None) -> None:
-            assert kobj is not None, f"Saknar kontaktpost {etikett_k}"
+            assert isinstance(kobj, dict), f"Saknar kontaktpost {etikett_k}"
             w_info = kobj.get("warp")
             assert isinstance(w_info, dict), f"{etikett_k} saknar warp-objekt"
-            nacon_v = int(w_info.get("nacon", -1))
-            par_v = w_info.get("par", [])
-            assert nacon_v >= 0, f"{etikett_k} nacon={nacon_v}"
-            assert len(par_v) == nacon_v, f"{etikett_k} har nacon={nacon_v} men len(par)={len(par_v)} (ingen beskärning tillåten)"
+            assert set(w_info.keys()) == {"nacon", "par"}, f"{etikett_k} oväntade nycklar i warp: {set(w_info.keys())}"
+            nacon_raw = w_info.get("nacon")
+            assert type(nacon_raw) is int, f"{etikett_k} nacon måste vara exakt int, fick {type(nacon_raw).__name__}={nacon_raw!r}"
+            par_v = w_info.get("par")
+            assert isinstance(par_v, list), f"{etikett_k} par måste vara lista"
+            assert nacon_raw >= 0, f"{etikett_k} nacon={nacon_raw}"
+            assert len(par_v) == nacon_raw, f"{etikett_k} har nacon={nacon_raw} men len(par)={len(par_v)} (ingen beskärning tillåten)"
             for pi, pair in enumerate(par_v):
-                assert math.isfinite(float(pair["dist_mm"])), f"{etikett_k} par {pi} icke-ändligt avstånd"
+                assert isinstance(pair, dict), f"{etikett_k} par {pi} ej dict"
+                assert set(pair.keys()) == {"g1_id", "g1_namn", "g2_id", "g2_namn", "dist_mm"}, (
+                    f"{etikett_k} par {pi} har otillåtna/saknade nycklar: {set(pair.keys())}"
+                )
+                dmm = pair["dist_mm"]
+                assert isinstance(dmm, (int, float)) and not isinstance(dmm, bool) and math.isfinite(float(dmm)), (
+                    f"{etikett_k} par {pi} ogiltigt/icke-ändligt avstånd {dmm!r}"
+                )
                 for gk in ("g1", "g2"):
-                    gid = int(pair[f"{gk}_id"])
+                    gid = pair[f"{gk}_id"]
+                    assert type(gid) is int, f"{etikett_k} par {pi} {gk}_id måste vara exakt int, fick {gid!r}"
                     assert 0 <= gid < m.ngeom, f"{etikett_k} par {pi} ogiltigt {gk}_id={gid}"
                     exp_nm = m.geom(gid).name or f"geom_{gid}"
                     assert pair[f"{gk}_namn"] == exp_nm, f"{etikett_k} par {pi} namn-mismatch {pair[f'{gk}_namn']} != {exp_nm}"
@@ -988,7 +999,7 @@ def main():
                 for idx_r, item in enumerate(obj):
                     _validera_alla_warp_rekursivt(item, f"{stig}[{idx_r}]")
             elif isinstance(obj, dict):
-                if "warp" in obj:
+                if "cpu_kontaktpar" in obj or "cpu_ncon" in obj or "warp" in obj:
                     _validera_warp_kontaktpost(stig, obj)
                     n_rek_warp[0] += 1
                 for k_r, v_r in obj.items():
