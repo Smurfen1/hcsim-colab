@@ -492,8 +492,8 @@ def kor_paritet_oppen_och_sluten_cpu(env, inf_np, tm, spec, trace: dict, led_nam
     hi = np.asarray(env._uppers, dtype=np.float64)
     jnt_lo = np.asarray(env._jnt_lo, dtype=np.float64)
     jnt_hi = np.asarray(env._jnt_hi, dtype=np.float64)
-    arm_ids = [i for i in range(m.nu) if (m.actuator(i).name or "").startswith("act_fram_")]
-    hals_idx = [i for i in range(m.nu) if (m.actuator(i).name or "") in ("act_hals_bas_pitch", "act_hals_topp_pitch")]
+    arm_ids = [i for i in range(m.nu) if (m.actuator(i).name or "").startswith("act_arm_")]
+    hals_idx = [int(env._hals_bas_idx)] if int(getattr(env, "_hals_bas_idx", -1)) >= 0 else []
     phase = phase0.copy()
     act_filt = np.zeros(m.nu, dtype=np.float64)
     prev_c = 0.5 * (d_c.site_xpos[fot_ids].copy() + d_c.site_xpos[hal_ids].copy())

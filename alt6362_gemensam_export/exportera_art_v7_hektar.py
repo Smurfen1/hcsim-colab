@@ -380,7 +380,7 @@ def main():
     act_filt = np.zeros(nu, dtype=np.float64)
     act_off = np.asarray(env._default_pose, dtype=np.float64)
     arm_ids = [i for i, lm in enumerate(leder_meta) if lm["led"].startswith("arm_")] if not ar_fyrbent else []
-    hals_ids = [i for i, lm in enumerate(leder_meta) if lm["led"] in ("hals_bas_pitch", "hals_topp_pitch")]
+    hals_ids = [i for i, lm in enumerate(leder_meta) if lm["led"] == "hals_bas_pitch"] if not ar_fyrbent else []
     fall_lista = []
     for s in range(1000):
         rmat = d_sp.xmat[int(env._backen_id)].reshape(3, 3).copy()
