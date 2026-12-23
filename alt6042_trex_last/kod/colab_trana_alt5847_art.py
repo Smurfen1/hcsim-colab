@@ -70,6 +70,7 @@ def main():
     p01_alla_arter = False
     solref_kontakt_t = 0.0
     zfix_v2 = False
+    snabb_cgrind = False
     ref_ga_override = None
     tag = "alt5847"
     spec_file = "spec_7arter_alt5847.json"
@@ -102,6 +103,7 @@ def main():
         elif a == "--p01-alla-arter": p01_alla_arter = True
         elif a.startswith("--solref-kontakt="): solref_kontakt_t = float(a.split("=", 1)[1])
         elif a == "--zfix-v2": zfix_v2 = True
+        elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
         elif a.startswith("--impl="): mjx_impl = a.split("=", 1)[1].lower()
@@ -229,7 +231,7 @@ def main():
     snap_paths: list[tuple[str, str]] = []
     eval_cnt = [0]
     last_step_seen = [0]
-    snap_evals = set(range(2, num_evals + 1)) if steg2_granser else {4, 6, 8}
+    snap_evals = ({4, 7, 9} if snabb_cgrind else set(range(2, num_evals + 1))) if steg2_granser else {4, 6, 8}
 
     def save_ckpt(current_step, make_policy, params):
         eval_cnt[0] += 1
