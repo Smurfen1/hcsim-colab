@@ -854,8 +854,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         if bool(getattr(self._config, "zfix_v2", False)):
             _ki_z = int(self._p0a_idx.get("kake", -1))
             if _ki_z >= 0 and float(getattr(self._config, "kake_marginal_rad", 0.0)) > 0.0:
-                _klo_z = float(self._jnt_lo[_ki_z]) + 0.020
-                qpos = qpos.at[7 + _ki_z].set(jp.maximum(qpos[7 + _ki_z], jp.float32(_klo_z)))
+                _klo_z = self._jnt_lo[_ki_z] + jp.float32(0.020)
+                qpos = qpos.at[7 + _ki_z].set(jp.maximum(qpos[7 + _ki_z], _klo_z))
                 data = data.replace(qpos=qpos)
                 data = mjx.forward(self._mjx_model, data)
             if not self._ar_fyrbent:
