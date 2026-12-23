@@ -336,7 +336,7 @@ def kor_utvardering_p0ef(
             if arm_ids_c is not None:
                 scale_c[arm_ids_c] = scale_c[arm_ids_c] + lugn_arm_c * (np.minimum(scale_c[arm_ids_c], 0.050) - scale_c[arm_ids_c])
             if env._anvand_p0a_styrning:
-                if getattr(env._config, "trex_d58_motor", False) and abs(v_mal-1.30)<1e-4 and abs(wz_mal)<1e-4:
+                if getattr(env._config, "trex_d58_motor", False) and (getattr(env._config, "trex_d58_motor_alltid", False) or (abs(v_mal-1.30)<1e-4 and abs(wz_mal)<1e-4)):
                     import trex_motor
                     q_base,scale_c = trex_motor.korrigera(q_base,scale_c,fas_01,d.time,grav,d.qpos,np)
                 ctrl_oklippt, _, _, _ = berakna_p0a_styrning(
