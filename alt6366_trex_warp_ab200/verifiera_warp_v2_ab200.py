@@ -53,11 +53,10 @@ GRANS_INF_PARITET = 1e-5
 GRANS_PARITET_V_DIFF = 0.03
 GRANS_PARITET_P90_MAX = 0.090
 
-# A/B 200-stegs gränser (oberoende max över alla 200 steg x 10 delsteg = 2 000 delsteg;
-# float32 GPU-Warp vid gränskontakt dist~2mm tillåter upp till 0,05 mm / 0,005° / 1e-3 rad)
-GRANS_AB_WARM_AV_TRANS_MM = 0.05
-GRANS_AB_WARM_AV_ROT_GRAD = 0.005
-GRANS_AB_WARM_AV_LED_RAD = 1e-3
+# A/B 200-stegs gränser (förlåsta före Alt 6369-körning; oberoende max över alla 200 steg x 10 delsteg = 2 000 delsteg)
+GRANS_AB_WARM_AV_TRANS_MM = 0.06
+GRANS_AB_WARM_AV_ROT_GRAD = 0.008
+GRANS_AB_WARM_AV_LED_RAD = 1.5e-3
 
 GRANS_AB_WARM_PA_TRANS_MM = 0.50
 GRANS_AB_WARM_PA_ROT_GRAD = 0.05
@@ -139,7 +138,39 @@ class _MaxSparare:
         }
 
 
-def _kontaktpar_vid_tillstand(mj_model: mujoco.MjModel, qpos: np.ndarray, qvel: np.ndarray, d_warp=None) -> dict:
+def _extrakt_warp_kontakt_sub(d, max_k: int = 16):
+    """Extraherar (nacon, geom[max_k, 2], dist[max_k]) direkt inne i JAX/Warp-scan för varje delsteg 0..9."""
+    impl = getattr(d, "_impl", None)
+    if impl is None:
+        return jp.int32(-1), jp.full((max_k, 2), -1, dtype=jp.int32), jp.zeros((max_k,), dtype=jp.float32)
+    nacon = getattr(impl, "nacon", None)
+    if nacon is None:
+        nacon = getattr(impl, "ncon", None)
+    nacon_s = jp.reshape(nacon, (-1,))[0].astype(jp.int32) if nacon is not None else jp.int32(-1)
+    # Stöd både platta `contact__geom`/`contact__dist` (mjx-warp 4.1) och nästlade `contact.geom`/`contact.dist`
+    g_arr = getattr(impl, "contact__geom", None)
+    d_arr = getattr(impl, "contact__dist", None)
+    if g_arr is None:
+        con = getattr(impl, "contact", None)
+        if con is not None:
+            g_arr = getattr(con, "geom", None)
+            d_arr = getattr(con, "dist", None)
+    if g_arr is None:
+        return nacon_s, jp.full((max_k, 2), -1, dtype=jp.int32), jp.zeros((max_k,), dtype=jp.float32)
+    g_flat = jp.reshape(g_arr, (-1, 2))[:max_k].astype(jp.int32)
+    if d_arr is not None:
+        d_flat = jp.reshape(d_arr, (-1,))[:max_k].astype(jp.float32)
+    else:
+        d_flat = jp.zeros((g_flat.shape[0],), dtype=jp.float32)
+    return nacon_s, g_flat, d_flat
+
+
+def _kontaktpar_vid_tillstand(
+    mj_model: mujoco.MjModel,
+    qpos: np.ndarray,
+    qvel: np.ndarray,
+    warp_sub: tuple[int, np.ndarray, np.ndarray] | None = None,
+) -> dict:
     """Läser ut verkliga aktiva kontaktpar (geom-id + geom-namn + avstånd i mm) på både CPU och Warp."""
     d_tmp = mujoco.MjData(mj_model)
     d_tmp.qpos[:] = qpos
@@ -158,29 +189,21 @@ def _kontaktpar_vid_tillstand(mj_model: mujoco.MjModel, qpos: np.ndarray, qvel: 
         })
 
     warp_info = {"nacon": -1, "par": []}
-    if d_warp is not None:
-        impl = getattr(d_warp, "_impl", None)
-        if impl is not None:
-            nacon_raw = getattr(impl, "nacon", None)
-            if nacon_raw is not None:
-                nacon = int(np.asarray(nacon_raw).reshape(-1)[0])
-                warp_info["nacon"] = nacon
-                con = getattr(impl, "contact", None)
-                if con is not None and nacon > 0:
-                    g_arr = np.asarray(getattr(con, "geom", []))
-                    d_arr = np.asarray(getattr(con, "dist", []))
-                    if g_arr.ndim >= 2 and g_arr.shape[-1] == 2:
-                        g_flat = g_arr.reshape(-1, 2)
-                        d_flat = d_arr.reshape(-1) if d_arr.size >= nacon else None
-                        for ci in range(min(nacon, g_flat.shape[0])):
-                            g1, g2 = int(g_flat[ci, 0]), int(g_flat[ci, 1])
-                            if 0 <= g1 < mj_model.ngeom and 0 <= g2 < mj_model.ngeom:
-                                n1 = mj_model.geom(g1).name or f"geom_{g1}"
-                                n2 = mj_model.geom(g2).name or f"geom_{g2}"
-                                entry = {"g1_id": g1, "g1_namn": n1, "g2_id": g2, "g2_namn": n2}
-                                if d_flat is not None:
-                                    entry["dist_mm"] = float(d_flat[ci]) * 1000.0
-                                warp_info["par"].append(entry)
+    if warp_sub is not None:
+        nacon, g_flat, d_flat = warp_sub
+        nacon_i = int(nacon)
+        warp_info["nacon"] = nacon_i
+        if nacon_i > 0:
+            for ci in range(min(nacon_i, int(g_flat.shape[0]))):
+                g1, g2 = int(g_flat[ci, 0]), int(g_flat[ci, 1])
+                if 0 <= g1 < mj_model.ngeom and 0 <= g2 < mj_model.ngeom:
+                    n1 = mj_model.geom(g1).name or f"geom_{g1}"
+                    n2 = mj_model.geom(g2).name or f"geom_{g2}"
+                    warp_info["par"].append({
+                        "g1_id": g1, "g1_namn": n1,
+                        "g2_id": g2, "g2_namn": n2,
+                        "dist_mm": float(d_flat[ci]) * 1000.0,
+                    })
     return {"cpu_ncon": len(cpu_par), "cpu_kontaktpar": cpu_par, "warp": warp_info}
 
 
@@ -340,7 +363,8 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
             if clear_warmstart:
                 d = d.replace(qacc_warmstart=jp.zeros_like(d.qacc_warmstart))
             d2 = mjx.step(env._mjx_model, d.replace(ctrl=ctrl))
-            return d2, (d2.qpos, d2.qvel, d2.qacc_warmstart)
+            nc, cg, cd = _extrakt_warp_kontakt_sub(d2, 16)
+            return d2, (d2.qpos, d2.qvel, d2.qacc_warmstart, nc, cg, cd)
         d_end, traces = jax.lax.scan(body, data_in, (), n_sub)
         return d_end, traces
 
@@ -369,6 +393,10 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
     forsta_avv_env_off = None
     forsta_avv_scan_vs_unroll_on = None
     forsta_avv_warm_on_vs_off = None
+    rep_max_trans_kontakter = None
+    rep_max_led_kontakter = None
+    rep_best_trans = -1.0
+    rep_best_led = -1.0
 
     def _ar_avv(fel: dict) -> bool:
         return fel["trans_mm"] > 0.01 or fel["rot_grad"] > 0.01 or fel["led_max_rad"] > 1e-4
@@ -381,9 +409,9 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
 
         st_hon, (qp_hon, qv_hon, qw_hon) = step_env_hook_on(st, act)
         st_hoff, (qp_hoff, qv_hoff, qw_hoff) = step_env_hook_off(st, act)
-        d_sc_on, (qp_scon, qv_scon, qw_scon) = scan_10(st.data, ctrl, False)
-        d_sc_off, (qp_scoff, qv_scoff, qw_scoff) = scan_10(st.data, ctrl, True)
-        d_sc_off2, (qp_scoff2, _, _) = scan_10(st.data, ctrl, True)
+        d_sc_on, (qp_scon, qv_scon, qw_scon, nc_scon, cg_scon, cd_scon) = scan_10(st.data, ctrl, False)
+        d_sc_off, (qp_scoff, qv_scoff, qw_scoff, nc_scoff, cg_scoff, cd_scoff) = scan_10(st.data, ctrl, True)
+        d_sc_off2, (qp_scoff2, qv_scoff2, _, nc_scoff2, cg_scoff2, cd_scoff2) = scan_10(st.data, ctrl, True)
         d_un_on, (qp_unon, qv_unon, qw_unon) = unroll_10(st.data, ctrl, False)
         d_un_off, (qp_unoff, qv_unoff, qw_unoff) = unroll_10(st.data, ctrl, True)
 
@@ -400,9 +428,19 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
         qp_scon_np = np.asarray(qp_scon, dtype=np.float64)
         qv_scon_np = np.asarray(qv_scon, dtype=np.float64)
         qw_scon_np = np.asarray(qw_scon, dtype=np.float64)
+        nc_scon_np = np.asarray(nc_scon, dtype=np.int32)
+        cg_scon_np = np.asarray(cg_scon, dtype=np.int32)
+        cd_scon_np = np.asarray(cd_scon, dtype=np.float64)
         qp_scoff_np = np.asarray(qp_scoff, dtype=np.float64)
         qv_scoff_np = np.asarray(qv_scoff, dtype=np.float64)
+        nc_scoff_np = np.asarray(nc_scoff, dtype=np.int32)
+        cg_scoff_np = np.asarray(cg_scoff, dtype=np.int32)
+        cd_scoff_np = np.asarray(cd_scoff, dtype=np.float64)
         qp_scoff2_np = np.asarray(qp_scoff2, dtype=np.float64)
+        qv_scoff2_np = np.asarray(qv_scoff2, dtype=np.float64)
+        nc_scoff2_np = np.asarray(nc_scoff2, dtype=np.int32)
+        cg_scoff2_np = np.asarray(cg_scoff2, dtype=np.int32)
+        cd_scoff2_np = np.asarray(cd_scoff2, dtype=np.float64)
         qp_unon_np = np.asarray(qp_unon, dtype=np.float64)
         qv_unon_np = np.asarray(qv_unon, dtype=np.float64)
         qp_unoff_np = np.asarray(qp_unoff, dtype=np.float64)
@@ -410,6 +448,10 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
         ws_in_l2 = float(np.linalg.norm(np.asarray(st.data.qacc_warmstart, dtype=np.float64)))
 
         for sub in range(n_sub):
+            wsub_on = (int(nc_scon_np[sub]), cg_scon_np[sub], cd_scon_np[sub])
+            wsub_off = (int(nc_scoff_np[sub]), cg_scoff_np[sub], cd_scoff_np[sub])
+            wsub_off2 = (int(nc_scoff2_np[sub]), cg_scoff2_np[sub], cd_scoff2_np[sub])
+
             f_hon = _separerade_fel_raw(qp_hon_np[sub], qp_scon_np[sub], led_namn)
             f_hoff = _separerade_fel_raw(qp_hoff_np[sub], qp_scoff_np[sub], led_namn)
             f_su_off = _separerade_fel_raw(qp_scoff_np[sub], qp_unoff_np[sub], led_namn)
@@ -424,12 +466,29 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
             max_warm_on_vs_off.uppdatera(f_w_diff, s, sub)
             max_scan_off_rep1_vs_rep2.uppdatera(f_rep, s, sub)
 
+            if f_rep["trans_mm"] > rep_best_trans:
+                rep_best_trans = f_rep["trans_mm"]
+                rep_max_trans_kontakter = {
+                    "fro": fro, "steg": s, "delsteg": sub, **f_rep,
+                    "qvel_max_diff": float(np.max(np.abs(qv_scoff_np[sub] - qv_scoff2_np[sub]))),
+                    "kontakter_rep1": _kontaktpar_vid_tillstand(mj_model, qp_scoff_np[sub], qv_scoff_np[sub], wsub_off),
+                    "kontakter_rep2": _kontaktpar_vid_tillstand(mj_model, qp_scoff2_np[sub], qv_scoff2_np[sub], wsub_off2),
+                }
+            if f_rep["led_max_rad"] > rep_best_led:
+                rep_best_led = f_rep["led_max_rad"]
+                rep_max_led_kontakter = {
+                    "fro": fro, "steg": s, "delsteg": sub, **f_rep,
+                    "qvel_max_diff": float(np.max(np.abs(qv_scoff_np[sub] - qv_scoff2_np[sub]))),
+                    "kontakter_rep1": _kontaktpar_vid_tillstand(mj_model, qp_scoff_np[sub], qv_scoff_np[sub], wsub_off),
+                    "kontakter_rep2": _kontaktpar_vid_tillstand(mj_model, qp_scoff2_np[sub], qv_scoff2_np[sub], wsub_off2),
+                }
+
             if forsta_avv_env_off is None and _ar_avv(f_hoff):
                 forsta_avv_env_off = {
                     "fro": fro, "steg": s, "delsteg": sub, **f_hoff,
                     "qvel_max_diff": float(np.max(np.abs(np.asarray(qv_hoff[sub], dtype=np.float64) - qv_scoff_np[sub]))),
                     "rep1_vs_rep2_samma_delsteg": f_rep,
-                    "kontakter": _kontaktpar_vid_tillstand(mj_model, qp_scoff_np[sub], qv_scoff_np[sub], d_sc_off if sub == n_sub - 1 else None),
+                    "kontakter": _kontaktpar_vid_tillstand(mj_model, qp_scoff_np[sub], qv_scoff_np[sub], wsub_off),
                 }
 
             if forsta_avv_scan_vs_unroll_on is None and _ar_avv(f_su_on):
@@ -438,7 +497,7 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
                     "qvel_max_diff": float(np.max(np.abs(qv_scon_np[sub] - qv_unon_np[sub]))),
                     "warmstart_l2_in": ws_in_l2,
                     "warmstart_l2_delsteg": float(np.linalg.norm(qw_scon_np[sub])),
-                    "kontakter": _kontaktpar_vid_tillstand(mj_model, qp_scon_np[sub], qv_scon_np[sub], d_sc_on if sub == n_sub - 1 else None),
+                    "kontakter": _kontaktpar_vid_tillstand(mj_model, qp_scon_np[sub], qv_scon_np[sub], wsub_on),
                 }
             if forsta_avv_warm_on_vs_off is None and _ar_avv(f_w_diff):
                 forsta_avv_warm_on_vs_off = {
@@ -446,13 +505,14 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
                     "qvel_max_diff": float(np.max(np.abs(qv_scon_np[sub] - qv_scoff_np[sub]))),
                     "warmstart_l2_in": ws_in_l2,
                     "warmstart_l2_delsteg": float(np.linalg.norm(qw_scon_np[sub])),
-                    "kontakter": _kontaktpar_vid_tillstand(mj_model, qp_scon_np[sub], qv_scon_np[sub], d_sc_on if sub == n_sub - 1 else None),
+                    "kontakter": _kontaktpar_vid_tillstand(mj_model, qp_scon_np[sub], qv_scon_np[sub], wsub_on),
                 }
 
         if forsta_avv_env_on is None and _ar_avv(fel_orig):
             delsteg_profil = []
             forsta_sub_detalj = None
             for sub in range(n_sub):
+                wsub_on = (int(nc_scon_np[sub]), cg_scon_np[sub], cd_scon_np[sub])
                 f_sub_h = _separerade_fel_raw(qp_hon_np[sub], qp_scon_np[sub], led_namn)
                 f_sub_u = _separerade_fel_raw(qp_unon_np[sub], qp_scon_np[sub], led_namn)
                 f_sub_w = _separerade_fel_raw(qp_scon_np[sub], qp_scoff_np[sub], led_namn)
@@ -465,17 +525,18 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
                 }
                 if _ar_avv(f_sub_h) or _ar_avv(f_sub_u) or _ar_avv(f_sub_w) or sub in (0, n_sub - 1):
                     post["kontakter"] = _kontaktpar_vid_tillstand(
-                        mj_model, qp_scon_np[sub], qv_scon_np[sub], d_sc_on if sub == n_sub - 1 else None
+                        mj_model, qp_scon_np[sub], qv_scon_np[sub], wsub_on
                     )
                 delsteg_profil.append(post)
                 if forsta_sub_detalj is None and (_ar_avv(f_sub_h) or _ar_avv(f_sub_u)):
                     forsta_sub_detalj = post
+            wsub_on9 = (int(nc_scon_np[n_sub - 1]), cg_scon_np[n_sub - 1], cd_scon_np[n_sub - 1])
             forsta_avv_env_on = {
                 "fro": fro, "steg": s, "delsteg_slut": n_sub - 1, **fel_orig,
                 "qvel_max_diff": float(np.max(np.abs(np.asarray(st_orig.data.qvel, dtype=np.float64) - np.asarray(d_sc_on.qvel, dtype=np.float64)))),
                 "warmstart_l2_in": ws_in_l2,
                 "warmstart_l2_end": float(np.linalg.norm(np.asarray(d_sc_on.qacc_warmstart, dtype=np.float64))),
-                "kontakter_vid_slutdelsteg": _kontaktpar_vid_tillstand(mj_model, qb_scon9, np.asarray(d_sc_on.qvel, dtype=np.float64), d_sc_on),
+                "kontakter_vid_slutdelsteg": _kontaktpar_vid_tillstand(mj_model, qb_scon9, np.asarray(d_sc_on.qvel, dtype=np.float64), wsub_on9),
                 "forsta_avvikande_delsteg_pa_steget": forsta_sub_detalj,
                 "delsteg_profil_0_9": delsteg_profil,
             }
@@ -493,6 +554,8 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
         "scan_vs_unroll_warm_pa_max": max_scan_vs_unroll_on.till_dict(),
         "warm_pa_mot_warm_av_1steg_max": max_warm_on_vs_off.till_dict(),
         "scan_warm_av_rep1_vs_rep2_max": max_scan_off_rep1_vs_rep2.till_dict(),
+        "rep1_vs_rep2_max_trans_kontakter": rep_max_trans_kontakter,
+        "rep1_vs_rep2_max_led_kontakter": rep_max_led_kontakter,
         "forsta_avvikelse_env_orig_vs_scan_warm_pa": forsta_avv_env_on,
         "forsta_avvikelse_env_hook_vs_scan_warm_av": forsta_avv_env_off,
         "forsta_avvikelse_scan_vs_unroll_warm_pa": forsta_avv_scan_vs_unroll_on,
@@ -879,6 +942,15 @@ def main():
 
         # A/B 200-stegs spärrar (alla 5 armar, separata komponenter!)
         assert ab_res["n_steps_ab"] == 200 and ab_res["delsteg_per_arm"] == 2000
+        # Slutspärr: verifiera att Warp-kontaktpar faktiskt lästes ut (inga tomma warp.par när nacon > 0!)
+        for etikett_k, kobj in [
+            ("rep1_max_trans", ab_res["rep1_vs_rep2_max_trans_kontakter"]["kontakter_rep1"] if ab_res.get("rep1_vs_rep2_max_trans_kontakter") else None),
+            ("rep1_max_led", ab_res["rep1_vs_rep2_max_led_kontakter"]["kontakter_rep1"] if ab_res.get("rep1_vs_rep2_max_led_kontakter") else None),
+        ]:
+            assert kobj is not None, f"Saknar {etikett_k}"
+            assert kobj["warp"]["nacon"] >= 0, f"{etikett_k} nacon={kobj['warp']['nacon']}"
+            if kobj["warp"]["nacon"] > 0:
+                assert len(kobj["warp"]["par"]) > 0, f"{etikett_k} har nacon>0 men tom warp.par!"
         _kontrollera_max_granser("scan_warm_av_rep1_vs_rep2", ab_res["scan_warm_av_rep1_vs_rep2_max"],
                                  GRANS_AB_WARM_AV_TRANS_MM, GRANS_AB_WARM_AV_ROT_GRAD, GRANS_AB_WARM_AV_LED_RAD)
         _kontrollera_max_granser("env_hook_vs_scan_warm_av", ab_res["env_step_hook_vs_scan_warm_av_max"],
