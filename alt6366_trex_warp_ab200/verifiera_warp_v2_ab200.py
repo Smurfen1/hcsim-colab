@@ -53,10 +53,10 @@ GRANS_INF_PARITET = 1e-5
 GRANS_PARITET_V_DIFF = 0.03
 GRANS_PARITET_P90_MAX = 0.090
 
-# A/B 200-stegs gränser (förlåsta före Alt 6369-körning; oberoende max över alla 200 steg x 10 delsteg = 2 000 delsteg)
-GRANS_AB_WARM_AV_TRANS_MM = 0.06
-GRANS_AB_WARM_AV_ROT_GRAD = 0.008
-GRANS_AB_WARM_AV_LED_RAD = 1.5e-3
+# A/B 200-stegs gränser (förlåsta före Alt 6376-körning; oberoende max över alla 200 steg x 10 delsteg = 2 000 delsteg)
+GRANS_AB_WARM_AV_TRANS_MM = 0.05
+GRANS_AB_WARM_AV_ROT_GRAD = 0.005
+GRANS_AB_WARM_AV_LED_RAD = 1.0e-3
 
 GRANS_AB_WARM_PA_TRANS_MM = 0.50
 GRANS_AB_WARM_PA_ROT_GRAD = 0.05
@@ -451,6 +451,12 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
             wsub_on = (int(nc_scon_np[sub]), cg_scon_np[sub], cd_scon_np[sub])
             wsub_off = (int(nc_scoff_np[sub]), cg_scoff_np[sub], cd_scoff_np[sub])
             wsub_off2 = (int(nc_scoff2_np[sub]), cg_scoff2_np[sub], cd_scoff2_np[sub])
+            for w_et, (w_nc, w_cg, _) in (("on", wsub_on), ("off1", wsub_off), ("off2", wsub_off2)):
+                assert w_nc >= 0, f"Ogiltig Warp nacon={w_nc} vid steg={s} delsteg={sub} ({w_et})"
+                if w_nc > 0:
+                    n_chk = min(w_nc, int(w_cg.shape[0]))
+                    n_gilt = sum(1 for ci in range(n_chk) if 0 <= int(w_cg[ci, 0]) < mj_model.ngeom and 0 <= int(w_cg[ci, 1]) < mj_model.ngeom)
+                    assert n_gilt == n_chk, f"Ofullständiga Warp-kontaktpar {n_gilt}/{n_chk} vid steg={s} delsteg={sub} ({w_et})"
 
             f_hon = _separerade_fel_raw(qp_hon_np[sub], qp_scon_np[sub], led_namn)
             f_hoff = _separerade_fel_raw(qp_hoff_np[sub], qp_scoff_np[sub], led_namn)
@@ -942,15 +948,30 @@ def main():
 
         # A/B 200-stegs spärrar (alla 5 armar, separata komponenter!)
         assert ab_res["n_steps_ab"] == 200 and ab_res["delsteg_per_arm"] == 2000
-        # Slutspärr: verifiera att Warp-kontaktpar faktiskt lästes ut (inga tomma warp.par när nacon > 0!)
-        for etikett_k, kobj in [
-            ("rep1_max_trans", ab_res["rep1_vs_rep2_max_trans_kontakter"]["kontakter_rep1"] if ab_res.get("rep1_vs_rep2_max_trans_kontakter") else None),
-            ("rep1_max_led", ab_res["rep1_vs_rep2_max_led_kontakter"]["kontakter_rep1"] if ab_res.get("rep1_vs_rep2_max_led_kontakter") else None),
-        ]:
-            assert kobj is not None, f"Saknar {etikett_k}"
-            assert kobj["warp"]["nacon"] >= 0, f"{etikett_k} nacon={kobj['warp']['nacon']}"
-            if kobj["warp"]["nacon"] > 0:
-                assert len(kobj["warp"]["par"]) > 0, f"{etikett_k} har nacon>0 men tom warp.par!"
+        # Slutspärr: verifiera SAMTLIGA loggade Warp-kontaktposter (både rep1 & rep2 vid båda maxima + alla avvikelser!)
+        def _validera_warp_kontaktpost(etikett_k: str, kobj: dict | None) -> None:
+            assert kobj is not None, f"Saknar kontaktpost {etikett_k}"
+            w_info = kobj.get("warp")
+            assert isinstance(w_info, dict), f"{etikett_k} saknar warp-objekt"
+            nacon_v = int(w_info.get("nacon", -1))
+            par_v = w_info.get("par", [])
+            assert nacon_v >= 0, f"{etikett_k} nacon={nacon_v}"
+            assert len(par_v) == min(nacon_v, 16), f"{etikett_k} har nacon={nacon_v} men len(par)={len(par_v)}"
+
+        for rot_k in ("rep1_vs_rep2_max_trans_kontakter", "rep1_vs_rep2_max_led_kontakter"):
+            robj = ab_res.get(rot_k)
+            assert robj is not None, f"Saknar {rot_k}"
+            _validera_warp_kontaktpost(f"{rot_k}.rep1", robj.get("kontakter_rep1"))
+            _validera_warp_kontaktpost(f"{rot_k}.rep2", robj.get("kontakter_rep2"))
+        for av_k in ("forsta_avvikelse_env_hook_vs_scan_warm_av", "forsta_avvikelse_scan_vs_unroll_warm_pa", "forsta_avvikelse_warm_pa_mot_warm_av"):
+            if ab_res.get(av_k) is not None:
+                _validera_warp_kontaktpost(av_k, ab_res[av_k].get("kontakter"))
+        if ab_res.get("forsta_avvikelse_env_orig_vs_scan_warm_pa") is not None:
+            ev = ab_res["forsta_avvikelse_env_orig_vs_scan_warm_pa"]
+            _validera_warp_kontaktpost("env_orig_slut", ev.get("kontakter_vid_slutdelsteg"))
+            for dp in ev.get("delsteg_profil_0_9", []):
+                if "kontakter" in dp:
+                    _validera_warp_kontaktpost(f"env_orig_sub{dp['delsteg']}", dp["kontakter"])
         _kontrollera_max_granser("scan_warm_av_rep1_vs_rep2", ab_res["scan_warm_av_rep1_vs_rep2_max"],
                                  GRANS_AB_WARM_AV_TRANS_MM, GRANS_AB_WARM_AV_ROT_GRAD, GRANS_AB_WARM_AV_LED_RAD)
         _kontrollera_max_granser("env_hook_vs_scan_warm_av", ab_res["env_step_hook_vs_scan_warm_av_max"],
