@@ -138,7 +138,7 @@ class _MaxSparare:
         }
 
 
-def _extrakt_warp_kontakt_sub(d, max_k: int = 16):
+def _extrakt_warp_kontakt_sub(d, max_k: int = 64):
     """Extraherar (nacon, geom[max_k, 2], dist[max_k]) direkt inne i JAX/Warp-scan för varje delsteg 0..9."""
     impl = getattr(d, "_impl", None)
     if impl is None:
@@ -157,11 +157,10 @@ def _extrakt_warp_kontakt_sub(d, max_k: int = 16):
             d_arr = getattr(con, "dist", None)
     if g_arr is None:
         return nacon_s, jp.full((max_k, 2), -1, dtype=jp.int32), jp.zeros((max_k,), dtype=jp.float32)
-    g_flat = jp.reshape(g_arr, (-1, 2))[:max_k].astype(jp.int32)
-    if d_arr is not None:
-        d_flat = jp.reshape(d_arr, (-1,))[:max_k].astype(jp.float32)
-    else:
-        d_flat = jp.zeros((g_flat.shape[0],), dtype=jp.float32)
+    g_all = jp.reshape(g_arr, (-1, 2)).astype(jp.int32)
+    d_all = jp.reshape(d_arr, (-1,)).astype(jp.float32) if d_arr is not None else jp.zeros((g_all.shape[0],), dtype=jp.float32)
+    g_flat = g_all[:max_k]
+    d_flat = d_all[:max_k]
     return nacon_s, g_flat, d_flat
 
 
@@ -193,17 +192,21 @@ def _kontaktpar_vid_tillstand(
         nacon, g_flat, d_flat = warp_sub
         nacon_i = int(nacon)
         warp_info["nacon"] = nacon_i
-        if nacon_i > 0:
-            for ci in range(min(nacon_i, int(g_flat.shape[0]))):
-                g1, g2 = int(g_flat[ci, 0]), int(g_flat[ci, 1])
-                if 0 <= g1 < mj_model.ngeom and 0 <= g2 < mj_model.ngeom:
-                    n1 = mj_model.geom(g1).name or f"geom_{g1}"
-                    n2 = mj_model.geom(g2).name or f"geom_{g2}"
-                    warp_info["par"].append({
-                        "g1_id": g1, "g1_namn": n1,
-                        "g2_id": g2, "g2_namn": n2,
-                        "dist_mm": float(d_flat[ci]) * 1000.0,
-                    })
+        assert 0 <= nacon_i <= int(g_flat.shape[0]), (
+            f"Warp nacon={nacon_i} utanför extraherad buffertkapacitet {int(g_flat.shape[0])} — beskärning ej tillåten!"
+        )
+        for ci in range(nacon_i):
+            g1, g2 = int(g_flat[ci, 0]), int(g_flat[ci, 1])
+            dist_mm = float(d_flat[ci]) * 1000.0
+            assert 0 <= g1 < mj_model.ngeom and 0 <= g2 < mj_model.ngeom, f"Ogiltigt Warp geom-id ({g1}, {g2}) i kontakt {ci}/{nacon_i}"
+            assert math.isfinite(dist_mm), f"Icke-ändligt Warp-kontaktavstånd {dist_mm} i kontakt {ci}/{nacon_i}"
+            n1 = mj_model.geom(g1).name or f"geom_{g1}"
+            n2 = mj_model.geom(g2).name or f"geom_{g2}"
+            warp_info["par"].append({
+                "g1_id": g1, "g1_namn": n1,
+                "g2_id": g2, "g2_namn": n2,
+                "dist_mm": dist_mm,
+            })
     return {"cpu_ncon": len(cpu_par), "cpu_kontaktpar": cpu_par, "warp": warp_info}
 
 
@@ -451,12 +454,18 @@ def kor_ab_warmstart_diagnos_200(env, inf_jit, st0, fro: int, led_namn: list[str
             wsub_on = (int(nc_scon_np[sub]), cg_scon_np[sub], cd_scon_np[sub])
             wsub_off = (int(nc_scoff_np[sub]), cg_scoff_np[sub], cd_scoff_np[sub])
             wsub_off2 = (int(nc_scoff2_np[sub]), cg_scoff2_np[sub], cd_scoff2_np[sub])
-            for w_et, (w_nc, w_cg, _) in (("on", wsub_on), ("off1", wsub_off), ("off2", wsub_off2)):
-                assert w_nc >= 0, f"Ogiltig Warp nacon={w_nc} vid steg={s} delsteg={sub} ({w_et})"
-                if w_nc > 0:
-                    n_chk = min(w_nc, int(w_cg.shape[0]))
-                    n_gilt = sum(1 for ci in range(n_chk) if 0 <= int(w_cg[ci, 0]) < mj_model.ngeom and 0 <= int(w_cg[ci, 1]) < mj_model.ngeom)
-                    assert n_gilt == n_chk, f"Ofullständiga Warp-kontaktpar {n_gilt}/{n_chk} vid steg={s} delsteg={sub} ({w_et})"
+            for w_et, (w_nc, w_cg, w_cd) in (("on", wsub_on), ("off1", wsub_off), ("off2", wsub_off2)):
+                assert 0 <= w_nc <= int(w_cg.shape[0]), (
+                    f"Ogiltig eller beskuren Warp nacon={w_nc} (buffert={int(w_cg.shape[0])}) vid steg={s} delsteg={sub} ({w_et})"
+                )
+                for ci in range(w_nc):
+                    g1, g2 = int(w_cg[ci, 0]), int(w_cg[ci, 1])
+                    assert 0 <= g1 < mj_model.ngeom and 0 <= g2 < mj_model.ngeom, (
+                        f"Ogiltigt Warp geom-id ({g1}, {g2}) i par {ci}/{w_nc} vid steg={s} delsteg={sub} ({w_et})"
+                    )
+                    assert math.isfinite(float(w_cd[ci])), (
+                        f"Icke-ändligt Warp-avstånd i par {ci}/{w_nc} vid steg={s} delsteg={sub} ({w_et})"
+                    )
 
             f_hon = _separerade_fel_raw(qp_hon_np[sub], qp_scon_np[sub], led_namn)
             f_hoff = _separerade_fel_raw(qp_hoff_np[sub], qp_scoff_np[sub], led_namn)
@@ -883,6 +892,19 @@ def main():
     t0 = time.time()
     out_dir = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else pathlib.Path("/content/alt6366_trex_warp_ab200")
     out_dir.mkdir(parents=True, exist_ok=True)
+    granser_lasta_fore_korning = {
+        "warp_v_lo": GRANS_WARP_V_LO, "warp_v_hi": GRANS_WARP_V_HI,
+        "warp_p90_max": GRANS_WARP_P90_MAX, "warp_z500_mm": GRANS_WARP_Z500_MM,
+        "inf_paritet": GRANS_INF_PARITET, "paritet_v_diff": GRANS_PARITET_V_DIFF,
+        "paritet_p90_max": GRANS_PARITET_P90_MAX,
+        "ab_warm_av": [GRANS_AB_WARM_AV_TRANS_MM, GRANS_AB_WARM_AV_ROT_GRAD, GRANS_AB_WARM_AV_LED_RAD],
+        "ab_warm_pa": [GRANS_AB_WARM_PA_TRANS_MM, GRANS_AB_WARM_PA_ROT_GRAD, GRANS_AB_WARM_PA_LED_RAD],
+        "ab_warm_pa_vs_av": [GRANS_AB_WARM_PA_VS_AV_TRANS_MM, GRANS_AB_WARM_PA_VS_AV_ROT_GRAD, GRANS_AB_WARM_PA_VS_AV_LED_RAD],
+        "paritet_steg1": [GRANS_PARITET_STEG1_TRANS_MM, GRANS_PARITET_STEG1_ROT_GRAD, GRANS_PARITET_STEG1_LED_RAD],
+        "paritet_steg100": [GRANS_PARITET_STEG100_TRANS_MM, GRANS_PARITET_STEG100_ROT_GRAD, GRANS_PARITET_STEG100_LED_RAD],
+        "paritet_20s": [GRANS_PARITET_20S_TRANS_MM, GRANS_PARITET_20S_ROT_GRAD, GRANS_PARITET_20S_LED_RAD],
+    }
+    print("[GRANSER LASTA FORE KORNING]", json.dumps(granser_lasta_fore_korning, ensure_ascii=False), flush=True)
     with tempfile.TemporaryDirectory(prefix="alt6366_v2_") as tmpd:
         env, spec, pp, b2, tm = _bygg_fryst_v2(pathlib.Path(tmpd))
         led_namn = [env.mj_model.actuator(i).name.replace("act_", "") for i in range(env.mj_model.nu)]
@@ -918,18 +940,7 @@ def main():
             "mujoco_version": mujoco.__version__,
             "jax_devices": [str(d) for d in jax.devices()],
             "tid_s": round(time.time() - t0, 1),
-            "granser_lasta_fore_korning": {
-                "warp_v_lo": GRANS_WARP_V_LO, "warp_v_hi": GRANS_WARP_V_HI,
-                "warp_p90_max": GRANS_WARP_P90_MAX, "warp_z500_mm": GRANS_WARP_Z500_MM,
-                "inf_paritet": GRANS_INF_PARITET, "paritet_v_diff": GRANS_PARITET_V_DIFF,
-                "paritet_p90_max": GRANS_PARITET_P90_MAX,
-                "ab_warm_av": [GRANS_AB_WARM_AV_TRANS_MM, GRANS_AB_WARM_AV_ROT_GRAD, GRANS_AB_WARM_AV_LED_RAD],
-                "ab_warm_pa": [GRANS_AB_WARM_PA_TRANS_MM, GRANS_AB_WARM_PA_ROT_GRAD, GRANS_AB_WARM_PA_LED_RAD],
-                "ab_warm_pa_vs_av": [GRANS_AB_WARM_PA_VS_AV_TRANS_MM, GRANS_AB_WARM_PA_VS_AV_ROT_GRAD, GRANS_AB_WARM_PA_VS_AV_LED_RAD],
-                "paritet_steg1": [GRANS_PARITET_STEG1_TRANS_MM, GRANS_PARITET_STEG1_ROT_GRAD, GRANS_PARITET_STEG1_LED_RAD],
-                "paritet_steg100": [GRANS_PARITET_STEG100_TRANS_MM, GRANS_PARITET_STEG100_ROT_GRAD, GRANS_PARITET_STEG100_LED_RAD],
-                "paritet_20s": [GRANS_PARITET_20S_TRANS_MM, GRANS_PARITET_20S_ROT_GRAD, GRANS_PARITET_20S_LED_RAD],
-            },
+            "granser_lasta_fore_korning": granser_lasta_fore_korning,
             "warp_10_rak_enda_scan_500hz": warp_res,
             "ab_warmstart_diagnos_200": ab_res,
             "paritet_oppen_och_sluten_cpu": par_res,
@@ -948,7 +959,7 @@ def main():
 
         # A/B 200-stegs spärrar (alla 5 armar, separata komponenter!)
         assert ab_res["n_steps_ab"] == 200 and ab_res["delsteg_per_arm"] == 2000
-        # Slutspärr: verifiera SAMTLIGA loggade Warp-kontaktposter (både rep1 & rep2 vid båda maxima + alla avvikelser!)
+        # Slutspärr: verifiera SAMTLIGA loggade Warp-kontaktposter rekursivt i hela ab_res (inkl. rep1, rep2 och forsta_avvikande_delsteg_pa_steget!)
         def _validera_warp_kontaktpost(etikett_k: str, kobj: dict | None) -> None:
             assert kobj is not None, f"Saknar kontaktpost {etikett_k}"
             w_info = kobj.get("warp")
@@ -956,22 +967,34 @@ def main():
             nacon_v = int(w_info.get("nacon", -1))
             par_v = w_info.get("par", [])
             assert nacon_v >= 0, f"{etikett_k} nacon={nacon_v}"
-            assert len(par_v) == min(nacon_v, 16), f"{etikett_k} har nacon={nacon_v} men len(par)={len(par_v)}"
+            assert len(par_v) == nacon_v, f"{etikett_k} har nacon={nacon_v} men len(par)={len(par_v)} (ingen beskärning tillåten)"
+            for pi, pair in enumerate(par_v):
+                assert math.isfinite(float(pair["dist_mm"])), f"{etikett_k} par {pi} icke-ändligt avstånd"
+                for gk in ("g1", "g2"):
+                    gid = int(pair[f"{gk}_id"])
+                    assert 0 <= gid < m.ngeom, f"{etikett_k} par {pi} ogiltigt {gk}_id={gid}"
+                    exp_nm = m.geom(gid).name or f"geom_{gid}"
+                    assert pair[f"{gk}_namn"] == exp_nm, f"{etikett_k} par {pi} namn-mismatch {pair[f'{gk}_namn']} != {exp_nm}"
 
         for rot_k in ("rep1_vs_rep2_max_trans_kontakter", "rep1_vs_rep2_max_led_kontakter"):
             robj = ab_res.get(rot_k)
             assert robj is not None, f"Saknar {rot_k}"
             _validera_warp_kontaktpost(f"{rot_k}.rep1", robj.get("kontakter_rep1"))
             _validera_warp_kontaktpost(f"{rot_k}.rep2", robj.get("kontakter_rep2"))
-        for av_k in ("forsta_avvikelse_env_hook_vs_scan_warm_av", "forsta_avvikelse_scan_vs_unroll_warm_pa", "forsta_avvikelse_warm_pa_mot_warm_av"):
-            if ab_res.get(av_k) is not None:
-                _validera_warp_kontaktpost(av_k, ab_res[av_k].get("kontakter"))
-        if ab_res.get("forsta_avvikelse_env_orig_vs_scan_warm_pa") is not None:
-            ev = ab_res["forsta_avvikelse_env_orig_vs_scan_warm_pa"]
-            _validera_warp_kontaktpost("env_orig_slut", ev.get("kontakter_vid_slutdelsteg"))
-            for dp in ev.get("delsteg_profil_0_9", []):
-                if "kontakter" in dp:
-                    _validera_warp_kontaktpost(f"env_orig_sub{dp['delsteg']}", dp["kontakter"])
+        n_rek_warp = [0]
+        def _validera_alla_warp_rekursivt(obj, stig: str) -> None:
+            if isinstance(obj, list):
+                for idx_r, item in enumerate(obj):
+                    _validera_alla_warp_rekursivt(item, f"{stig}[{idx_r}]")
+            elif isinstance(obj, dict):
+                if "warp" in obj:
+                    _validera_warp_kontaktpost(stig, obj)
+                    n_rek_warp[0] += 1
+                for k_r, v_r in obj.items():
+                    if k_r != "warp":
+                        _validera_alla_warp_rekursivt(v_r, f"{stig}.{k_r}")
+        _validera_alla_warp_rekursivt(ab_res, "ab_res")
+        assert n_rek_warp[0] >= 4, f"För få validerade Warp-kontaktposter: {n_rek_warp[0]}"
         _kontrollera_max_granser("scan_warm_av_rep1_vs_rep2", ab_res["scan_warm_av_rep1_vs_rep2_max"],
                                  GRANS_AB_WARM_AV_TRANS_MM, GRANS_AB_WARM_AV_ROT_GRAD, GRANS_AB_WARM_AV_LED_RAD)
         _kontrollera_max_granser("env_hook_vs_scan_warm_av", ab_res["env_step_hook_vs_scan_warm_av_max"],

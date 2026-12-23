@@ -98,7 +98,7 @@ def _patcha_xml_solref(xml_src: pathlib.Path, xml_dst: pathlib.Path, solref_t: f
     return geom_namn
 
 
-def _bygg_env(art: str, sp: dict, solref_t: float, kake_marg: float, yaw_kp: float, yaw_kd: float, yaw_cos: float):
+def _bygg_env(art: str, sp: dict, solref_t: float, kake_marg: float, yaw_kp: float, yaw_kd: float, yaw_cos: float, p01_alla_arter: bool = True):
     initialize, bygg_obs_spegel_karta, kor_utvardering_p0ef = v6296._ladda_integrerad_kod()
     art_dir = PKG16 / "arter" / art
     xml_p0 = art_dir / f"{art}_alt5847_p0.xml"
@@ -112,7 +112,7 @@ def _bygg_env(art: str, sp: dict, solref_t: float, kake_marg: float, yaw_kp: flo
         sim_dt=sim_dt, ctrl_dt=0.02, wz_max=0.35, cmd_v_norm=float(sp["cmd_v_norm"]),
         aktivera_knuff=False, v_rask_cmd=float(sp["v_rask"]), mjx_impl="jax",
         anvand_p0a_styrning=True, ledvis_act_scale=True, bevara_xml_forcerange=True,
-        p01_alla_arter=not ar_fyrbent, solref_kontakt_t=solref_t, zfix_v2=True,
+        p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_t, zfix_v2=True,
         hals_lyft_rad=-0.040, kake_marginal_rad=kake_marg,
         yaw_lar_kp=yaw_kp, yaw_lar_kd=yaw_kd, yaw_lar_cos=yaw_cos,
         fram_skank_fas=0.0, fram_fot_fas=0.0, fyrbent_flyg_kostnad=45.0 if ar_fyrbent else 0.0,
@@ -128,8 +128,8 @@ def _bygg_env(art: str, sp: dict, solref_t: float, kake_marg: float, yaw_kp: flo
 
 
 def _eval_serie_worker(args):
-    art, sp, pkl_path, solref_t, kake_marg, yaw_kp, yaw_kd, yaw_cos, seed, fas_skift, n_prov, ar_knuff = args
-    env, doc, _, bygg_obs_spegel_karta, kor_utvardering_p0ef = _bygg_env(art, sp, solref_t, kake_marg, yaw_kp, yaw_kd, yaw_cos)
+    art, sp, pkl_path, solref_t, kake_marg, yaw_kp, yaw_kd, yaw_cos, seed, fas_skift, n_prov, ar_knuff, v_mal, p01_alla = args
+    env, doc, _, bygg_obs_spegel_karta, kor_utvardering_p0ef = _bygg_env(art, sp, solref_t, kake_marg, yaw_kp, yaw_kd, yaw_cos, p01_alla_arter=p01_alla)
     par = v6296.tv._ladda_pkl_numpy(pathlib.Path(pkl_path))
     mean, std, lager = _extrakt_lager_numpy(par)
     o_perm, o_sign, a_perm, a_sign = bygg_obs_spegel_karta(env)
@@ -137,7 +137,7 @@ def _eval_serie_worker(args):
     ap = np.asarray(a_perm, dtype=np.int32); asg = np.asarray(a_sign, dtype=np.float32)
     nu = int(sp["nu"])
     inf = lambda o, k=None: (_sym_mlp_f32(np.asarray(o, dtype=np.float32), mean, std, lager, nu, op, osg, ap, asg), None)
-    v = float(sp["v_ref"])
+    v = float(v_mal)
     hoft_m = float(doc["hoft_m"])
     lim = (0.7 * v, 1.5 * v) if ar_knuff else (v - 0.15, v + 0.15)
     knuff_dv = float(sp.get("knuff_eval_dv", 0.60))
@@ -169,15 +169,20 @@ def main():
     ap.add_argument("pkl")
     ap.add_argument("ut_dir")
     ap.add_argument("--alt", required=True)
-    ap.add_argument("--kake-marginal", type=float, default=0.012)
+    ap.add_argument("--kake-marginal", type=float, default=0.025)
     ap.add_argument("--yaw-kp", type=float, default=0.20)
     ap.add_argument("--yaw-kd", type=float, default=0.03)
     ap.add_argument("--yaw-cos", type=float, default=0.030)
+    ap.add_argument("--rak-v-mal", type=float, default=None)
+    ap.add_argument("--ingen-p01-alla-arter", action="store_true")
     ap.add_argument("--skip-40prov", action="store_true")
     args = ap.parse_args()
 
     specs = json.loads((PKG16 / "spec_alt6060_16arter.json").read_text(encoding="utf-8"))
     sp = specs[args.art]
+    v_mal_eff = float(args.rak_v_mal) if args.rak_v_mal is not None else float(sp["v_ref"])
+    p01_alla = not args.ingen_p01_alla_arter
+    kake_start_marg = max(0.020, float(args.kake_marginal))
     sim_dt = float(sp["sim_dt"])
     solref_t = 0.006 if sim_dt >= 0.0019 else 0.004
     pkl_path = pathlib.Path(args.pkl).resolve()
@@ -189,11 +194,11 @@ def main():
     eval_serier = []
     if not args.skip_40prov:
         jobs = [
-            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 4858, 0.00, 10, False),
-            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 7280, 0.03, 10, False),
-            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 9112, 0.06, 10, False),
-            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 23013, 0.09, 10, False),
-            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 5880, 0.00, 5, True),
+            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 4858, 0.00, 10, False, v_mal_eff, p01_alla),
+            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 7280, 0.03, 10, False, v_mal_eff, p01_alla),
+            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 9112, 0.06, 10, False, v_mal_eff, p01_alla),
+            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 23013, 0.09, 10, False, v_mal_eff, p01_alla),
+            (args.art, sp, str(pkl_path), solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, 5880, 0.00, 5, True, v_mal_eff, p01_alla),
         ]
         with mp.Pool(processes=4) as pool:
             eval_serier = pool.map(_eval_serie_worker, jobs)
@@ -207,7 +212,7 @@ def main():
 
     # 2. Bygg miljö och exportera filer
     env, doc, xml_src, bygg_obs_spegel_karta, _ = _bygg_env(
-        args.art, sp, solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos
+        args.art, sp, solref_t, args.kake_marginal, args.yaw_kp, args.yaw_kd, args.yaw_cos, p01_alla_arter=p01_alla
     )
     m = env.mj_model
     nu = int(m.nu)
@@ -281,6 +286,66 @@ def main():
     sp_fil = f"{args.alt}_spelarprov.json"
     base_phase = [-math.pi, 0.0, 0.0, -math.pi] if ar_fyrbent else [-math.pi, 0.0]
 
+    arm_ids = [i for i, lm in enumerate(leder_meta) if lm["led"].startswith("arm_")] if not ar_fyrbent else []
+    hals_ids = [i for i, lm in enumerate(leder_meta) if lm["led"] == "hals_bas_pitch"] if not ar_fyrbent else []
+    q_ref_f64 = np.asarray(env._q_ref_tab, dtype=np.float64)
+    # 6 syntetiska verifieringsfall för P0-A-styrning
+    verif_fall = []
+    for namn, fas01_t, wz_t, ye_t, gx_t, gy_t, gz_t, v_t, az_t, af_seed in [
+        ("rak_neutr", 0.00, 0.00, 0.00, 0.00, 0.00, 1.00, v_mal_eff, 0.00, 1),
+        ("svang_v",   0.25, 0.20, -0.10, 0.02, 0.03, 0.999, v_mal_eff, 0.15, 2),
+        ("svang_h",   0.50, -0.20, 0.12, -0.02, -0.04, 0.999, v_mal_eff, -0.18, 3),
+        ("lutning",   0.75, 0.05, 0.04, 0.08, -0.06, 0.995, v_mal_eff * 1.15, 0.05, 4),
+        ("langsam",   0.13, -0.10, -0.05, 0.00, 0.02, 1.00, v_mal_eff * 0.75, -0.08, 5),
+        ("extrem",    0.62, 0.30, 0.20, -0.05, 0.07, 0.996, v_mal_eff * 1.30, 0.25, 6),
+    ]:
+        rf = np.random.default_rng(6368 + af_seed)
+        af_t = rf.uniform(-0.8, 0.8, size=(nu,)).astype(np.float64)
+        fi_t = fas01_t * q_ref_f64.shape[0]; i0_t = int(math.floor(fi_t)) % q_ref_f64.shape[0]; i1_t = (i0_t + 1) % q_ref_f64.shape[0]; w_t = fi_t - math.floor(fi_t)
+        qb_t = ((1.0 - w_t) * q_ref_f64[i0_t] + w_t * q_ref_f64[i1_t]).copy()
+        for hi_i in hals_ids:
+            qb_t[hi_i] -= 0.040
+        sc_t = act_scale.copy()
+        for ai in arm_ids:
+            sc_t[ai] = min(sc_t[ai], 0.050)
+        cu_t, _, _, _ = mg.berakna_p0a_styrning(
+            qb_t, grav_ff, af_t, sc_t, lo, hi, fas01_t, wz_t, ye_t, np.array([gx_t, gy_t, gz_t], dtype=np.float64), v_t,
+            env._p0a_idx, np, ar_fyrbent=ar_fyrbent, angvel_z=az_t,
+            yaw_lar_kp=args.yaw_kp, yaw_lar_kd=args.yaw_kd, yaw_lar_cos=args.yaw_cos, kake_marginal_rad=args.kake_marginal,
+        )
+        verif_fall.append({
+            "namn": namn, "fas01": fas01_t, "wz_mal": wz_t, "yaw_err": ye_t,
+            "grav": [gx_t, gy_t, gz_t], "v_mal": v_t, "angvel_z": az_t,
+            "act_filt": [float(x) for x in af_t],
+            "ctrl_fore_klipp": [float(x) for x in cu_t],
+            "ctrl_forvantad": [float(x) for x in np.clip(cu_t, lo, hi)],
+        })
+
+    # Klippningsrödprov (visar att obs_norm_clip = null skiljer sig från +-5-klippning)
+    def _sym_mlp_clip5(obs_v):
+        def raw5(x):
+            y = np.clip((x.astype(np.float32) - obs_mean) / np.maximum(obs_std, np.float32(1e-6)), np.float32(-5.0), np.float32(5.0))
+            for i_l, (_, w_l, b_l) in enumerate(lager):
+                y = y @ w_l + b_l
+                if i_l < len(lager) - 1:
+                    y = y / (np.float32(1.0) + np.exp(-np.clip(y, np.float32(-40.0), np.float32(40.0))))
+            return y[:nu]
+        o_v = obs_v.astype(np.float32)
+        return np.tanh(np.float32(0.5) * (raw5(o_v) + raw5(o_v[op] * osg)[ap] * asg)).astype(np.float32)
+
+    clip_fall = []
+    for c_i in range(2):
+        rng_c = np.random.default_rng(7700 + c_i)
+        o_c = np.clip(obs_mean + rng_c.choice([-8.0, 8.0], size=(obs_dim,)) * np.maximum(obs_std, 1e-3), -10.0, 10.0).astype(np.float32)
+        a_okl = _sym_mlp_f32(o_c, obs_mean, obs_std, lager, nu, op, osg, ap, asg)
+        a_kl5 = _sym_mlp_clip5(o_c)
+        clip_fall.append({
+            "namn": f"clip_rodprov_{c_i}",
+            "obs": [float(x) for x in o_c],
+            "act_oklippt_forvantad": [float(x) for x in a_okl],
+            "diff_mot_clip5": float(np.max(np.abs(a_okl - a_kl5))),
+        })
+
     manifest = {
         "schema_version": "hektar-policy-v1",
         "alt": args.alt,
@@ -304,7 +369,7 @@ def main():
         "obs_raw_clip": 10.0, "obs_norm_clip": None,
         "start_och_fas": {
             "base_phase_rad": base_phase,
-            "kake_start_min_marginal_rad": 0.020,
+            "kake_start_min_marginal_rad": kake_start_marg,
             "geometrisk_starthojd_min_z_m": 0.002,
             "act_filt_start": 0.0,
             "spelarprov_fil": sp_fil,
@@ -318,19 +383,28 @@ def main():
         "lager": lager_meta,
         "ref_ga": {
             "fil": "ref_ga_q.f32", "n_rutor": int(q_ref_f32.shape[0]),
-            "v_ref_m_s": float(env._ref_v), "cykel_s": float(env._ref_cykel_s),
+            "v_ref_m_s": float(env._ref_v), "v_mal_m_s": v_mal_eff,
+            "cykel_s": float(env._ref_cykel_s),
+            "orig_pose_rad": [float(x) for x in env._default_pose],
         },
         "p0a_styrning": {
-            "ar_fyrbent": ar_fyrbent, "hals_lyft_rad": -0.040,
+            "ar_fyrbent": ar_fyrbent,
+            "hals_bas_idx": hals_ids,
+            "hals_lyft_rad": -0.040 if not ar_fyrbent else 0.0,
+            "arm_act_ids": arm_ids,
+            "arm_lugn_tak_rad": 0.050,
             "kake_marginal_rad": args.kake_marginal,
+            "kake_stangd_rad": float(env._p0a_idx.get("kake_stangd_rad", 0.0)),
             "yaw_lar_kp": args.yaw_kp, "yaw_lar_kd": args.yaw_kd, "yaw_lar_cos": args.yaw_cos,
             "p0a_idx": p0a_idx_json,
+            "verifiering_fall": verif_fall,
         },
         "leder": leder_meta,
         "rigg_overforing": {"rigg_108_mappning": doc.get("rigg_108_mappning", {})},
         "verifiering": {
             "test_obs": [float(x) for x in test_obs],
             "test_act_forvantad": [float(x) for x in test_act],
+            "clip_rodprov_fall": clip_fall,
             "eval_40_plus_5": eval_serier,
         },
     }
@@ -356,12 +430,12 @@ def main():
     q_start = q_ref_disk[0] + rng_sp.normal(0.0, 0.004, size=(nu,))
     kake_i = int(env._p0a_idx.get("kake", -1))
     if kake_i >= 0 and args.kake_marginal > 0.0:
-        q_start[kake_i] = max(float(q_start[kake_i]), float(leder_meta[kake_i]["jnt_lo_rad"]) + 0.020)
+        q_start[kake_i] = max(float(q_start[kake_i]), float(leder_meta[kake_i]["jnt_lo_rad"]) + kake_start_marg)
     d_sp.qpos[:] = np.asarray(env._init_q, dtype=np.float64)
     d_sp.qpos[2] = float(z_start_tab[0])
     d_sp.qpos[7:] = q_start
     d_sp.qvel[:] = 0.0
-    v_mal = float(sp["v_ref"])
+    v_mal = v_mal_eff
     d_sp.qvel[0] = v_mal
     d_sp.qvel[6:] = dq_ref_tab[0] * float(mg.berakna_fas_frekvensskala(v_mal, float(env._ref_v), np))
     c0 = np.clip(q_ref_disk[0] + grav_ff, lo, hi)
@@ -379,8 +453,6 @@ def main():
     phase = np.asarray(base_phase, dtype=np.float64)
     act_filt = np.zeros(nu, dtype=np.float64)
     act_off = np.asarray(env._default_pose, dtype=np.float64)
-    arm_ids = [i for i, lm in enumerate(leder_meta) if lm["led"].startswith("arm_")] if not ar_fyrbent else []
-    hals_ids = [i for i, lm in enumerate(leder_meta) if lm["led"] == "hals_bas_pitch"] if not ar_fyrbent else []
     fall_lista = []
     for s in range(1000):
         rmat = d_sp.xmat[int(env._backen_id)].reshape(3, 3).copy()
