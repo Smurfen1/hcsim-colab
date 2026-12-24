@@ -56,6 +56,7 @@ def make_alt4759_art_config(
     arm_skarp: bool = False,
     fyrbent_rak_w: float = 0.0,
     fot_svans_marg_10: bool = False,
+    fyrbent_rygg_stod: bool = False,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -94,6 +95,7 @@ def make_alt4759_art_config(
     cfg.arm_skarp = bool(arm_skarp)
     cfg.fyrbent_rak_w = float(fyrbent_rak_w)
     cfg.fot_svans_marg_10 = bool(fot_svans_marg_10)
+    cfg.fyrbent_rygg_stod = bool(fyrbent_rygg_stod)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
@@ -214,7 +216,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             k_jid2 = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "kake_pitch")
             if k_jid2 >= 0 and float(m.jnt_range[k_jid2, 0]) < -1e-4:
                 self._kake_stangd_rad = float(m.jnt_range[k_jid2, 0])
-            q_ff_np = pp.berakna_q_grav_ff(m, d.qpos)
+            q_ff_np = pp.berakna_q_grav_ff(m, d.qpos, fyrbent_rygg_stod=bool(self._ar_fyrbent and getattr(config, "fyrbent_rygg_stod", False)))
             self._q_grav_ff_np = q_ff_np
             self._q_grav_ff = jp.array(q_ff_np, dtype=jp.float32)
             default_ctrl = np.clip(self._orig_pose + q_ff_np, m.actuator_ctrlrange[:, 0], m.actuator_ctrlrange[:, 1])

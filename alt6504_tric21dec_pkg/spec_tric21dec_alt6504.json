@@ -1,0 +1,13 @@
+{
+  "Triceratops_horridus": {
+    "ar_fyrbent": true,
+    "nu": 44,
+    "sim_dt": 0.002,
+    "v_min": 0.4,
+    "v_max": 2.0,
+    "v_ref": 1.06,
+    "v_rask": 1.8,
+    "cmd_v_norm": 1.5,
+    "knuff_eval_dv": 0.6
+  }
+}

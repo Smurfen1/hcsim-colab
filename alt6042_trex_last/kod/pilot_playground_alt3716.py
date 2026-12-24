@@ -450,8 +450,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         self._orig_pose = d0.qpos[7:].copy()
         self._orig_pose_jp = jp.array(self._orig_pose, dtype=jp.float32)
 
-        # Alt 4255: Motoroberoende statiskt gravitationsstöd (tau_grav / kp, exakt lika i MuJoCo, Rapier och Hektar)
-        q_ff_np = berakna_q_grav_ff(self._mj_model, d0.qpos)
+        # Alt 4255 + Alt 6504: Statiskt gravitationsstöd (valfritt 4-fots ryggstöd för fyrfotingar via --fyrbent-rygg-stod)
+        _fyr_rygg_st = bool(self._ar_fyrbent and getattr(config, "fyrbent_rygg_stod", False))
+        q_ff_np = berakna_q_grav_ff(self._mj_model, d0.qpos, fyrbent_rygg_stod=_fyr_rygg_st)
         self._q_grav_ff_np = q_ff_np
         self._q_grav_ff = jp.array(q_ff_np, dtype=jp.float32)
         # Alt 6085 (Varelser 06:54 Borealosuchus-käke): tillåt käkmotorn att dra förbi jnt_range[0] med q_grav_ff

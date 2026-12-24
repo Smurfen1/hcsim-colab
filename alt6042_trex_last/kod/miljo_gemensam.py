@@ -16,7 +16,7 @@ ALPHA_LP = 0.45  # Alt 3627: Lågpassfilter på styrningen vid 50 Hz (tar bort s
 GRAV_FF_MAX_RAD = 0.45  # Alt 4255: max statiskt gravitationsstöd per överkroppsled (rad)
 
 
-def berakna_q_grav_ff(m, q0):
+def berakna_q_grav_ff(m, q0, fyrbent_rygg_stod: bool = False):
     """Alt 4255 (Rorelser): Motoroberoende statisk gravitationskompensation (identisk i MuJoCo, Rapier och Hektar).
 
     Beräknas en gång i neutral stående pose q0 enbart ur stel kroppsstatik (underträdets tyngd):
@@ -65,6 +65,26 @@ def berakna_q_grav_ff(m, q0):
         kp = float(m.actuator_gainprm[i, 0])
         if kp > 1.0:
             q_ff[i] = float(np.clip(tau / kp, -GRAV_FF_MAX_RAD, GRAV_FF_MAX_RAD))
+    # Alt 6504 (Astra 6.3 Alt 6501 §3.5): för fyrfotingar bär frambenen upp framkroppen mot marken.
+    # Under --fyrbent-rygg-stod beräknas ryggpitchledernas statiska förspänning ur verklig 4-fotsjämvikt i MuJoCo
+    # (1 000 steg med fötter i golvnivå, act=0) i stället för fritt hängande 2-bents underträd!
+    if fyrbent_rygg_stod:
+        d_eq = mujoco.MjData(m)
+        d_eq.qpos[:] = np.asarray(q0, dtype=np.float64)
+        d_eq.qvel[:] = 0.0
+        d_eq.ctrl[:] = d_eq.qpos[7:]
+        mujoco.mj_forward(m, d_eq)
+        for _ in range(1000):
+            mujoco.mj_step(m, d_eq)
+        for i in range(m.nu):
+            nm = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or ""
+            if nm.startswith("act_rygg_") and nm.endswith("_pitch"):
+                kp = float(m.actuator_gainprm[i, 0])
+                if kp > 1.0:
+                    jid = int(m.actuator_trnid[i, 0])
+                    lim_lo, lim_hi = float(m.jnt_range[jid, 0]), float(m.jnt_range[jid, 1])
+                    q_eq_ff = -float(d_eq.qfrc_actuator[6 + i]) / kp
+                    q_ff[i] = float(np.clip(q_eq_ff, max(-GRAV_FF_MAX_RAD, 0.5 * lim_lo), min(GRAV_FF_MAX_RAD, 0.5 * lim_hi)))
     return q_ff.astype(np.float32)
 
 
