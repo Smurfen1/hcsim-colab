@@ -1331,7 +1331,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 )
                 net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4 - r_rak_4
                 pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
-                # Alt 6504 (Astra P2): frekvenskostnad för p90-överskridanden efter logaddexp (rak gång)
+                # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
                 _gf_w4 = float(getattr(self._config, "glid_frekv_w", 0.0))
                 if _gf_w4 > 0.0:
                     _gk_w4 = float(getattr(self._config, "glid_kant_w", 0.0))
@@ -1339,7 +1339,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     _kant_gf4 = C_kon & (~state.info["last_contact"])
                     _p_gf4 = C_kon.astype(jp.float32) * _e_gf4 * (1.0 + _gk_w4 * _kant_gf4.astype(jp.float32))
                     _rak_gf4 = ((jp.abs(cmd[2]) < 0.01) & (cmd[0] > 0.10)).astype(jp.float32)
-                    pos_sum = pos_sum - _gf_w4 * _rak_gf4 * jp.max(_p_gf4)
+                    pos_sum = jp.maximum(0.5, pos_sum - _gf_w4 * _rak_gf4 * jp.max(_p_gf4))
                 rew_dict["tracking_lin_vel"] = move_gate * rv_ny
                 rew_dict["feet_slip"] = move_gate * rs_ny - r_slip_cost
                 rew_dict["feet_sink"] = move_gate * rz_ny - r_sink_cost
@@ -1413,7 +1413,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     net_2 = pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn
                     # Alt 6058 (Astra 6.3): mjukt golv 5*logaddexp(0, net/5) så gradienten aldrig släcks vid noll!
                     pos_sum = 5.0 * jp.logaddexp(0.0, net_2 / 5.0)
-                    # Alt 6504 (Astra P2): frekvenskostnad för p90-överskridanden efter logaddexp (rak gång)
+                    # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
                     _gf_w2 = float(getattr(self._config, "glid_frekv_w", 0.0))
                     if _gf_w2 > 0.0:
                         _gk_w2 = float(getattr(self._config, "glid_kant_w", 0.0))
@@ -1421,7 +1421,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         _kant_gf2 = C_kon_2 & (~state.info["last_contact"])
                         _p_gf2 = C_kon_2.astype(jp.float32) * _e_gf2 * (1.0 + _gk_w2 * _kant_gf2.astype(jp.float32))
                         _rak_gf2 = ((jp.abs(cmd[2]) < 0.01) & (cmd[0] > 0.10)).astype(jp.float32)
-                        pos_sum = pos_sum - _gf_w2 * _rak_gf2 * jp.max(_p_gf2)
+                        pos_sum = jp.maximum(0.5, pos_sum - _gf_w2 * _rak_gf2 * jp.max(_p_gf2))
                 else:
                     pos_sum = jp.maximum(
                         0.0,
