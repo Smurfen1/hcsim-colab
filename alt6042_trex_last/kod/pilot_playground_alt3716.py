@@ -1241,7 +1241,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 # Alt 5414: skärpt icke-mättad fotglidsbroms (både snitt + värsta glidande fot, brant ned till 0,03 m/s!)
                 slip_err = jp.maximum(0.0, foot_v_xy - 0.03) * C_kon.astype(jp.float32)
                 slip_huber = jp.where(slip_err <= 0.08, 0.5 * jp.square(slip_err) / 0.08, slip_err - 0.04)
-                r_slip_cost = (
+                _slip_m4 = float(getattr(self._config, "feet_slip_mult", 1.0))
+                _jnt_m4 = float(getattr(self._config, "jnt_lim_mult", 1.0))
+                r_slip_cost = _slip_m4 * (
                     32.0 * jp.sum(slip_huber) / jp.maximum(n_kon, 1.0)
                     + 20.0 * jp.max(slip_huber)
                 ) * move_gate
@@ -1250,7 +1252,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 jnt_marg = 0.04 * jnt_span
                 over_lo = jp.maximum(0.0, (self._jnt_lo + jnt_marg) - data.qpos[7:])
                 over_hi = jp.maximum(0.0, data.qpos[7:] - (self._jnt_hi - jnt_marg))
-                r_jnt_lim_cost = 10.0 * jp.sum(jp.square((over_lo + over_hi) / jnt_marg))
+                r_jnt_lim_cost = (10.0 * _jnt_m4) * jp.sum(jp.square((over_lo + over_hi) / jnt_marg))
                 # Alt 5612 (Rorelser): Täpp till framfotslyfts-kryphålet (upptäckt i Alt 5578 där Edmontosaurus
                 # skummade framfötterna 2-4 cm över golvet med 13 % stöd för att slippa r_slip_cost):
                 # 1) Mjukt golv på värsta fotens stödandel (min_stod_ema) grindar både fart- och glidbelöning.
@@ -1312,7 +1314,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     # att börja hoppa vid steg 60-100 % i Alt 6218) + starkare flygfasbroms (25->45)!
                     kant_2 = C_kon_2 & (~state.info["last_contact"])
                     overskott_2 = jp.maximum(foot_v_xy - 0.10, 0.0)
-                    r_slip_cost_2 = (
+                    _slip_m2 = float(getattr(self._config, "feet_slip_mult", 1.0))
+                    _jnt_m2 = float(getattr(self._config, "jnt_lim_mult", 1.0))
+                    r_slip_cost_2 = _slip_m2 * (
                         30.0 * jp.sum(slip_hub_2) / jp.maximum(n_kon_2, 1.0)
                         + 19.0 * jp.max(slip_hub_2)
                         + 12.0 * jp.max(jp.maximum(foot_v_xy - 0.14, 0.0) * C_kon_2.astype(jp.float32))
@@ -1326,7 +1330,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     jnt_marg_2 = 0.05 * jnt_span_2
                     over_lo_2 = jp.maximum(0.0, (self._jnt_lo + jnt_marg_2) - data.qpos[7:]) * self._jnt_lim_mask
                     over_hi_2 = jp.maximum(0.0, data.qpos[7:] - (self._jnt_hi - jnt_marg_2)) * self._jnt_lim_mask
-                    r_jnt_lim_2 = 12.0 * jp.sum(jp.square((over_lo_2 + over_hi_2) / jnt_marg_2))
+                    r_jnt_lim_2 = (12.0 * _jnt_m2) * jp.sum(jp.square((over_lo_2 + over_hi_2) / jnt_marg_2))
                     r_flight_cost_2 = 45.0 * r_flight * move_gate
                     is_straight_2 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
                     # Alt 6291 (Astra Omg3 §5.4): omättad mjuk girkostnad (undviker -104,5-mättningen vid 11° i Alt 6278a!)

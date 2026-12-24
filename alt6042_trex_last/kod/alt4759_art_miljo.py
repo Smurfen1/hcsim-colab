@@ -50,6 +50,7 @@ def make_alt4759_art_config(
     solref_kontakt_t: float = 0.0,
     zfix_v2: bool = False,
     feet_slip_mult: float = 1.0,
+    jnt_lim_mult: float = 1.0,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -81,6 +82,8 @@ def make_alt4759_art_config(
     cfg.p01_alla_arter = bool(p01_alla_arter)
     cfg.solref_kontakt_t = float(solref_kontakt_t)
     cfg.zfix_v2 = bool(zfix_v2)
+    cfg.feet_slip_mult = float(feet_slip_mult)
+    cfg.jnt_lim_mult = float(jnt_lim_mult)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
