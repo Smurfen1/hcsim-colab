@@ -51,6 +51,11 @@ def make_alt4759_art_config(
     zfix_v2: bool = False,
     feet_slip_mult: float = 1.0,
     jnt_lim_mult: float = 1.0,
+    glid_frekv_w: float = 0.0,
+    glid_kant_w: float = 0.0,
+    arm_skarp: bool = False,
+    fyrbent_rak_w: float = 0.0,
+    fot_svans_marg_10: bool = False,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -84,6 +89,11 @@ def make_alt4759_art_config(
     cfg.zfix_v2 = bool(zfix_v2)
     cfg.feet_slip_mult = float(feet_slip_mult)
     cfg.jnt_lim_mult = float(jnt_lim_mult)
+    cfg.glid_frekv_w = float(glid_frekv_w)
+    cfg.glid_kant_w = float(glid_kant_w)
+    cfg.arm_skarp = bool(arm_skarp)
+    cfg.fyrbent_rak_w = float(fyrbent_rak_w)
+    cfg.fot_svans_marg_10 = bool(fot_svans_marg_10)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True

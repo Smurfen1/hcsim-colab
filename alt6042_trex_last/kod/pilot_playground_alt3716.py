@@ -478,10 +478,37 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         )
         self._default_pose = jp.array(default_ctrl, dtype=jp.float32)
 
-        # K1 Fix #2: Referens-förlaga + förberäknade RSI-starttillstånd (q_ref, dq_ref, markfri root_z)
+        self._lowers = jp.array(self._mj_model.actuator_ctrlrange[:, 0], dtype=jp.float32)
+        self._uppers = jp.array(self._mj_model.actuator_ctrlrange[:, 1], dtype=jp.float32)
+        jnt_ids_lim = [int(self._mj_model.actuator_trnid[i, 0]) for i in range(self._mj_model.nu)]
+        _jnt_lo_np = np.array([self._mj_model.jnt_range[j, 0] for j in jnt_ids_lim], dtype=np.float32)
+        _jnt_hi_np = np.array([self._mj_model.jnt_range[j, 1] for j in jnt_ids_lim], dtype=np.float32)
+        self._jnt_lo = jp.array(_jnt_lo_np, dtype=jp.float32)
+        self._jnt_hi = jp.array(_jnt_hi_np, dtype=jp.float32)
+
+        # K1 Fix #2 + Alt 6501/6504 (Astra P0): Referens-förlaga med strikt namnmappnings- och ledgränsspärr!
         if anvand_ref_residual and ref_ga_path and os.path.isfile(ref_ga_path):
             _rz = np.load(ref_ga_path, allow_pickle=False)
             _q_np = _rz["q_ref"].astype(np.float32)
+            assert _q_np.ndim == 2 and _q_np.shape[1] == len(act_namn), (
+                f"STOPP ref_ga kolumnfel i {ref_ga_path}: q_ref={_q_np.shape}, förväntade nu={len(act_namn)}"
+            )
+            if "act_namn" in _rz:
+                _ref_namn = [str(x) for x in _rz["act_namn"]]
+                assert _ref_namn == act_namn, (
+                    f"STOPP ref_ga ledordning matchar inte XML i {ref_ga_path}: "
+                    f"första skillnad vid index {next((i for i, (a, b) in enumerate(zip(_ref_namn, act_namn)) if a != b), -1)}"
+                )
+            _bad_lo = _q_np < (_jnt_lo_np[None, :] - 1e-4)
+            _bad_hi = _q_np > (_jnt_hi_np[None, :] + 1e-4)
+            if bool(np.any(_bad_lo) or np.any(_bad_hi)):
+                _bad = _bad_lo | _bad_hi
+                _f0, _j0 = np.argwhere(_bad)[0]
+                raise ValueError(
+                    f"STOPP ref_ga utanför jnt_range i {ref_ga_path}: {int(np.sum(_bad))} ogiltiga värden; "
+                    f"första: fas={int(_f0)}, led={act_namn[int(_j0)]} ({float(_q_np[_f0, _j0]):.4f} rad, "
+                    f"tillåtet [{float(_jnt_lo_np[_j0]):.4f}, {float(_jnt_hi_np[_j0]):.4f}])"
+                )
             _n_ref = int(_q_np.shape[0])
             _v_ref = float(_rz["v_ref"])
             _cykel_s = float(_rz["cykel_s"])
@@ -515,11 +542,14 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             self._z_start_ref_tab = None
             self._har_ref = False
 
-        self._lowers = jp.array(self._mj_model.actuator_ctrlrange[:, 0], dtype=jp.float32)
-        self._uppers = jp.array(self._mj_model.actuator_ctrlrange[:, 1], dtype=jp.float32)
-        jnt_ids_lim = [int(self._mj_model.actuator_trnid[i, 0]) for i in range(self._mj_model.nu)]
-        self._jnt_lo = jp.array([self._mj_model.jnt_range[j, 0] for j in jnt_ids_lim], dtype=jp.float32)
-        self._jnt_hi = jp.array([self._mj_model.jnt_range[j, 1] for j in jnt_ids_lim], dtype=jp.float32)
+        # Alt 6504 (Astra P1): förebyggande 10 % mjuk träningsmarginal för observerade fotroll- och svansrotleder
+        self._jnt_marg_extra = jp.array(
+            [
+                0.10 if ((n.startswith("act_bak_fot_") and n.endswith("_roll")) or n == "act_svans_rot_pitch") else 0.0
+                for n in act_namn
+            ],
+            dtype=jp.float32,
+        )
 
         # Alt 4855 (Astras P0.3): ledvis begränsad residual-skala mot varje leds eget rörelseomfång
         # så t.ex. fot-roll (±5°) och höft-roll (±10°) aldrig mättas vid |act|=0,18..0,36!
@@ -1112,10 +1142,13 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         if self._arm_act_ids is not None:
             e_arm = data.qpos[7:][self._arm_act_ids] - q_pose_mal[self._arm_act_ids]
             da_arm = (act - state.info["last_act"])[self._arm_act_ids]
+            _arm_sk = bool(getattr(self._config, "arm_skarp", False))
+            _arm_max_w = 240.0 if _arm_sk else 120.0
+            _arm_max_th = 0.08727 if _arm_sk else 0.10472
             c_arm_lugn = lugn_arm * (
                 90.0 * jp.mean(jp.square(e_arm))
                 + 6.0 * jp.mean(jp.square(da_arm))
-                + 120.0 * jp.square(jp.maximum(0.0, jp.max(jp.abs(e_arm)) - 0.10472))
+                + _arm_max_w * jp.square(jp.maximum(0.0, jp.max(jp.abs(e_arm)) - _arm_max_th))
             )
         else:
             c_arm_lugn = jp.zeros(())
@@ -1208,6 +1241,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             r_p_bal = 6.0 * jp.exp(-r_orient / 0.06) * jp.exp(-r_head / 0.04) * move_gate
             r_p_stab = 4.0 * jp.exp(-(r_ang_xy / 0.40 + r_lin_z / 0.25 + r_tau * 0.05)) * move_gate
             r_p_mjuk = 2.0 * jp.exp(-r_rate / 0.15) * move_gate
+            def _B(x):
+                x2 = jp.square(x)
+                return x2 / (1.0 + x2)
             # Koefficientsumma: 84,0 (Alt 5119 / Astra §10.3 för fyrfotingar, oförändrad för tvåbenta T. rex!)
             if ar_alt5095:
                 # Alt 5298 (Rorelser): Astra §10.3 + Alt 5227 bevisad icke-mättad Huber+linjär fotglidskostnad,
@@ -1247,9 +1283,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     32.0 * jp.sum(slip_huber) / jp.maximum(n_kon, 1.0)
                     + 20.0 * jp.max(slip_huber)
                 ) * move_gate
-                # Mjuk ledgränsbroms (4 % marginal innanför jnt_range — gav 0,00 % ledövertramp i Alt 5298!)
+                # Mjuk ledgränsbroms (4 % marginal innanför jnt_range; Alt 6504 P1: valfritt 10 % på bak_fot_*_roll & svans_rot_pitch)
                 jnt_span = jp.maximum(0.08, self._jnt_hi - self._jnt_lo)
-                jnt_marg = 0.04 * jnt_span
+                if bool(getattr(self._config, "fot_svans_marg_10", False)):
+                    jnt_marg = jp.where(self._jnt_marg_extra > 0.0, self._jnt_marg_extra, 0.04) * jnt_span
+                else:
+                    jnt_marg = 0.04 * jnt_span
                 over_lo = jp.maximum(0.0, (self._jnt_lo + jnt_marg) - data.qpos[7:])
                 over_hi = jp.maximum(0.0, data.qpos[7:] - (self._jnt_hi - jnt_marg))
                 r_jnt_lim_cost = (10.0 * _jnt_m4) * jp.sum(jp.square((over_lo + over_hi) / jnt_marg))
@@ -1271,6 +1310,13 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 r_v_brist_4 = want_move_4 * 45.0 * jp.square(
                     jp.maximum(0.0, 0.90 * jp.abs(cmd[0]) - vbar) / jp.maximum(0.25, jp.abs(cmd[0]))
                 )
+                # Alt 6504 (Astra P3): riktad rakgångskostnad mot sidofart och kroppsroll för stora fyrfotingar
+                _fyr_rak_w = float(getattr(self._config, "fyrbent_rak_w", 0.0))
+                if _fyr_rak_w > 0.0:
+                    _is_str_4 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
+                    r_rak_4 = _is_str_4 * _fyr_rak_w * (_B(linvel[1] / 0.20) + _B(grav[1] / 0.05236)) * move_gate
+                else:
+                    r_rak_4 = 0.0
                 pos_sum_raw = (
                     move_gate * (stod_port * (rv_ny + rs_ny) + rz_ny)
                     + 1.45 * r_p_yaw
@@ -1282,8 +1328,17 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     + 0.35 * r_p_stab
                     + 0.60 * r_p_mjuk
                 )
-                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4
+                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4 - r_rak_4
                 pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
+                # Alt 6504 (Astra P2): frekvenskostnad för p90-överskridanden efter logaddexp (rak gång)
+                _gf_w4 = float(getattr(self._config, "glid_frekv_w", 0.0))
+                if _gf_w4 > 0.0:
+                    _gk_w4 = float(getattr(self._config, "glid_kant_w", 0.0))
+                    _e_gf4 = jp.clip((foot_v_xy - 0.09) / 0.06, 0.0, 1.0)
+                    _kant_gf4 = C_kon & (~state.info["last_contact"])
+                    _p_gf4 = C_kon.astype(jp.float32) * _e_gf4 * (1.0 + _gk_w4 * _kant_gf4.astype(jp.float32))
+                    _rak_gf4 = ((jp.abs(cmd[2]) < 0.01) & (cmd[0] > 0.10)).astype(jp.float32)
+                    pos_sum = pos_sum - _gf_w4 * _rak_gf4 * jp.max(_p_gf4)
                 rew_dict["tracking_lin_vel"] = move_gate * rv_ny
                 rew_dict["feet_slip"] = move_gate * rs_ny - r_slip_cost
                 rew_dict["feet_sink"] = move_gate * rz_ny - r_sink_cost
@@ -1291,9 +1346,6 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 if ar_tvabent_glid:
                     # Alt 5888 (Astra 6.3): omättade mjuka kurs-/pitch-/fartkostnader (B(x)=x^2/(1+x^2)) så girgradienten
                     # inte slocknar vid 2,36° och rovdinosaurierna håller målfarten utan att sakta in!
-                    def _B(x):
-                        x2 = jp.square(x)
-                        return x2 / (1.0 + x2)
                     v0_3 = jp.maximum(0.5, jp.abs(cmd[0]))
                     dv_3 = (vbar - cmd[0]) / v0_3
                     r_vel_tight_2 = (30.0 / (1.0 + jp.square(dv_3 / 0.14))) * move_gate
@@ -1327,7 +1379,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     sink_m_2 = jp.maximum(0.0, -foot_z - 0.002)
                     r_sink_cost_2 = 1300.0 * (jp.mean(sink_m_2) + jp.max(sink_m_2)) * move_gate
                     jnt_span_2 = jp.maximum(0.08, self._jnt_hi - self._jnt_lo)
-                    jnt_marg_2 = 0.05 * jnt_span_2
+                    if bool(getattr(self._config, "fot_svans_marg_10", False)):
+                        jnt_marg_2 = jp.where(self._jnt_marg_extra > 0.0, self._jnt_marg_extra, 0.05) * jnt_span_2
+                    else:
+                        jnt_marg_2 = 0.05 * jnt_span_2
                     over_lo_2 = jp.maximum(0.0, (self._jnt_lo + jnt_marg_2) - data.qpos[7:]) * self._jnt_lim_mask
                     over_hi_2 = jp.maximum(0.0, data.qpos[7:] - (self._jnt_hi - jnt_marg_2)) * self._jnt_lim_mask
                     r_jnt_lim_2 = (12.0 * _jnt_m2) * jp.sum(jp.square((over_lo_2 + over_hi_2) / jnt_marg_2))
@@ -1357,6 +1412,15 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     net_2 = pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn
                     # Alt 6058 (Astra 6.3): mjukt golv 5*logaddexp(0, net/5) så gradienten aldrig släcks vid noll!
                     pos_sum = 5.0 * jp.logaddexp(0.0, net_2 / 5.0)
+                    # Alt 6504 (Astra P2): frekvenskostnad för p90-överskridanden efter logaddexp (rak gång)
+                    _gf_w2 = float(getattr(self._config, "glid_frekv_w", 0.0))
+                    if _gf_w2 > 0.0:
+                        _gk_w2 = float(getattr(self._config, "glid_kant_w", 0.0))
+                        _e_gf2 = jp.clip((foot_v_xy - 0.09) / 0.06, 0.0, 1.0)
+                        _kant_gf2 = C_kon_2 & (~state.info["last_contact"])
+                        _p_gf2 = C_kon_2.astype(jp.float32) * _e_gf2 * (1.0 + _gk_w2 * _kant_gf2.astype(jp.float32))
+                        _rak_gf2 = ((jp.abs(cmd[2]) < 0.01) & (cmd[0] > 0.10)).astype(jp.float32)
+                        pos_sum = pos_sum - _gf_w2 * _rak_gf2 * jp.max(_p_gf2)
                 else:
                     pos_sum = jp.maximum(
                         0.0,

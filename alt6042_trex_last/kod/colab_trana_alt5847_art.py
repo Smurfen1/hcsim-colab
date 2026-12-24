@@ -72,6 +72,11 @@ def main():
     zfix_v2 = False
     feet_slip_mult = 1.0
     jnt_lim_mult = 1.0
+    glid_frekv_w = 0.0
+    glid_kant_w = 0.0
+    arm_skarp = False
+    fyrbent_rak_w = 0.0
+    fot_svans_marg_10 = False
     snabb_cgrind = False
     ref_ga_override = None
     tag = "alt5847"
@@ -107,6 +112,11 @@ def main():
         elif a == "--zfix-v2": zfix_v2 = True
         elif a.startswith("--feet-slip-mult="): feet_slip_mult = float(a.split("=", 1)[1])
         elif a.startswith("--jnt-lim-mult="): jnt_lim_mult = float(a.split("=", 1)[1])
+        elif a.startswith("--glid-frekv-w="): glid_frekv_w = float(a.split("=", 1)[1])
+        elif a.startswith("--glid-kant-w="): glid_kant_w = float(a.split("=", 1)[1])
+        elif a == "--arm-skarp": arm_skarp = True
+        elif a.startswith("--fyrbent-rak-w="): fyrbent_rak_w = float(a.split("=", 1)[1])
+        elif a == "--fot-svans-marg-10": fot_svans_marg_10 = True
         elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
@@ -152,6 +162,7 @@ def main():
         yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
         p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult, jnt_lim_mult=jnt_lim_mult,
+        glid_frekv_w=glid_frekv_w, glid_kant_w=glid_kant_w, arm_skarp=arm_skarp, fyrbent_rak_w=fyrbent_rak_w, fot_svans_marg_10=fot_svans_marg_10,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -164,6 +175,7 @@ def main():
         yaw_lar_kp=yaw_lar_kp, yaw_lar_kd=yaw_lar_kd, yaw_lar_cos=yaw_lar_cos, hals_lyft_rad=hals_lyft_rad,
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
         p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult, jnt_lim_mult=jnt_lim_mult,
+        glid_frekv_w=glid_frekv_w, glid_kant_w=glid_kant_w, arm_skarp=arm_skarp, fyrbent_rak_w=fyrbent_rak_w, fot_svans_marg_10=fot_svans_marg_10,
     )
     if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:
@@ -339,29 +351,37 @@ def main():
         )
         p90_max_m = round(float(max((max(f["p90_m_s"]) for f in r_rak["fron"]), default=9.9)), 4)
         ov_max_m = round(float(max((f["grind11"]["matt"].get("led_overtramp_pct", 99.0) for f in r_rak["fron"]), default=99.0)), 4)
+        # Alt 6504 (Astra P4): strikt fullgodkännandevillkor inkl. samtliga 5 knuffar + p90_max + noll ledövertramp
+        gron_allt = bool(
+            kombi == 10
+            and int(r_knuff["klara_allt"]) == 5
+            and p90_max_m <= p90_g
+            and ov_max_m == 0.0
+        )
         utfall[etikett] = {
             "rak": r_rak, "knuff": r_knuff, "p90_snitt": p90_m, "p90_max": p90_max_m,
             "led_overtramp_max_pct": ov_max_m, "v_snitt": v_snitt_m,
             "arm_max_grad": arm_m, "huv_snitt_pct": huv_m, "kake_max_grad": kake_m,
-            "klara_allt": r_rak["klara_allt"], "kombi_godkanda": kombi,
+            "klara_allt": r_rak["klara_allt"], "kombi_godkanda": kombi, "gron": gron_allt,
         }
         print(
             f"  [{art} {etikett:7s}] rak20s={r_rak['klara_20s']}/10 allt={r_rak['klara_allt']}/10 "
             f"g11={r_rak['klara_grind11']}/10 kombi={kombi}/10 knuff={r_knuff['klara_20s']}/5(ok={r_knuff['klara_allt']}/5) "
-            f"v={v_snitt_m} p90={p90_m}(max={p90_max_m}) ovMax={ov_max_m}% huv={huv_m}% arm={arm_m}° kake={kake_m}°",
+            f"v={v_snitt_m} p90={p90_m}(max={p90_max_m}) ovMax={ov_max_m}% huv={huv_m}% arm={arm_m}° kake={kake_m}° gron={gron_allt}",
             flush=True,
         )
-    # Alt 6311 (Astra Omg5 P0): rangordna med kombi, klara_allt, överlevda 20s-prov, g11, godkända knuffar, lägst p90_max!
+    # Alt 6311 + Alt 6504 (Astra P4): rangordna fullgodkända först, sedan kombi, sedan godkända knuffar!
     c_kand = [(et, p) for et, p in kand_list if et in utfall and et != "ws0" and os.path.isfile(p)]
     if c_kand:
         def _c_score(item):
             u = utfall[item[0]]
             return (
+                int(u.get("gron", False)),
                 int(u["kombi_godkanda"]),
+                int(u["knuff"]["klara_allt"]),
                 int(u["klara_allt"]),
                 int(u["rak"]["klara_20s"]),
                 int(u["rak"]["klara_grind11"]),
-                int(u["knuff"]["klara_allt"]),
                 -float(u["p90_max"]),
             )
         b_et, b_pkl = max(c_kand, key=_c_score)
