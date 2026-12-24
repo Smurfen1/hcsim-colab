@@ -1,0 +1,30 @@
+{
+  "Torosaurus_latus": {
+    "v_min": 0.65,
+    "v_max": 2.2,
+    "v_ref": 1.15,
+    "v_rask": 1.8,
+    "cmd_v_norm": 1.65,
+    "ar_fyrbent": true,
+    "sim_dt": 0.002,
+    "cykel_s": 1.753,
+    "nu": 45,
+    "obs": 155,
+    "massa_kg": 8000.0,
+    "fysik_sha256": "5d243fe3c06c362956108cb6af04da3c4246e19c5cb1300ef349e7e0de8ec585"
+  },
+  "Edmontosaurus": {
+    "v_min": 0.75,
+    "v_max": 2.6,
+    "v_ref": 1.15,
+    "v_rask": 2.2,
+    "cmd_v_norm": 1.95,
+    "ar_fyrbent": true,
+    "sim_dt": 0.002,
+    "cykel_s": 1.986,
+    "nu": 45,
+    "obs": 155,
+    "massa_kg": 10562.3,
+    "fysik_sha256": "691fe2e3f6933c24b9585a48ecf01826a83e66e1a7817a27aefb1a22c546c156"
+  }
+}
