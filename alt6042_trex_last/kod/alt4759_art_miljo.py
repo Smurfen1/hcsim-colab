@@ -171,11 +171,14 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             x_hal = float(np.mean([d.site_xpos[i, 0] for i in ha_ids]))
             x_sp = float(np.mean([d.site_xpos[i, 0] for i in sp_ids]))
             fmid0 = 0.5 * (x_hal + x_sp)
-            if abs(cx - fmid0) > 0.025 * self._hoft_m or cx > x_sp - 0.02:
+            if ("com_off_hoft_kvot" in map_doc) or abs(cx - fmid0) > 0.025 * self._hoft_m or cx > x_sp - 0.02:
                 act_namn = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(m.nu)]
                 idx = {nm: i for i, nm in enumerate(act_namn)}
                 if all(k in idx for k in ("act_bak_lar_V_pitch", "act_bak_lar_H_pitch", "act_bak_fot_V_pitch", "act_bak_fot_H_pitch")):
                     best = (1e9, 0.0)
+                    com_off_kvot = float(map_doc["com_off_hoft_kvot"]) if "com_off_hoft_kvot" in map_doc else (
+                        0.10 if float(map_doc.get("massa_kg", 500.0)) >= 1000.0 else 0.02
+                    )
                     for th in np.linspace(-0.70, 0.70, 141):
                         d.qpos[:] = m.qpos0
                         d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
@@ -186,7 +189,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
                         d.qpos[7 + idx["act_bak_fot_H_pitch"]] = -th
                         mujoco.mj_forward(m, d)
                         fmid = 0.5 * (float(np.mean([d.site_xpos[i, 0] for i in sp_ids])) + float(np.mean([d.site_xpos[i, 0] for i in ha_ids])))
-                        com_off = +0.10 * self._hoft_m if float(map_doc.get("massa_kg", 500.0)) >= 1000.0 else +0.02 * self._hoft_m
+                        com_off = com_off_kvot * self._hoft_m
                         err = abs(fmid - (float(d.subtree_com[1, 0]) + com_off))
                         if err < best[0]:
                             best = (err, float(th))
