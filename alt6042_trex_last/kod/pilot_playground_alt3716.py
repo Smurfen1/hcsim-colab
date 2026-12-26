@@ -728,6 +728,14 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             self._huvud_pitch_ref = float(d_hp.xmat[self._huvud_body_id].reshape(3, 3)[2, 0])
         else:
             self._huvud_pitch_ref = 0.0
+        # Alt 6712 / Alt 6723: valfri 50 Hz kopplad hals-/huvud-PD-regulator + träning på fria avsiktliga blickar +-20°
+        self._alt6712_hals_stab = bool(getattr(config, "alt6712_hals_stab", False))
+        self._alt6712_blick_prob = float(getattr(config, "alt6712_blick_prob", 0.0))
+        if self._alt6712_hals_stab:
+            import alt6712_hals_regulator as _h6712
+            self._alt6712_meta = _h6712.bygg_hals_meta(self._mj_model)
+        else:
+            self._alt6712_meta = {"giltig": False}
 
     @property
     def xml_path(self) -> str:
@@ -910,6 +918,19 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             data = mjx.forward(self._mjx_model, data)
 
         foot_pos = 0.5 * (data.site_xpos[self._foot_site_ids] + data.site_xpos[self._foot_hal_ids])
+        rng, k_bp, k_bs, k_bm, k_bt = jax.random.split(rng, 5)
+        if self._alt6712_hals_stab and self._alt6712_meta.get("giltig", False):
+            _hm0 = data.xmat[self._alt6712_meta["huv_id"]].reshape(3, 3)
+            _hy0 = jp.arctan2(_hm0[1, 0], _hm0[0, 0])
+            _b_akt = jax.random.uniform(k_bp, ()) < jp.float32(self._alt6712_blick_prob)
+            _b_sgn = jp.where(jax.random.uniform(k_bs, ()) < 0.5, jp.float32(-1.0), jp.float32(1.0))
+            _b_mag = jax.random.uniform(k_bm, (), minval=0.18, maxval=0.38)
+            _b_amp = jp.where(_b_akt, _b_sgn * _b_mag, jp.float32(0.0))
+            _b_t0 = jax.random.uniform(k_bt, (), minval=2.0, maxval=10.0)
+        else:
+            _hy0 = jp.float32(0.0)
+            _b_amp = jp.float32(0.0)
+            _b_t0 = jp.float32(0.0)
         info = {
             "rng": rng,
             "step": jp.int32(0),
@@ -926,6 +947,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "prev_foot_xy": foot_pos[:, :2],
             "vbar": data.qvel[0],
             "knuff_kvar": jp.int32(0),
+            "prev_huv_yaw": _hy0,
+            "blick_amp": _b_amp,
+            "blick_t0": _b_t0,
         }
         metrics = {f"reward/{k}": jp.zeros(()) for k in self._config.reward_config.scales.keys()}
         obs = self._get_obs(data, info)
@@ -1022,9 +1046,35 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     state.info["step"].astype(jp.float32) * self.dt,
                     ramp=float(self._ankylo_6296_cfg["ramp"]), xp=jp,
                 )
+            if self._alt6712_hals_stab and self._alt6712_meta.get("giltig", False):
+                import alt6712_hals_regulator as _h6712
+                _t_now_h = state.info["step"].astype(jp.float32) * self.dt
+                _b_rel = _h6712.blick_puls(
+                    _t_now_h,
+                    state.info.get("blick_t0", jp.float32(0.0)),
+                    state.info.get("blick_amp", jp.float32(0.0)),
+                    dur=4.0, ramp=0.6, xp=jp,
+                )
+                raw_ctrl, _huv_yaw_ny = _h6712.korrigera(
+                    raw_ctrl,
+                    state.data.xmat[self._alt6712_meta["brost_id"]],
+                    state.data.xmat[self._alt6712_meta["huv_id"]],
+                    state.info.get("prev_huv_yaw", jp.float32(0.0)),
+                    target_yaw_pre,
+                    cmd[2],
+                    _b_rel,
+                    self.dt,
+                    self._lowers,
+                    self._uppers,
+                    self._alt6712_meta,
+                    xp=jp,
+                )
+            else:
+                _huv_yaw_ny = state.info.get("prev_huv_yaw", jp.float32(0.0))
             ctrl = jp.clip(raw_ctrl, self._lowers, self._uppers)
         else:
             q_pose_mal = q_base
+            _huv_yaw_ny = state.info.get("prev_huv_yaw", jp.float32(0.0))
             ctrl = jp.clip(q_base + self._q_grav_ff + act_filt * scale_eff, self._lowers, self._uppers)
         data = mjx_env.step(self._mjx_model, state.data, ctrl, self.n_substeps)
 
@@ -1471,6 +1521,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "last_contact": slip_contact,
             "prev_foot_xy": foot_xy,
             "vbar": jp.where(bytt_cmd, linvel[0], vbar),
+            "prev_huv_yaw": _huv_yaw_ny,
         })
         metrics_ny = dict(state.metrics)
         for k in rew_dict:

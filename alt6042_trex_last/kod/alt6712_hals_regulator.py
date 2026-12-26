@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Gemensam 50 Hz kopplad hals-/huvud-PD-regulator med fördelad korrigering över halskedjan (Alt 6712 / Alt 6723).
+
+Arbetar identiskt i JAX/Warp (xp=jax.numpy), CPU C-MuJoCo-utvärdering (xp=numpy) och fristående
+filmprov: uppdaterar ställdonens målvinklar vid 50 Hz (hålls över 10 st 500 Hz MuJoCo-delsteg)
+fördelat 40 % / 35 % / 25 % över hals_bas_yaw, hals_topp_yaw och huvud_yaw samt mild roll-dämpning
+55 % / 45 % över hals_bas_roll och hals_topp_roll, med noll direkt ingrepp på rygglederna.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+
+def wrap_ang(a, xp):
+    return xp.arctan2(xp.sin(a), xp.cos(a))
+
+
+def blick_puls(t_s, t0, amp, dur=4.0, ramp=0.6, xp=np):
+    """Mjuk kosinusrampad ihållande avsiktlig blick (flera steg på konstant mål mellan ramperna)."""
+    dt_in = t_s - t0
+    u_up = xp.clip(dt_in / ramp, 0.0, 1.0)
+    u_dn = xp.clip((dur - dt_in) / ramp, 0.0, 1.0)
+    env_up = 0.5 * (1.0 - xp.cos(xp.pi * u_up))
+    env_dn = 0.5 * (1.0 - xp.cos(xp.pi * u_dn))
+    aktiv = (dt_in > 0.0) & (dt_in < dur)
+    return xp.where(aktiv, amp * env_up * env_dn, xp.float32(0.0) if xp is not np else 0.0)
+
+
+def bygg_hals_meta(mj_model) -> dict:
+    """Hämtar exakta kropps- och ställdonsindex för 50 Hz hals-/huvudregulatorn."""
+    import mujoco
+    act_namn = [mujoco.mj_id2name(mj_model, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(mj_model.nu)]
+    idx = {nm: i for i, nm in enumerate(act_namn)}
+    brost_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "rygg_fram")
+    if brost_id < 0:
+        brost_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "rygg2")
+    if brost_id < 0:
+        brost_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "rygg_mitt")
+    huv_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "huvud")
+    yaw_keys = ("act_hals_bas_yaw", "act_hals_topp_yaw", "act_huvud_yaw")
+    roll_keys = ("act_hals_topp_roll", "act_huvud_roll")
+    giltig = (brost_id >= 0 and huv_id >= 0 and all(k in idx for k in yaw_keys) and all(k in idx for k in roll_keys))
+    return {
+        "giltig": bool(giltig),
+        "brost_id": int(brost_id),
+        "huv_id": int(huv_id),
+        "yaw_ids": tuple(int(idx[k]) for k in yaw_keys) if giltig else (),
+        "roll_ids": tuple(int(idx[k]) for k in roll_keys) if giltig else (),
+        "yaw_w": (0.40, 0.35, 0.25),
+        "roll_w": (0.55, 0.45),
+    }
+
+
+def korrigera(
+    raw_ctrl,
+    xmat_brost,
+    xmat_huv,
+    prev_huv_yaw,
+    target_yaw,
+    wz_mal,
+    blick_rel,
+    dt_ctrl,
+    lowers,
+    uppers,
+    meta: dict,
+    xp=np,
+    kp_yaw: float = 0.65,
+    kd_yaw: float = 0.22,
+    ff_brost: float = 1.00,
+    blend_yaw: float = 0.92,
+    kp_roll: float = 0.55,
+    blend_roll: float = 0.65,
+):
+    """Tillämpar 50 Hz kopplad hals-/huvud-PD över halskedjan utan ryggingrepp. Returnerar (ctrl_ny, yaw_huv)."""
+    if not meta.get("giltig", False):
+        return raw_ctrl, prev_huv_yaw
+
+    bm = xmat_brost.reshape(3, 3)
+    hm = xmat_huv.reshape(3, 3)
+    yaw_brost = xp.arctan2(bm[1, 0], bm[0, 0])
+    yaw_huv = xp.arctan2(hm[1, 0], hm[0, 0])
+    roll_huv = xp.arctan2(hm[2, 1], hm[2, 2])
+    omega_huv_z = wrap_ang(yaw_huv - prev_huv_yaw, xp) / dt_ctrl
+
+    theta_huv_mal = target_yaw + 0.35 * wz_mal + blick_rel
+    d_brost = wrap_ang(theta_huv_mal - yaw_brost, xp)
+    e_huv = wrap_ang(theta_huv_mal - yaw_huv, xp)
+    d_yaw_tot = xp.clip(ff_brost * d_brost + kp_yaw * e_huv + kd_yaw * (wz_mal - omega_huv_z), -0.90, 0.90)
+    d_roll_tot = xp.clip(-kp_roll * roll_huv, -0.35, 0.35)
+
+    out = raw_ctrl.copy() if xp is np else raw_ctrl
+    for j_id, w in zip(meta["yaw_ids"], meta["yaw_w"]):
+        q_mal = xp.clip(w * d_yaw_tot, lowers[j_id], uppers[j_id])
+        val = xp.clip(blend_yaw * q_mal + (1.0 - blend_yaw) * out[j_id], lowers[j_id], uppers[j_id])
+        if xp is np:
+            out[j_id] = float(val)
+        else:
+            out = out.at[j_id].set(val)
+    for j_id, w in zip(meta["roll_ids"], meta["roll_w"]):
+        q_mal = xp.clip(w * d_roll_tot, lowers[j_id], uppers[j_id])
+        val = xp.clip(blend_roll * q_mal + (1.0 - blend_roll) * out[j_id], lowers[j_id], uppers[j_id])
+        if xp is np:
+            out[j_id] = float(val)
+        else:
+            out = out.at[j_id].set(val)
+    return out, yaw_huv

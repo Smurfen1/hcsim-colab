@@ -1,0 +1,17 @@
+{
+  "Triceratops_horridus": {
+    "ar_fyrbent": true,
+    "nu": 48,
+    "sim_dt": 0.002,
+    "v_min": 0.4,
+    "v_max": 2.0,
+    "v_ref": 1.06,
+    "v_rask": 1.8,
+    "cmd_v_norm": 1.5,
+    "knuff_eval_dv": 0.6,
+    "v3l_glb_sha256": "da6ce377bbd2f94a874030d73980888bfb5cec1d53f752d4097cfb37fe7518b5",
+    "v3l_spec_sha256": "77eeecf3e313db5a890551e4f38733b7e146cfd02a5ddee11bbfd5431cc9df38",
+    "alt": "Alt 6723",
+    "cykel_s": 1.38
+  }
+}

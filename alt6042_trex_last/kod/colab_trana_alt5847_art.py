@@ -78,6 +78,8 @@ def main():
     fyrbent_rak_w = 0.0
     fot_svans_marg_10 = False
     fyrbent_rygg_stod = False
+    alt6712_hals_stab = False
+    alt6712_blick_prob = 0.0
     snabb_cgrind = False
     ref_ga_override = None
     tag = "alt5847"
@@ -119,6 +121,8 @@ def main():
         elif a.startswith("--fyrbent-rak-w="): fyrbent_rak_w = float(a.split("=", 1)[1])
         elif a == "--fot-svans-marg-10": fot_svans_marg_10 = True
         elif a == "--fyrbent-rygg-stod": fyrbent_rygg_stod = True
+        elif a == "--alt6712-hals-stab": alt6712_hals_stab = True
+        elif a.startswith("--alt6712-blick-prob="): alt6712_blick_prob = float(a.split("=", 1)[1])
         elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
@@ -165,6 +169,7 @@ def main():
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
         p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult, jnt_lim_mult=jnt_lim_mult,
         glid_frekv_w=glid_frekv_w, glid_kant_w=glid_kant_w, arm_skarp=arm_skarp, fyrbent_rak_w=fyrbent_rak_w, fot_svans_marg_10=fot_svans_marg_10, fyrbent_rygg_stod=fyrbent_rygg_stod,
+        alt6712_hals_stab=alt6712_hals_stab, alt6712_blick_prob=alt6712_blick_prob,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -178,6 +183,7 @@ def main():
         ankylo_alt6296_motor=ankylo_alt6296_motor, bevara_xml_forcerange=bevara_xml_forcerange,
         p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult, jnt_lim_mult=jnt_lim_mult,
         glid_frekv_w=glid_frekv_w, glid_kant_w=glid_kant_w, arm_skarp=arm_skarp, fyrbent_rak_w=fyrbent_rak_w, fot_svans_marg_10=fot_svans_marg_10, fyrbent_rygg_stod=fyrbent_rygg_stod,
+        alt6712_hals_stab=alt6712_hals_stab, alt6712_blick_prob=0.0,
     )
     if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:

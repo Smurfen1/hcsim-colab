@@ -285,6 +285,12 @@ def kor_utvardering_p0ef(
         kake_idx_c = int(env._p0a_idx.get("kake", -1)) if env._anvand_p0a_styrning else -1
         arm_hist_c = []
         kake_hist_c = []
+        _h6712_aktiv_c = bool(getattr(env, "_alt6712_hals_stab", False) and getattr(env, "_alt6712_meta", {}).get("giltig", False))
+        _prev_huv_yaw_c = 0.0
+        if _h6712_aktiv_c:
+            import alt6712_hals_regulator as _h6712_c
+            _hm0_c = d.xmat[env._alt6712_meta["huv_id"]].reshape(3, 3)
+            _prev_huv_yaw_c = float(math.atan2(float(_hm0_c[1, 0]), float(_hm0_c[0, 0])))
 
         for s in range(n_steg):
             knuff_nu_c = False
@@ -353,6 +359,21 @@ def kor_utvardering_p0ef(
                     ctrl_oklippt = _m6296.korrigera(
                         ctrl_oklippt, fas_01, idx, env._ankylo_6296_cfg["coef"],
                         float(d.time), ramp=float(env._ankylo_6296_cfg["ramp"]), xp=np,
+                    )
+                if _h6712_aktiv_c:
+                    ctrl_oklippt, _prev_huv_yaw_c = _h6712_c.korrigera(
+                        ctrl_oklippt,
+                        d.xmat[env._alt6712_meta["brost_id"]],
+                        d.xmat[env._alt6712_meta["huv_id"]],
+                        _prev_huv_yaw_c,
+                        target_yaw,
+                        wz_mal,
+                        0.0,
+                        float(env.dt),
+                        lowers,
+                        uppers,
+                        env._alt6712_meta,
+                        xp=np,
                     )
             else:
                 ctrl_oklippt = q_base + grav_ff + act_filt * scale_c
