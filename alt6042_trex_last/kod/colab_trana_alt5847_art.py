@@ -78,8 +78,12 @@ def main():
     fyrbent_rak_w = 0.0
     fot_svans_marg_10 = False
     fyrbent_rygg_stod = False
-    alt6712_hals_stab = False
-    alt6712_blick_prob = 0.0
+    # Håkans fasta krav 2026-12-27: lugnt synfält, balansreflex i halsen och lugn ryggradsmall PÅ som standard i all ny träning!
+    alt6712_hals_stab = True
+    alt6712_blick_prob = 0.25
+    huvud_blick_stab_w = 6.0
+    lugn_rygg_ref_max_rad = 0.006
+    fyrbent_hoft_hojd_w = 0.0
     snabb_cgrind = False
     ref_ga_override = None
     tag = "alt5847"
@@ -122,7 +126,11 @@ def main():
         elif a == "--fot-svans-marg-10": fot_svans_marg_10 = True
         elif a == "--fyrbent-rygg-stod": fyrbent_rygg_stod = True
         elif a == "--alt6712-hals-stab": alt6712_hals_stab = True
+        elif a == "--ingen-hals-stab": alt6712_hals_stab = False
         elif a.startswith("--alt6712-blick-prob="): alt6712_blick_prob = float(a.split("=", 1)[1])
+        elif a.startswith("--huvud-blick-w="): huvud_blick_stab_w = float(a.split("=", 1)[1])
+        elif a.startswith("--lugn-rygg-max-rad="): lugn_rygg_ref_max_rad = float(a.split("=", 1)[1])
+        elif a.startswith("--fyrbent-hoft-hojd-w="): fyrbent_hoft_hojd_w = float(a.split("=", 1)[1])
         elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
@@ -170,6 +178,8 @@ def main():
         p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult, jnt_lim_mult=jnt_lim_mult,
         glid_frekv_w=glid_frekv_w, glid_kant_w=glid_kant_w, arm_skarp=arm_skarp, fyrbent_rak_w=fyrbent_rak_w, fot_svans_marg_10=fot_svans_marg_10, fyrbent_rygg_stod=fyrbent_rygg_stod,
         alt6712_hals_stab=alt6712_hals_stab, alt6712_blick_prob=alt6712_blick_prob,
+        fyrbent_hoft_hojd_w=fyrbent_hoft_hojd_w,
+        huvud_blick_stab_w=huvud_blick_stab_w, lugn_rygg_ref_max_rad=lugn_rygg_ref_max_rad,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -184,6 +194,8 @@ def main():
         p01_alla_arter=p01_alla_arter, solref_kontakt_t=solref_kontakt_t, zfix_v2=zfix_v2, feet_slip_mult=feet_slip_mult, jnt_lim_mult=jnt_lim_mult,
         glid_frekv_w=glid_frekv_w, glid_kant_w=glid_kant_w, arm_skarp=arm_skarp, fyrbent_rak_w=fyrbent_rak_w, fot_svans_marg_10=fot_svans_marg_10, fyrbent_rygg_stod=fyrbent_rygg_stod,
         alt6712_hals_stab=alt6712_hals_stab, alt6712_blick_prob=0.0,
+        fyrbent_hoft_hojd_w=fyrbent_hoft_hojd_w,
+        huvud_blick_stab_w=huvud_blick_stab_w, lugn_rygg_ref_max_rad=lugn_rygg_ref_max_rad,
     )
     if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:

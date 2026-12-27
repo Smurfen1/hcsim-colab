@@ -510,6 +510,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     f"första: fas={int(_f0)}, led={act_namn[int(_j0)]} ({float(_q_np[_f0, _j0]):.4f} rad, "
                     f"tillåtet [{float(_jnt_lo_np[_j0]):.4f}, {float(_jnt_hi_np[_j0]):.4f}])"
                 )
+            # Håkans krav 2026-12-27: håll rygg- och halssidovridning i gångmallen lugn så träningen aldrig lär ut huvudsvaj
+            _lugn_rygg_max = float(getattr(config, "lugn_rygg_ref_max_rad", 0.0))
+            if _lugn_rygg_max > 0.0:
+                for _ji, _nm in enumerate(act_namn):
+                    if _nm.endswith("_yaw") and any(_nm.startswith(p) for p in ("act_rygg", "act_hals", "act_huvud")):
+                        _col = _q_np[:, _ji]
+                        _mu = float(np.mean(_col))
+                        _amp = float(np.max(np.abs(_col - _mu)))
+                        if _amp > _lugn_rygg_max:
+                            _q_np[:, _ji] = _mu + (_col - _mu) * (_lugn_rygg_max / _amp)
             _n_ref = int(_q_np.shape[0])
             _v_ref = float(_rz["v_ref"])
             _cykel_s = float(_rz["cykel_s"])
@@ -728,7 +738,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             self._huvud_pitch_ref = float(d_hp.xmat[self._huvud_body_id].reshape(3, 3)[2, 0])
         else:
             self._huvud_pitch_ref = 0.0
-        # Alt 6712 / Alt 6723: valfri 50 Hz kopplad hals-/huvud-PD-regulator + träning på fria avsiktliga blickar +-20°
+        # Håkans krav 2026-12-27: lugnt synfält i träningen (belöning för stilla världsblick + fria avsiktliga blickar)
+        self._huvud_blick_stab_w = float(getattr(config, "huvud_blick_stab_w", 0.0))
+        # Alt 6712 / Alt 6723: 50 Hz kopplad hals-/huvud-PD-regulator + träning på fria avsiktliga blickar +-20°
         self._alt6712_hals_stab = bool(getattr(config, "alt6712_hals_stab", False))
         self._alt6712_blick_prob = float(getattr(config, "alt6712_blick_prob", 0.0))
         if self._alt6712_hals_stab:
@@ -919,8 +931,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
 
         foot_pos = 0.5 * (data.site_xpos[self._foot_site_ids] + data.site_xpos[self._foot_hal_ids])
         rng, k_bp, k_bs, k_bm, k_bt = jax.random.split(rng, 5)
-        if self._alt6712_hals_stab and self._alt6712_meta.get("giltig", False):
-            _hm0 = data.xmat[self._alt6712_meta["huv_id"]].reshape(3, 3)
+        if (self._alt6712_hals_stab and self._alt6712_meta.get("giltig", False)) or (self._huvud_blick_stab_w > 0.0 and self._huvud_body_id >= 0):
+            _hid_r = self._alt6712_meta["huv_id"] if self._alt6712_meta.get("giltig", False) else self._huvud_body_id
+            _hm0 = data.xmat[_hid_r].reshape(3, 3)
             _hy0 = jp.arctan2(_hm0[1, 0], _hm0[0, 0])
             _b_akt = jax.random.uniform(k_bp, ()) < jp.float32(self._alt6712_blick_prob)
             _b_sgn = jp.where(jax.random.uniform(k_bs, ()) < 0.5, jp.float32(-1.0), jp.float32(1.0))
@@ -1046,6 +1059,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     state.info["step"].astype(jp.float32) * self.dt,
                     ramp=float(self._ankylo_6296_cfg["ramp"]), xp=jp,
                 )
+            _b_rel = jp.float32(0.0)
             if self._alt6712_hals_stab and self._alt6712_meta.get("giltig", False):
                 import alt6712_hals_regulator as _h6712
                 _t_now_h = state.info["step"].astype(jp.float32) * self.dt
@@ -1070,10 +1084,23 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     xp=jp,
                 )
             else:
-                _huv_yaw_ny = state.info.get("prev_huv_yaw", jp.float32(0.0))
+                if self._huvud_blick_stab_w > 0.0 and self._huvud_body_id >= 0:
+                    import alt6712_hals_regulator as _h6712
+                    _t_now_h = state.info["step"].astype(jp.float32) * self.dt
+                    _b_rel = _h6712.blick_puls(
+                        _t_now_h,
+                        state.info.get("blick_t0", jp.float32(0.0)),
+                        state.info.get("blick_amp", jp.float32(0.0)),
+                        dur=4.0, ramp=0.6, xp=jp,
+                    )
+                    _hm_pre = state.data.xmat[self._huvud_body_id].reshape(3, 3)
+                    _huv_yaw_ny = jp.arctan2(_hm_pre[1, 0], _hm_pre[0, 0])
+                else:
+                    _huv_yaw_ny = state.info.get("prev_huv_yaw", jp.float32(0.0))
             ctrl = jp.clip(raw_ctrl, self._lowers, self._uppers)
         else:
             q_pose_mal = q_base
+            _b_rel = jp.float32(0.0)
             _huv_yaw_ny = state.info.get("prev_huv_yaw", jp.float32(0.0))
             ctrl = jp.clip(q_base + self._q_grav_ff + act_filt * scale_eff, self._lowers, self._uppers)
         data = mjx_env.step(self._mjx_model, state.data, ctrl, self.n_substeps)
@@ -1295,6 +1322,36 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             def _B(x):
                 x2 = jp.square(x)
                 return x2 / (1.0 + x2)
+            # Håkans krav 2026-12-27: tydlig synfälts- och blickstabilitet direkt i belöningen (både fyrbenta & tvåbenta)
+            if self._huvud_blick_stab_w > 0.0 and self._huvud_body_id >= 0:
+                _hm_p = data.xmat[self._huvud_body_id].reshape(3, 3)
+                _hy_p = jp.arctan2(_hm_p[1, 0], _hm_p[0, 0])
+                _hr_p = jp.arctan2(_hm_p[2, 1], _hm_p[2, 2])
+                _dh_y = jp.arctan2(jp.sin(_hy_p - _huv_yaw_ny), jp.cos(_hy_p - _huv_yaw_ny))
+                _hw_z = _dh_y / self.dt
+                _hmal = target_yaw_step + 0.35 * cmd[2] + _b_rel
+                _eh_y = jp.arctan2(jp.sin(_hy_p - _hmal), jp.cos(_hy_p - _hmal))
+                r_p_blick = (
+                    self._huvud_blick_stab_w
+                    * jp.exp(
+                        -jp.square(_eh_y / 0.08)
+                        - jp.square((_hw_z - cmd[2]) / 0.45)
+                        - jp.square(_hr_p / 0.10)
+                    )
+                    * move_gate
+                )
+                r_blick_cost = (
+                    (0.85 * self._huvud_blick_stab_w)
+                    * (
+                        _B(_eh_y / 0.08727)
+                        + 0.50 * _B((_hw_z - cmd[2]) / 0.50)
+                        + 0.35 * _B(_hr_p / 0.10)
+                    )
+                    * move_gate
+                )
+            else:
+                r_p_blick = 0.0
+                r_blick_cost = 0.0
             # Koefficientsumma: 84,0 (Alt 5119 / Astra §10.3 för fyrfotingar, oförändrad för tvåbenta T. rex!)
             if ar_alt5095:
                 # Alt 5298 (Rorelser): Astra §10.3 + Alt 5227 bevisad icke-mättad Huber+linjär fotglidskostnad,
@@ -1368,6 +1425,19 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     r_rak_4 = _is_str_4 * _fyr_rak_w * (_B(linvel[1] / 0.20) + _B(grav[1] / 0.05236)) * move_gate
                 else:
                     r_rak_4 = 0.0
+                # Alt 6730 (Håkans fynd 2026-12-26): återinför höfthöjdsbelöning + hukbroms i fyrbenta net_4
+                # (r_height saknades helt i positiv_exp_beloning, vilket fick Triceratops att sjunka 26 cm
+                # under gång: 1,64 m -> 1,40 m med ständigt +28° böjda bakknän). Valbar via fyrbent_hoft_hojd_w.
+                _hoft_w4 = float(getattr(self._config, "fyrbent_hoft_hojd_w", 0.0))
+                if _hoft_w4 > 0.0:
+                    r_p_hoft_4 = _hoft_w4 * jp.exp(-r_height / 0.008) * move_gate
+                    _huk_brist = jp.maximum(
+                        0.0, (0.96 * hoft_z_mal - data.xpos[self._backen_id, 2]) / max(0.2, self._hoft_m)
+                    )
+                    r_huk_cost_4 = (2.5 * _hoft_w4) * _huk_brist * move_gate
+                else:
+                    r_p_hoft_4 = 0.0
+                    r_huk_cost_4 = 0.0
                 pos_sum_raw = (
                     move_gate * (stod_port * (rv_ny + rs_ny) + rz_ny)
                     + 1.45 * r_p_yaw
@@ -1378,8 +1448,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     + 0.75 * r_p_bal
                     + 0.35 * r_p_stab
                     + 0.60 * r_p_mjuk
+                    + r_p_hoft_4
+                    + r_p_blick
                 )
-                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4 - r_rak_4
+                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4 - r_rak_4 - r_huk_cost_4 - r_blick_cost
                 pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
                 # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
                 _gf_w4 = float(getattr(self._config, "glid_frekv_w", 0.0))
@@ -1403,7 +1475,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     r_vel_cost_2 = 42.0 * jp.maximum(0.0, jp.abs(dv_3) - 0.07) * move_gate
                     pos_sum_base = (
                         r_vel_tight_2 + r_p_yaw + r_p_slip + r_p_sink + r_p_stod
-                        + r_p_sym + r_p_phase + r_p_pose + r_p_bal + r_p_stab + r_p_mjuk
+                        + r_p_sym + r_p_phase + r_p_pose + r_p_bal + r_p_stab + r_p_mjuk + r_p_blick
                     )
                     C_kon_2 = foot_z <= kontakt_golv_2
                     n_kon_2 = jp.sum(C_kon_2.astype(jp.float32))
@@ -1460,7 +1532,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     if self._ar_trex_head_pitch:
                         huv_pitch_now = data.xmat[self._huvud_body_id].reshape(3, 3)[2, 0]
                         r_pitch_2 = r_pitch_2 + 8.0 * _B((huv_pitch_now - self._huvud_pitch_ref) / 0.12) * move_gate
-                    net_2 = pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn
+                    net_2 = pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn - r_blick_cost
                     # Alt 6058 (Astra 6.3): mjukt golv 5*logaddexp(0, net/5) så gradienten aldrig släcks vid noll!
                     pos_sum = 5.0 * jp.logaddexp(0.0, net_2 / 5.0)
                     # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp

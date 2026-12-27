@@ -27,27 +27,43 @@ def blick_puls(t_s, t0, amp, dur=4.0, ramp=0.6, xp=np):
 
 
 def bygg_hals_meta(mj_model) -> dict:
-    """Hämtar exakta kropps- och ställdonsindex för 50 Hz hals-/huvudregulatorn."""
+    """Hämtar exakta kropps- och ställdonsindex för 50 Hz hals-/huvudregulatorn (alla arter: 1–4 hals-/huvudleder)."""
     import mujoco
     act_namn = [mujoco.mj_id2name(mj_model, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or "" for i in range(mj_model.nu)]
     idx = {nm: i for i, nm in enumerate(act_namn)}
-    brost_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "rygg_fram")
-    if brost_id < 0:
-        brost_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "rygg2")
-    if brost_id < 0:
-        brost_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "rygg_mitt")
+    brost_id = -1
+    for bnm in ("rygg_fram", "rygg2", "rygg_mitt", "rygg1", "rygg_bak", "backen"):
+        bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, bnm)
+        if bid >= 0:
+            brost_id = bid
+            break
     huv_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, "huvud")
-    yaw_keys = ("act_hals_bas_yaw", "act_hals_topp_yaw", "act_huvud_yaw")
-    roll_keys = ("act_hals_topp_roll", "act_huvud_roll")
-    giltig = (brost_id >= 0 and huv_id >= 0 and all(k in idx for k in yaw_keys) and all(k in idx for k in roll_keys))
+
+    yaw_cands = [
+        ("act_hals_bas_yaw", 0.40),
+        ("act_hals_mitt_yaw", 0.35),
+        ("act_hals_topp_yaw", 0.35),
+        ("act_huvud_yaw", 0.25),
+    ]
+    roll_cands = [
+        ("act_hals_bas_roll", 0.45),
+        ("act_hals_mitt_roll", 0.45),
+        ("act_hals_topp_roll", 0.55),
+        ("act_huvud_roll", 0.45),
+    ]
+    yaw_hits = [(int(idx[k]), w) for k, w in yaw_cands if k in idx]
+    roll_hits = [(int(idx[k]), w) for k, w in roll_cands if k in idx]
+    yaw_sum = sum(w for _, w in yaw_hits)
+    roll_sum = sum(w for _, w in roll_hits)
+    giltig = (brost_id >= 0 and huv_id >= 0 and len(yaw_hits) >= 1)
     return {
         "giltig": bool(giltig),
         "brost_id": int(brost_id),
         "huv_id": int(huv_id),
-        "yaw_ids": tuple(int(idx[k]) for k in yaw_keys) if giltig else (),
-        "roll_ids": tuple(int(idx[k]) for k in roll_keys) if giltig else (),
-        "yaw_w": (0.40, 0.35, 0.25),
-        "roll_w": (0.55, 0.45),
+        "yaw_ids": tuple(i for i, _ in yaw_hits) if giltig else (),
+        "roll_ids": tuple(i for i, _ in roll_hits) if (giltig and roll_hits) else (),
+        "yaw_w": tuple(w / yaw_sum for _, w in yaw_hits) if (giltig and yaw_sum > 0.0) else (),
+        "roll_w": tuple(w / roll_sum for _, w in roll_hits) if (giltig and roll_sum > 0.0) else (),
     }
 
 
