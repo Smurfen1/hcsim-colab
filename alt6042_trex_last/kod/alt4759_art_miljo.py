@@ -62,6 +62,10 @@ def make_alt4759_art_config(
     fyrbent_hoft_hojd_w: float = 0.0,
     huvud_blick_stab_w: float = 0.0,
     lugn_rygg_ref_max_rad: float = 0.0,
+    alt6838_tramp_w: float = 14.0,
+    alt6838_stilla_w: float = 6.0,
+    alt6842_sving_w: float = 4.0,
+    alt6842_hoft_ryck_w: float = 8.0,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -106,6 +110,10 @@ def make_alt4759_art_config(
     cfg.fyrbent_hoft_hojd_w = float(fyrbent_hoft_hojd_w)
     cfg.huvud_blick_stab_w = float(huvud_blick_stab_w)
     cfg.lugn_rygg_ref_max_rad = float(lugn_rygg_ref_max_rad)
+    cfg.alt6838_tramp_w = float(alt6838_tramp_w)
+    cfg.alt6838_stilla_w = float(alt6838_stilla_w)
+    cfg.alt6842_sving_w = float(alt6842_sving_w)
+    cfg.alt6842_hoft_ryck_w = float(alt6842_hoft_ryck_w)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
