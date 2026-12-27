@@ -1495,7 +1495,51 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 _gr_dz_4 = max(0.012, 0.050 * (self._hoft_m / 2.2))
                 r_hryck_4 = _w_hryck_4 * jp.maximum(0.0, (_dz_ned_4 - _gr_dz_4) / _gr_dz_4)
 
-                net_4 = pos_sum_raw + r_stilla_4 - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4 - r_rak_4 - r_huk_cost_4 - r_blick_cost - r_tramp_4 - r_sving_4 - r_hryck_4
+                # Alt 6867 (Håkans beslut 2026-12-27): trygg elefant-/noshörningsgång för tunga fyrbenta
+                # (0,0 % 1-fotsstöd, >= 3-fotsstöd i start/låg fart, rak bål utan roll/gung, mjuka nedslag < 1,6 BW, ren svingfrigång)
+                _w_enfot_6867 = float(getattr(self._config, "alt6867_enfot_w", 0.0))
+                _w_trefot_6867 = float(getattr(self._config, "alt6867_trefot_w", 0.0))
+                _w_roll_6867 = float(getattr(self._config, "alt6867_roll_w", 0.0))
+                _w_duns_6867 = float(getattr(self._config, "alt6867_duns_w", 0.0))
+                _w_frigang_6867 = float(getattr(self._config, "alt6867_frigang_w", 0.0))
+                r_enfot_6867 = _w_enfot_6867 * (n_kon <= 1.5).astype(jp.float32) if _w_enfot_6867 > 0.0 else 0.0
+                if _w_trefot_6867 > 0.0:
+                    _lag_fart_6867 = (jp.abs(cmd[0]) < 0.85).astype(jp.float32)
+                    r_trefot_6867 = _w_trefot_6867 * (n_kon < 2.5).astype(jp.float32) * (0.35 + 0.65 * _lag_fart_6867)
+                else:
+                    r_trefot_6867 = 0.0
+                if _w_roll_6867 > 0.0:
+                    r_roll_6867 = _w_roll_6867 * (
+                        jp.square(jp.maximum(0.0, jp.abs(grav[1]) - 0.020) / 0.025)
+                        + 0.45 * jp.square(data.qvel[3] / 0.25)
+                        + 0.35 * jp.square(data.qvel[2] / 0.20)
+                    )
+                else:
+                    r_roll_6867 = 0.0
+                if _w_duns_6867 > 0.0:
+                    r_duns_6867 = _w_duns_6867 * jp.sum(
+                        _ny_plant_4.astype(jp.float32)
+                        * jp.maximum(0.0, jp.abs(data.qvel[2]) + 0.35 * foot_v_xy - 0.18)
+                    )
+                else:
+                    r_duns_6867 = 0.0
+                if _w_frigang_6867 > 0.0:
+                    _mal_frigang_6867 = max(0.035, 0.032 * self._hoft_m)
+                    r_frigang_6867 = _w_frigang_6867 * move_gate * jp.sum(
+                        (~C_kon).astype(jp.float32)
+                        * (foot_v_xy > 0.20).astype(jp.float32)
+                        * jp.maximum(0.0, (_mal_frigang_6867 - foot_z) / _mal_frigang_6867)
+                    )
+                else:
+                    r_frigang_6867 = 0.0
+
+                net_4 = (
+                    pos_sum_raw + r_stilla_4
+                    - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost
+                    - r_flight_cost_4 - r_v_brist_4 - r_rak_4 - r_huk_cost_4 - r_blick_cost
+                    - r_tramp_4 - r_sving_4 - r_hryck_4
+                    - r_enfot_6867 - r_trefot_6867 - r_roll_6867 - r_duns_6867 - r_frigang_6867
+                )
                 pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
                 # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
                 _gf_w4 = float(getattr(self._config, "glid_frekv_w", 0.0))

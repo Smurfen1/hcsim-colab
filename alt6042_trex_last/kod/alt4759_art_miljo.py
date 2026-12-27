@@ -66,6 +66,11 @@ def make_alt4759_art_config(
     alt6838_stilla_w: float = 6.0,
     alt6842_sving_w: float = 4.0,
     alt6842_hoft_ryck_w: float = 8.0,
+    alt6867_enfot_w: float = 0.0,
+    alt6867_trefot_w: float = 0.0,
+    alt6867_roll_w: float = 0.0,
+    alt6867_duns_w: float = 0.0,
+    alt6867_frigang_w: float = 0.0,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -114,6 +119,11 @@ def make_alt4759_art_config(
     cfg.alt6838_stilla_w = float(alt6838_stilla_w)
     cfg.alt6842_sving_w = float(alt6842_sving_w)
     cfg.alt6842_hoft_ryck_w = float(alt6842_hoft_ryck_w)
+    cfg.alt6867_enfot_w = float(alt6867_enfot_w)
+    cfg.alt6867_trefot_w = float(alt6867_trefot_w)
+    cfg.alt6867_roll_w = float(alt6867_roll_w)
+    cfg.alt6867_duns_w = float(alt6867_duns_w)
+    cfg.alt6867_frigang_w = float(alt6867_frigang_w)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True

@@ -89,6 +89,12 @@ def main():
     alt6838_stilla_w = 6.0
     alt6842_sving_w = 4.0
     alt6842_hoft_ryck_w = 8.0
+    # Håkans beslut Alt 6867 (2026-12-27): trygg elefant-/noshörningsgång för tunga fyrbenta (>= 500 kg, valbart överridbar)
+    alt6867_enfot_w = None
+    alt6867_trefot_w = None
+    alt6867_roll_w = None
+    alt6867_duns_w = None
+    alt6867_frigang_w = None
     glb_forprov = None
     snabb_cgrind = False
     ref_ga_override = None
@@ -141,6 +147,11 @@ def main():
         elif a.startswith("--alt6838-stilla-w="): alt6838_stilla_w = float(a.split("=", 1)[1])
         elif a.startswith("--alt6842-sving-w="): alt6842_sving_w = float(a.split("=", 1)[1])
         elif a.startswith("--alt6842-hoft-ryck-w="): alt6842_hoft_ryck_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6867-enfot-w="): alt6867_enfot_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6867-trefot-w="): alt6867_trefot_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6867-roll-w="): alt6867_roll_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6867-duns-w="): alt6867_duns_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6867-frigang-w="): alt6867_frigang_w = float(a.split("=", 1)[1])
         elif a.startswith("--glb-forprov="): glb_forprov = a.split("=", 1)[1]
         elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
@@ -172,6 +183,12 @@ def main():
     map_doc = json.loads(Path(map_path).read_text(encoding="utf-8"))
     map_doc["xml"] = xml_path
     hoft_m = float(map_doc["hoft_m"])
+    _tung_fyr = bool(ar_fyrbent and float(map_doc["massa_kg"]) >= 500.0)
+    if alt6867_enfot_w is None: alt6867_enfot_w = 45.0 if _tung_fyr else 0.0
+    if alt6867_trefot_w is None: alt6867_trefot_w = 18.0 if _tung_fyr else 0.0
+    if alt6867_roll_w is None: alt6867_roll_w = 16.0 if _tung_fyr else 0.0
+    if alt6867_duns_w is None: alt6867_duns_w = 12.0 if _tung_fyr else 0.0
+    if alt6867_frigang_w is None: alt6867_frigang_w = 10.0 if _tung_fyr else 0.0
 
     print(f"=== {tag.upper()} (Rorelser): {art} | fyrbent={ar_fyrbent} | massa={map_doc['massa_kg']:.1f} kg | nu={sp['nu']} | sim_dt={sim_dt} | impl={mjx_impl} | glid={tvabent_glid_ledbroms} | ws={bool(warmstart_path)} ===", flush=True)
     print(f"JAX devices: {jax.devices()} | mujoco={mujoco.__version__}", flush=True)
@@ -193,6 +210,8 @@ def main():
         huvud_blick_stab_w=huvud_blick_stab_w, lugn_rygg_ref_max_rad=lugn_rygg_ref_max_rad,
         alt6838_tramp_w=alt6838_tramp_w, alt6838_stilla_w=alt6838_stilla_w,
         alt6842_sving_w=alt6842_sving_w, alt6842_hoft_ryck_w=alt6842_hoft_ryck_w,
+        alt6867_enfot_w=alt6867_enfot_w, alt6867_trefot_w=alt6867_trefot_w,
+        alt6867_roll_w=alt6867_roll_w, alt6867_duns_w=alt6867_duns_w, alt6867_frigang_w=alt6867_frigang_w,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -211,6 +230,8 @@ def main():
         huvud_blick_stab_w=huvud_blick_stab_w, lugn_rygg_ref_max_rad=lugn_rygg_ref_max_rad,
         alt6838_tramp_w=alt6838_tramp_w, alt6838_stilla_w=alt6838_stilla_w,
         alt6842_sving_w=alt6842_sving_w, alt6842_hoft_ryck_w=alt6842_hoft_ryck_w,
+        alt6867_enfot_w=alt6867_enfot_w, alt6867_trefot_w=alt6867_trefot_w,
+        alt6867_roll_w=alt6867_roll_w, alt6867_duns_w=alt6867_duns_w, alt6867_frigang_w=alt6867_frigang_w,
     )
     if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:

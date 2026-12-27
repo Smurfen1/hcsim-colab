@@ -338,6 +338,7 @@ def forprov_modell_5s(
     glb_path: pathlib.Path | str,
     map_doc: dict[str, Any] | None = None,
     max_sula_avvik_mm: float = 35.0,
+    max_fot_ben_avvik_cm: float = 25.0,
 ) -> dict[str, Any]:
     """< 1 s binär kontroll av 3D-modellen FÖRE Colab-start (benkoppling, 0 oviktade hörn, fotsulehöjd)."""
     p = pathlib.Path(glb_path)
@@ -389,6 +390,7 @@ def forprov_modell_5s(
     if best_mesh is None:
         return {"sparr": "6_modellkoll_5s_alt6842", "godkand": False, "fel": f"STOPP Alt 6842 (#6): {p.name} saknar mesh"}
 
+    all_pos, all_j0, all_w0 = [], [], []
     for pr in best_mesh.get("primitives", []):
         attrs = pr.get("attributes", {})
         if "POSITION" not in attrs:
@@ -402,8 +404,47 @@ def forprov_modell_5s(
             w0 = _las_glb_accessor(g, bin_chunk, attrs["WEIGHTS_0"]).astype(np.float64)
             wsum = np.sum(w0, axis=1)
             oviktade_horn += int(np.sum(wsum < 1e-4))
+            if "JOINTS_0" in attrs:
+                all_pos.append(pos.astype(np.float64))
+                all_j0.append(_las_glb_accessor(g, bin_chunk, attrs["JOINTS_0"]).astype(np.int64))
+                all_w0.append(w0)
+
+    # 3) Skelett-mot-hud-passform (Alt 6857-grind): fotbenet måste ligga inuti hudens verkliga fotsula!
+    max_fot_ben_avvik_m = 0.0
+    varsta_fot_ben = ""
+    if all_pos and "inverseBindMatrices" in skins[0]:
+        P = np.concatenate(all_pos, axis=0)
+        J = np.concatenate(all_j0, axis=0)
+        W = np.concatenate(all_w0, axis=0)
+        j_list = [nodes[ji].get("name", "") for ji in skins[0].get("joints", [])]
+        ibms = _las_glb_accessor(g, bin_chunk, skins[0]["inverseBindMatrices"]).reshape(-1, 4, 4)
+        j_pos = {nm: np.linalg.inv(ibms[ji].T)[:3, 3] for ji, nm in enumerate(j_list)}
+        hojd_m = float(P[:, 1].max() - P[:, 1].min())
+        for fn in ("fram_fot_V", "fram_fot_H", "bak_fot_V", "bak_fot_H"):
+            if fn not in j_pos:
+                continue
+            sida = fn[-1]
+            pref = "fram_ta" if fn.startswith("fram") else "bak_ta"
+            rel = [i for i, n in enumerate(j_list) if n == fn or n == f"{fn}_spets" or (n.startswith(pref) and f"_{sida}_" in n)]
+            if not rel:
+                continue
+            wv = np.where(np.isin(J, rel), W, 0.0).sum(axis=1)
+            sel = (wv > 0.25) & (P[:, 1] < y_min_world + max(0.15, 0.08 * hojd_m))
+            if int(np.sum(sel)) < 5:
+                continue
+            cent_xz = P[sel][:, [0, 2]].mean(axis=0)
+            b0 = j_pos[fn][[0, 2]]
+            b1 = j_pos[f"{fn}_spets"][[0, 2]] if f"{fn}_spets" in j_pos else b0
+            ab = b1 - b0
+            denom = float(np.dot(ab, ab))
+            t = float(np.clip(float(np.dot(cent_xz - b0, ab)) / denom, 0.0, 1.0)) if denom > 1e-8 else 0.0
+            err = float(np.linalg.norm(cent_xz - (b0 + t * ab)))
+            if err > max_fot_ben_avvik_m:
+                max_fot_ben_avvik_m = err
+                varsta_fot_ben = fn
 
     sula_avvik_mm = abs(y_min_world) * 1000.0 if math.isfinite(y_min_world) else 9999.0
+    fot_ben_avvik_cm = max_fot_ben_avvik_m * 100.0
     fel_lista = []
     if saknade_karnben:
         fel_lista.append(f"saknar kärnben: {saknade_karnben}")
@@ -413,6 +454,11 @@ def forprov_modell_5s(
         fel_lista.append(f"{oviktade_horn}/{tot_horn} oviktade hörn")
     if sula_avvik_mm > max_sula_avvik_mm:
         fel_lista.append(f"fotsulehöjd avviker {sula_avvik_mm:.1f} mm från 0 (gräns {max_sula_avvik_mm:.1f} mm)")
+    if fot_ben_avvik_cm > max_fot_ben_avvik_cm:
+        fel_lista.append(
+            f"skelettben ligger utanför hudens fotsula: {varsta_fot_ben} avviker {fot_ben_avvik_cm:.1f} cm "
+            f"(gräns {max_fot_ben_avvik_cm:.1f} cm)"
+        )
 
     godkand = len(fel_lista) == 0
     res = {
@@ -424,6 +470,8 @@ def forprov_modell_5s(
         "tot_horn": tot_horn,
         "oviktade_horn": oviktade_horn,
         "sula_avvik_mm": round(sula_avvik_mm, 2),
+        "fot_ben_avvik_cm": round(fot_ben_avvik_cm, 1),
+        "varsta_fot_ben": varsta_fot_ben,
         "saknade_karnben": saknade_karnben,
     }
     if not godkand:
@@ -495,3 +543,88 @@ def validera_vikt_anpassad_xml(xml_path: pathlib.Path | str) -> dict[str, Any]:
     if not godkand:
         res["fel"] = f"STOPP Alt 6842 (#7 vikt-fysik {pathlib.Path(xml_path).name}): " + "; ".join(fel)
     return res
+
+
+# ============================================================================
+# 8. TRYGG ELEFANT-/NOSHÖRNINGSGÅNG FÖR TUNGA FYRBENTA (Alt 6867 — Håkan 2026-12-27)
+# ============================================================================
+def validera_trygg_fyrbent_gang_alt6867(
+    t_500: np.ndarray,
+    fz_bw_500: np.ndarray,
+    qpos_500: np.ndarray,
+    t_start_s: float = 1.5,
+    t_start_slut_s: float = 3.5,
+    t_gang_slut_s: float = 18.0,
+    max_enfot_pct: float = 0.0,
+    min_trefot_start_pct: float = 75.0,
+    max_fz_sum_bw: float = 1.65,
+    max_snuddar_50ms: int = 25,
+    max_roll_span_deg: float = 5.0,
+) -> dict[str, Any]:
+    """Hård slutspärr för tunga fyrbenta (Alt 6867): 0,0 % 1-fotsstöd, >= 3-fotsstöd i start,
+    mjuka nedslag <= 1,65 BW, minimala <50 ms marksnuddar och rak lugn bål utan sidokrängning.
+    """
+    t = np.asarray(t_500, dtype=np.float64)
+    fz = np.asarray(fz_bw_500, dtype=np.float64)
+    q = np.asarray(qpos_500[:, 3:7], dtype=np.float64)
+    assert fz.ndim == 2 and fz.shape[1] == 4, f"Förväntade 4 fötter i fz_bw_500, fick {fz.shape}"
+
+    n_stod = np.sum(fz > 0.02, axis=1)
+    m_start = (t >= t_start_s) & (t <= t_start_slut_s)
+    m_gang = (t >= t_start_s) & (t <= t_gang_slut_s)
+
+    en_eller_noll_pct = float(np.mean(n_stod[m_gang] <= 1) * 100.0) if np.any(m_gang) else 0.0
+    trefot_start_pct = float(np.mean(n_stod[m_start] >= 3) * 100.0) if np.any(m_start) else 100.0
+    max_fz_start = float(np.max(np.sum(fz[m_start], axis=1))) if np.any(m_start) else 0.0
+    max_fz_gang = float(np.max(np.sum(fz[m_gang], axis=1))) if np.any(m_gang) else 0.0
+
+    # Räkna korta <50 ms marksnuddar (dt ~ 2 ms -> <25 delsteg)
+    dt_med = float(np.median(np.diff(t))) if len(t) > 1 else 0.002
+    steg_50ms = max(2, int(round(0.050 / max(1e-5, dt_med))))
+    snuddar = 0
+    for fi in range(4):
+        c = fz[:, fi] > 0.01
+        i = 0
+        n_c = len(c)
+        while i < n_c:
+            if c[i]:
+                j = i
+                while j < n_c and c[j]:
+                    j += 1
+                if (j - i) < steg_50ms:
+                    snuddar += 1
+                i = j
+            else:
+                i += 1
+
+    w, x, y, z = q[:, 0], q[:, 1], q[:, 2], q[:, 3]
+    roll_deg = np.degrees(np.arctan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y)))
+    roll_span = float(np.ptp(roll_deg[m_gang])) if np.any(m_gang) else 0.0
+
+    fel = []
+    if en_eller_noll_pct > max_enfot_pct + 1e-6:
+        fel.append(f"1-/0-fotsstöd {en_eller_noll_pct:.2f} % (> {max_enfot_pct:.1f} %)")
+    if trefot_start_pct < min_trefot_start_pct:
+        fel.append(f">=3-fotsstöd i start bara {trefot_start_pct:.1f} % (< {min_trefot_start_pct:.1f} %)")
+    if max_fz_start > max_fz_sum_bw:
+        fel.append(f"hård start-nedslagstopp {max_fz_start:.2f} BW (> {max_fz_sum_bw:.2f} BW)")
+    if snuddar > max_snuddar_50ms:
+        fel.append(f"{snuddar} korta <50 ms marksnuddar (> {max_snuddar_50ms})")
+    if roll_span > max_roll_span_deg:
+        fel.append(f"bål-roll-spann {roll_span:.2f}° (> {max_roll_span_deg:.1f}°)")
+
+    godkand = len(fel) == 0
+    res = {
+        "sparr": "8_trygg_fyrbent_gang_alt6867",
+        "godkand": godkand,
+        "en_eller_noll_stod_pct": round(en_eller_noll_pct, 2),
+        "trefot_start_pct": round(trefot_start_pct, 1),
+        "max_fz_start_bw": round(max_fz_start, 3),
+        "max_fz_gang_bw": round(max_fz_gang, 3),
+        "marksnuddar_50ms": int(snuddar),
+        "bal_roll_span_deg": round(roll_span, 2),
+    }
+    if not godkand:
+        res["fel"] = "STOPP Alt 6867 (#8 trygg fyrbent gång): " + "; ".join(fel)
+    return res
+
