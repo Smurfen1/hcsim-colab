@@ -84,6 +84,12 @@ def main():
     huvud_blick_stab_w = 6.0
     lugn_rygg_ref_max_rad = 0.006
     fyrbent_hoft_hojd_w = 0.0
+    # Håkans beslut Alt 6838 + Alt 6842 (2026-12-27): tramp-spärr, stillastående, svingryck och höftsänkning PÅ som standard!
+    alt6838_tramp_w = 14.0
+    alt6838_stilla_w = 6.0
+    alt6842_sving_w = 4.0
+    alt6842_hoft_ryck_w = 8.0
+    glb_forprov = None
     snabb_cgrind = False
     ref_ga_override = None
     tag = "alt5847"
@@ -131,6 +137,11 @@ def main():
         elif a.startswith("--huvud-blick-w="): huvud_blick_stab_w = float(a.split("=", 1)[1])
         elif a.startswith("--lugn-rygg-max-rad="): lugn_rygg_ref_max_rad = float(a.split("=", 1)[1])
         elif a.startswith("--fyrbent-hoft-hojd-w="): fyrbent_hoft_hojd_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6838-tramp-w="): alt6838_tramp_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6838-stilla-w="): alt6838_stilla_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6842-sving-w="): alt6842_sving_w = float(a.split("=", 1)[1])
+        elif a.startswith("--alt6842-hoft-ryck-w="): alt6842_hoft_ryck_w = float(a.split("=", 1)[1])
+        elif a.startswith("--glb-forprov="): glb_forprov = a.split("=", 1)[1]
         elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
         elif a.startswith("--seed="): seed = int(a.split("=", 1)[1])
@@ -180,6 +191,8 @@ def main():
         alt6712_hals_stab=alt6712_hals_stab, alt6712_blick_prob=alt6712_blick_prob,
         fyrbent_hoft_hojd_w=fyrbent_hoft_hojd_w,
         huvud_blick_stab_w=huvud_blick_stab_w, lugn_rygg_ref_max_rad=lugn_rygg_ref_max_rad,
+        alt6838_tramp_w=alt6838_tramp_w, alt6838_stilla_w=alt6838_stilla_w,
+        alt6842_sving_w=alt6842_sving_w, alt6842_hoft_ryck_w=alt6842_hoft_ryck_w,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -196,6 +209,8 @@ def main():
         alt6712_hals_stab=alt6712_hals_stab, alt6712_blick_prob=0.0,
         fyrbent_hoft_hojd_w=fyrbent_hoft_hojd_w,
         huvud_blick_stab_w=huvud_blick_stab_w, lugn_rygg_ref_max_rad=lugn_rygg_ref_max_rad,
+        alt6838_tramp_w=alt6838_tramp_w, alt6838_stilla_w=alt6838_stilla_w,
+        alt6842_sving_w=alt6842_sving_w, alt6842_hoft_ryck_w=alt6842_hoft_ryck_w,
     )
     if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:
@@ -236,6 +251,16 @@ def main():
 
     ok_k1 = pp.k1_cpu_nollprov(env, f"{art}_Alt5847", sp["v_ref"])
     assert ok_k1, f"STOPP: K1 CPU-nollprov RÖD för {art}!"
+
+    # Alt 6842 (#6 + #7): automatisk vikt-fysik-audit + valfri 5-sekunders GLB-modellkoll FÖRE GPU-start
+    import alt6842_skyddsstandard as _s6842
+    _res_vikt = _s6842.validera_vikt_anpassad_xml(xml_path)
+    assert _res_vikt["godkand"], _res_vikt.get("fel", "STOPP Alt 6842 #7")
+    print(f"  [AUDIT Alt6842 #7 vikt-fysik] {art}: massa={_res_vikt['massa_kg']}kg dt={_res_vikt['sim_dt']} kp_med/mgh={_res_vikt['kp_med_per_mgh']} GRÖN", flush=True)
+    if glb_forprov:
+        _res_glb = _s6842.forprov_modell_5s(glb_forprov, map_doc)
+        assert _res_glb["godkand"], _res_glb.get("fel", "STOPP Alt 6842 #6")
+        print(f"  [AUDIT Alt6842 #6 5s-modell] {art}: ben={_res_glb['antal_ben']} oviktade={_res_glb['oviktade_horn']} sula={_res_glb['sula_avvik_mm']}mm GRÖN", flush=True)
 
     make_networks = functools.partial(
         b2.make_symmetric_ppo_networks,

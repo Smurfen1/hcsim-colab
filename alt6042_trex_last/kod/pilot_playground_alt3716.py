@@ -963,6 +963,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "foot_contact_ema": jp.full(self._n_feet, 0.65, dtype=jp.float32),
             "last_contact": jp.ones(self._n_feet, dtype=bool),
             "prev_foot_xy": foot_pos[:, :2],
+            "last_plant_xy": foot_pos[:, :2],
+            "prev_hoft_z": data.xpos[self._backen_id, 2],
             "vbar": data.qvel[0],
             "knuff_kvar": jp.int32(0),
             "prev_huv_yaw": _hy0,
@@ -1473,7 +1475,27 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     + r_p_hoft_4
                     + r_p_blick
                 )
-                net_4 = pos_sum_raw - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4 - r_rak_4 - r_huk_cost_4 - r_blick_cost
+                # Alt 6838 + Alt 6842 (Håkans fasta skyddsstandard): tramp på stället, stillastående, svingryck & höftsänkning
+                _ny_plant_4 = C_kon & (~state.info["last_contact"])
+                _min_stegl_4 = 0.35 if self._hoft_m >= 1.60 else max(0.06, min(0.35, 0.22 * self._hoft_m))
+                _d_steg_4 = jp.linalg.norm(foot_xy - state.info["last_plant_xy"], axis=-1)
+                _w_tramp_4 = float(getattr(self._config, "alt6838_tramp_w", 0.0))
+                _w_stilla_4 = float(getattr(self._config, "alt6838_stilla_w", 0.0))
+                _w_sving_4 = float(getattr(self._config, "alt6842_sving_w", 0.0))
+                _w_hryck_4 = float(getattr(self._config, "alt6842_hoft_ryck_w", 0.0))
+                r_tramp_4 = _w_tramp_4 * jp.sum(
+                    jp.maximum(0.0, (_min_stegl_4 - _d_steg_4) / _min_stegl_4) * _ny_plant_4.astype(jp.float32)
+                )
+                r_stilla_4 = _w_stilla_4 * (1.0 - move_gate) * (
+                    jp.mean(contact.astype(jp.float32)) - 1.5 * jp.sum(_ny_plant_4.astype(jp.float32))
+                )
+                _v_fot_max_4 = 10.0 * math.sqrt(max(0.15, self._hoft_m / 2.0))
+                r_sving_4 = _w_sving_4 * jp.sum(jp.maximum(0.0, foot_v_xy - _v_fot_max_4))
+                _dz_ned_4 = jp.maximum(0.0, state.info["prev_hoft_z"] - data.xpos[self._backen_id, 2])
+                _gr_dz_4 = max(0.012, 0.050 * (self._hoft_m / 2.2))
+                r_hryck_4 = _w_hryck_4 * jp.maximum(0.0, (_dz_ned_4 - _gr_dz_4) / _gr_dz_4)
+
+                net_4 = pos_sum_raw + r_stilla_4 - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost - r_flight_cost_4 - r_v_brist_4 - r_rak_4 - r_huk_cost_4 - r_blick_cost - r_tramp_4 - r_sving_4 - r_hryck_4
                 pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
                 # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
                 _gf_w4 = float(getattr(self._config, "glid_frekv_w", 0.0))
@@ -1554,7 +1576,27 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     if self._ar_trex_head_pitch:
                         huv_pitch_now = data.xmat[self._huvud_body_id].reshape(3, 3)[2, 0]
                         r_pitch_2 = r_pitch_2 + 8.0 * _B((huv_pitch_now - self._huvud_pitch_ref) / 0.12) * move_gate
-                    net_2 = pos_sum_base - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn - r_blick_cost
+                    # Alt 6838 + Alt 6842 (Håkans fasta skyddsstandard): tramp på stället, stillastående, svingryck & höftsänkning
+                    _ny_plant_2 = C_kon_2 & (~state.info["last_contact"])
+                    _min_stegl_2 = 0.35 if self._hoft_m >= 1.60 else max(0.06, min(0.35, 0.22 * self._hoft_m))
+                    _d_steg_2 = jp.linalg.norm(foot_xy - state.info["last_plant_xy"], axis=-1)
+                    _w_tramp_2 = float(getattr(self._config, "alt6838_tramp_w", 0.0))
+                    _w_stilla_2 = float(getattr(self._config, "alt6838_stilla_w", 0.0))
+                    _w_sving_2 = float(getattr(self._config, "alt6842_sving_w", 0.0))
+                    _w_hryck_2 = float(getattr(self._config, "alt6842_hoft_ryck_w", 0.0))
+                    r_tramp_2 = _w_tramp_2 * jp.sum(
+                        jp.maximum(0.0, (_min_stegl_2 - _d_steg_2) / _min_stegl_2) * _ny_plant_2.astype(jp.float32)
+                    )
+                    r_stilla_2 = _w_stilla_2 * (1.0 - move_gate) * (
+                        jp.mean(contact.astype(jp.float32)) - 1.5 * jp.sum(_ny_plant_2.astype(jp.float32))
+                    )
+                    _v_fot_max_2 = 10.0 * math.sqrt(max(0.15, self._hoft_m / 2.0))
+                    r_sving_2 = _w_sving_2 * jp.sum(jp.maximum(0.0, foot_v_xy - _v_fot_max_2))
+                    _dz_ned_2 = jp.maximum(0.0, state.info["prev_hoft_z"] - data.xpos[self._backen_id, 2])
+                    _gr_dz_2 = max(0.012, 0.050 * (self._hoft_m / 2.2))
+                    r_hryck_2 = _w_hryck_2 * jp.maximum(0.0, (_dz_ned_2 - _gr_dz_2) / _gr_dz_2)
+
+                    net_2 = pos_sum_base + r_stilla_2 - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn - r_blick_cost - r_tramp_2 - r_sving_2 - r_hryck_2
                     # Alt 6058 (Astra 6.3): mjukt golv 5*logaddexp(0, net/5) så gradienten aldrig släcks vid noll!
                     pos_sum = 5.0 * jp.logaddexp(0.0, net_2 / 5.0)
                     # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
@@ -1600,6 +1642,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         cmd_ny = jp.where(bytt_cmd, self._sample_cmd(k_cmd), cmd)
         target_yaw_ny = jp.where(bytt_cmd, yaw_now, target_yaw_step)
 
+        _ny_plant_upd = slip_contact & (~state.info["last_contact"])
         info_ny = dict(state.info)
         info_ny.update({
             "rng": rng,
@@ -1614,6 +1657,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "foot_contact_ema": foot_contact_ema_ny,
             "last_contact": slip_contact,
             "prev_foot_xy": foot_xy,
+            "last_plant_xy": jp.where(_ny_plant_upd[:, None], foot_xy, state.info["last_plant_xy"]),
+            "prev_hoft_z": data.xpos[self._backen_id, 2],
             "vbar": jp.where(bytt_cmd, linvel[0], vbar),
             "prev_huv_yaw": _huv_yaw_ny,
             "prev_huv_pitch": _huv_pitch_ny,
