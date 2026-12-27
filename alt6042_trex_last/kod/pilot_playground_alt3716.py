@@ -938,6 +938,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             _hid_r = self._alt6712_meta["huv_id"] if self._alt6712_meta.get("giltig", False) else self._huvud_body_id
             _hm0 = data.xmat[_hid_r].reshape(3, 3)
             _hy0 = jp.arctan2(_hm0[1, 0], _hm0[0, 0])
+            _hp0 = jp.arctan2(-_hm0[2, 0], jp.sqrt(_hm0[2, 1] * _hm0[2, 1] + _hm0[2, 2] * _hm0[2, 2]))
             _b_akt = jax.random.uniform(k_bp, ()) < jp.float32(self._alt6712_blick_prob)
             _b_sgn = jp.where(jax.random.uniform(k_bs, ()) < 0.5, jp.float32(-1.0), jp.float32(1.0))
             _b_mag = jax.random.uniform(k_bm, (), minval=0.18, maxval=0.38)
@@ -945,6 +946,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             _b_t0 = jax.random.uniform(k_bt, (), minval=2.0, maxval=10.0)
         else:
             _hy0 = jp.float32(0.0)
+            _hp0 = jp.float32(0.0)
             _b_amp = jp.float32(0.0)
             _b_t0 = jp.float32(0.0)
         info = {
@@ -964,6 +966,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "vbar": data.qvel[0],
             "knuff_kvar": jp.int32(0),
             "prev_huv_yaw": _hy0,
+            "prev_huv_pitch": _hp0,
             "blick_amp": _b_amp,
             "blick_t0": _b_t0,
         }
@@ -1072,7 +1075,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     state.info.get("blick_amp", jp.float32(0.0)),
                     dur=4.0, ramp=0.6, xp=jp,
                 )
-                _pitch_stab = (self._huvud_blick_stab_w > 0.0)
+                _hm_pre_h = state.data.xmat[self._alt6712_meta["huv_id"]].reshape(3, 3)
+                _huv_pitch_ny = jp.arctan2(-_hm_pre_h[2, 0], jp.sqrt(_hm_pre_h[2, 1] * _hm_pre_h[2, 1] + _hm_pre_h[2, 2] * _hm_pre_h[2, 2]))
+                _pitch_stab = (len(self._alt6712_meta.get("pitch_ids", ())) > 0)
                 raw_ctrl, _huv_yaw_ny = _h6712.korrigera(
                     raw_ctrl,
                     state.data.xmat[self._alt6712_meta["brost_id"]],
@@ -1087,9 +1092,11 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     self._alt6712_meta,
                     xp=jp,
                     kp_pitch=0.65 if _pitch_stab else 0.0,
+                    kd_pitch=0.28 if _pitch_stab else 0.0,
                     ff_pitch_brost=1.00 if _pitch_stab else 0.0,
-                    blend_pitch=0.85 if _pitch_stab else 0.0,
+                    blend_pitch=0.88 if _pitch_stab else 0.0,
                     pitch_mal=self._huvud_pitch_ref_rad,
+                    prev_huv_pitch=state.info.get("prev_huv_pitch", jp.float32(self._huvud_pitch_ref_rad)),
                 )
             else:
                 if self._huvud_blick_stab_w > 0.0 and self._huvud_body_id >= 0:
@@ -1103,13 +1110,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     )
                     _hm_pre = state.data.xmat[self._huvud_body_id].reshape(3, 3)
                     _huv_yaw_ny = jp.arctan2(_hm_pre[1, 0], _hm_pre[0, 0])
+                    _huv_pitch_ny = jp.arctan2(-_hm_pre[2, 0], jp.sqrt(_hm_pre[2, 1] * _hm_pre[2, 1] + _hm_pre[2, 2] * _hm_pre[2, 2]))
                 else:
                     _huv_yaw_ny = state.info.get("prev_huv_yaw", jp.float32(0.0))
+                    _huv_pitch_ny = state.info.get("prev_huv_pitch", jp.float32(0.0))
             ctrl = jp.clip(raw_ctrl, self._lowers, self._uppers)
         else:
             q_pose_mal = q_base
             _b_rel = jp.float32(0.0)
             _huv_yaw_ny = state.info.get("prev_huv_yaw", jp.float32(0.0))
+            _huv_pitch_ny = state.info.get("prev_huv_pitch", jp.float32(0.0))
             ctrl = jp.clip(q_base + self._q_grav_ff + act_filt * scale_eff, self._lowers, self._uppers)
         data = mjx_env.step(self._mjx_model, state.data, ctrl, self.n_substeps)
 
@@ -1606,6 +1616,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "prev_foot_xy": foot_xy,
             "vbar": jp.where(bytt_cmd, linvel[0], vbar),
             "prev_huv_yaw": _huv_yaw_ny,
+            "prev_huv_pitch": _huv_pitch_ny,
         })
         metrics_ny = dict(state.metrics)
         for k in rew_dict:
