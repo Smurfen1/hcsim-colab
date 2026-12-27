@@ -51,19 +51,31 @@ def bygg_hals_meta(mj_model) -> dict:
         ("act_hals_topp_roll", 0.55),
         ("act_huvud_roll", 0.45),
     ]
+    pitch_cands = [
+        ("act_hals_bas_pitch", 0.40),
+        ("act_hals_mitt_pitch", 0.35),
+        ("act_hals_topp_pitch", 0.35),
+        ("act_huvud_pitch", 0.25),
+    ]
     yaw_hits = [(int(idx[k]), w) for k, w in yaw_cands if k in idx]
     roll_hits = [(int(idx[k]), w) for k, w in roll_cands if k in idx]
+    pitch_hits = [(int(idx[k]), w) for k, w in pitch_cands if k in idx]
     yaw_sum = sum(w for _, w in yaw_hits)
     roll_sum = sum(w for _, w in roll_hits)
+    pitch_sum = sum(w for _, w in pitch_hits)
     giltig = (brost_id >= 0 and huv_id >= 0 and len(yaw_hits) >= 1)
+    har_pitch = (brost_id >= 0 and huv_id >= 0 and len(pitch_hits) >= 1)
     return {
         "giltig": bool(giltig),
+        "har_pitch": bool(har_pitch),
         "brost_id": int(brost_id),
         "huv_id": int(huv_id),
         "yaw_ids": tuple(i for i, _ in yaw_hits) if giltig else (),
         "roll_ids": tuple(i for i, _ in roll_hits) if (giltig and roll_hits) else (),
+        "pitch_ids": tuple(i for i, _ in pitch_hits) if har_pitch else (),
         "yaw_w": tuple(w / yaw_sum for _, w in yaw_hits) if (giltig and yaw_sum > 0.0) else (),
         "roll_w": tuple(w / roll_sum for _, w in roll_hits) if (giltig and roll_sum > 0.0) else (),
+        "pitch_w": tuple(w / pitch_sum for _, w in pitch_hits) if (har_pitch and pitch_sum > 0.0) else (),
     }
 
 
@@ -86,6 +98,10 @@ def korrigera(
     blend_yaw: float = 0.92,
     kp_roll: float = 0.55,
     blend_roll: float = 0.65,
+    kp_pitch: float = 0.0,
+    ff_pitch_brost: float = 0.0,
+    blend_pitch: float = 0.0,
+    pitch_mal: float = 0.0,
 ):
     """Tillämpar 50 Hz kopplad hals-/huvud-PD över halskedjan utan ryggingrepp. Returnerar (ctrl_ny, yaw_huv)."""
     if not meta.get("giltig", False):
@@ -119,4 +135,19 @@ def korrigera(
             out[j_id] = float(val)
         else:
             out = out.at[j_id].set(val)
+    if blend_pitch > 0.0 and meta.get("har_pitch", False):
+        pitch_brost = xp.arctan2(-bm[2, 0], xp.sqrt(bm[2, 1] * bm[2, 1] + bm[2, 2] * bm[2, 2]))
+        pitch_huv = xp.arctan2(-hm[2, 0], xp.sqrt(hm[2, 1] * hm[2, 1] + hm[2, 2] * hm[2, 2]))
+        d_pitch_tot = xp.clip(
+            ff_pitch_brost * (pitch_mal - pitch_brost) + kp_pitch * (pitch_mal - pitch_huv),
+            -0.55,
+            0.55,
+        )
+        for j_id, w in zip(meta["pitch_ids"], meta["pitch_w"]):
+            q_mal = xp.clip(w * d_pitch_tot, lowers[j_id], uppers[j_id])
+            val = xp.clip(blend_pitch * q_mal + (1.0 - blend_pitch) * out[j_id], lowers[j_id], uppers[j_id])
+            if xp is np:
+                out[j_id] = float(val)
+            else:
+                out = out.at[j_id].set(val)
     return out, yaw_huv

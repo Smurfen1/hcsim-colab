@@ -735,9 +735,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             d_hp = mujoco.MjData(self._mj_model)
             d_hp.qpos[:] = np.asarray(self._init_q)
             mujoco.mj_forward(self._mj_model, d_hp)
-            self._huvud_pitch_ref = float(d_hp.xmat[self._huvud_body_id].reshape(3, 3)[2, 0])
+            _hm_init = d_hp.xmat[self._huvud_body_id].reshape(3, 3)
+            self._huvud_pitch_ref = float(_hm_init[2, 0])
+            self._huvud_pitch_ref_rad = float(math.atan2(-_hm_init[2, 0], math.hypot(_hm_init[2, 1], _hm_init[2, 2])))
         else:
             self._huvud_pitch_ref = 0.0
+            self._huvud_pitch_ref_rad = 0.0
         # Håkans krav 2026-12-27: lugnt synfält i träningen (belöning för stilla världsblick + fria avsiktliga blickar)
         self._huvud_blick_stab_w = float(getattr(config, "huvud_blick_stab_w", 0.0))
         # Alt 6712 / Alt 6723: 50 Hz kopplad hals-/huvud-PD-regulator + träning på fria avsiktliga blickar +-20°
@@ -1069,6 +1072,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     state.info.get("blick_amp", jp.float32(0.0)),
                     dur=4.0, ramp=0.6, xp=jp,
                 )
+                _pitch_stab = (self._huvud_blick_stab_w > 0.0)
                 raw_ctrl, _huv_yaw_ny = _h6712.korrigera(
                     raw_ctrl,
                     state.data.xmat[self._alt6712_meta["brost_id"]],
@@ -1082,6 +1086,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     self._uppers,
                     self._alt6712_meta,
                     xp=jp,
+                    kp_pitch=0.65 if _pitch_stab else 0.0,
+                    ff_pitch_brost=1.00 if _pitch_stab else 0.0,
+                    blend_pitch=0.85 if _pitch_stab else 0.0,
+                    pitch_mal=self._huvud_pitch_ref_rad,
                 )
             else:
                 if self._huvud_blick_stab_w > 0.0 and self._huvud_body_id >= 0:
@@ -1322,11 +1330,13 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             def _B(x):
                 x2 = jp.square(x)
                 return x2 / (1.0 + x2)
-            # Håkans krav 2026-12-27: tydlig synfälts- och blickstabilitet direkt i belöningen (både fyrbenta & tvåbenta)
+            # Håkans krav 2026-12-27 + Alt 6790 (Astra): tydlig synfälts- och blickstabilitet i både sidled, lutning och nickning (pitch)
             if self._huvud_blick_stab_w > 0.0 and self._huvud_body_id >= 0:
                 _hm_p = data.xmat[self._huvud_body_id].reshape(3, 3)
                 _hy_p = jp.arctan2(_hm_p[1, 0], _hm_p[0, 0])
                 _hr_p = jp.arctan2(_hm_p[2, 1], _hm_p[2, 2])
+                _hp_p = jp.arctan2(-_hm_p[2, 0], jp.sqrt(_hm_p[2, 1] * _hm_p[2, 1] + _hm_p[2, 2] * _hm_p[2, 2]))
+                _eh_p = _hp_p - jp.float32(self._huvud_pitch_ref_rad)
                 _dh_y = jp.arctan2(jp.sin(_hy_p - _huv_yaw_ny), jp.cos(_hy_p - _huv_yaw_ny))
                 _hw_z = _dh_y / self.dt
                 _hmal = target_yaw_step + 0.35 * cmd[2] + _b_rel
@@ -1337,6 +1347,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         -jp.square(_eh_y / 0.08)
                         - jp.square((_hw_z - cmd[2]) / 0.45)
                         - jp.square(_hr_p / 0.10)
+                        - jp.square(_eh_p / 0.10)
                     )
                     * move_gate
                 )
@@ -1346,6 +1357,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         _B(_eh_y / 0.08727)
                         + 0.50 * _B((_hw_z - cmd[2]) / 0.50)
                         + 0.35 * _B(_hr_p / 0.10)
+                        + 0.65 * _B(_eh_p / 0.10)
                     )
                     * move_gate
                 )
