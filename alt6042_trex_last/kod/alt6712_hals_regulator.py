@@ -99,9 +99,11 @@ def korrigera(
     kp_roll: float = 0.55,
     blend_roll: float = 0.65,
     kp_pitch: float = 0.0,
+    kd_pitch: float = 0.0,
     ff_pitch_brost: float = 0.0,
     blend_pitch: float = 0.0,
     pitch_mal: float = 0.0,
+    prev_huv_pitch=None,
 ):
     """Tillämpar 50 Hz kopplad hals-/huvud-PD över halskedjan utan ryggingrepp. Returnerar (ctrl_ny, yaw_huv)."""
     if not meta.get("giltig", False):
@@ -138,8 +140,9 @@ def korrigera(
     if blend_pitch > 0.0 and meta.get("har_pitch", False):
         pitch_brost = xp.arctan2(-bm[2, 0], xp.sqrt(bm[2, 1] * bm[2, 1] + bm[2, 2] * bm[2, 2]))
         pitch_huv = xp.arctan2(-hm[2, 0], xp.sqrt(hm[2, 1] * hm[2, 1] + hm[2, 2] * hm[2, 2]))
+        omega_huv_p = ((pitch_huv - prev_huv_pitch) / dt_ctrl) if (prev_huv_pitch is not None and kd_pitch > 0.0) else 0.0
         d_pitch_tot = xp.clip(
-            ff_pitch_brost * (pitch_mal - pitch_brost) + kp_pitch * (pitch_mal - pitch_huv),
+            ff_pitch_brost * (pitch_mal - pitch_brost) + kp_pitch * (pitch_mal - pitch_huv) - kd_pitch * omega_huv_p,
             -0.55,
             0.55,
         )
