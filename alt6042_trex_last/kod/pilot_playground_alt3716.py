@@ -670,6 +670,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             if str(map_doc.get("art", "")).startswith("Infernodrakon"):
                 # Lånat (Smyth m.fl. 2025, doi:10.1016/j.cub.2025.04.017, KALLOR.md c0ecf82f): passgång (FR+RR & FL+RL ihop)
                 self._base_phase = jp.array([-jp.pi, 0.0, -jp.pi, 0.0], dtype=jp.float32)
+            elif bool(getattr(config, "alt6867_elefant_fas", False)):
+                # Alt 6867/6886 (Håkans beslut 2026-12-27): 4-takts elefantgång (RL 0.25 -> FL 0.50 -> RR 0.75 -> FR 0.00),
+                # 100 % V/H-spegelsymmetrisk och med phase[0] (FR) == -pi så fas_01(t=0) == 0.00!
+                self._base_phase = jp.array([-jp.pi, 0.0, -0.5 * jp.pi, 0.5 * jp.pi], dtype=jp.float32)
             else:
                 self._base_phase = jp.array([-jp.pi, 0.0, 0.0, -jp.pi], dtype=jp.float32)
             self._duty_factor = float(self._ref_duty_factor) if getattr(self, "_ref_duty_factor", None) is not None else 0.62
@@ -710,6 +714,32 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             if bool(getattr(config, "strict_b2", False))
             else float(max(0.025, 0.045 * self._hoft_m))
         )
+        # Alt 6886: hitta de 4 faktiska bärande fot-geometierna ([FR, FL, RR, RL], t.ex. geom_fram_fot_H)
+        # så Alt 6867 stöd-/frigångsstraff mäter exakt fysisk golvkontakt (0 mm vid vila, 4/4 fötter = 100 %)!
+        self._har_fot_huvud_geom = False
+        if self._ar_fyrbent:
+            _fh_ids, _fh_hl, _fh_r = [], [], []
+            for _gn in ("geom_fram_fot_H", "geom_fram_fot_V", "geom_bak_fot_H", "geom_bak_fot_V"):
+                _gid = mujoco.mj_name2id(self._mj_model, mujoco.mjtObj.mjOBJ_GEOM, _gn)
+                if _gid >= 0:
+                    _fh_ids.append(_gid)
+                    _gtype = int(self._mj_model.geom_type[_gid])
+                    _gsz = self._mj_model.geom_size[_gid]
+                    if _gtype == int(mujoco.mjtGeom.mjGEOM_CAPSULE):
+                        _fh_r.append(float(_gsz[0]))
+                        _fh_hl.append(float(_gsz[1]))
+                    elif _gtype == int(mujoco.mjtGeom.mjGEOM_SPHERE):
+                        _fh_r.append(float(_gsz[0]))
+                        _fh_hl.append(0.0)
+                    else:
+                        _fh_r.append(float(_gsz[2]))
+                        _fh_hl.append(0.0)
+            if len(_fh_ids) == 4:
+                self._har_fot_huvud_geom = True
+                self._fot_huvud_ids_np = np.array(_fh_ids, dtype=np.int32)
+                self._fot_huvud_ids_jp = jp.array(_fh_ids, dtype=jp.int32)
+                self._fot_huvud_hl_jp = jp.array(_fh_hl, dtype=jp.float32)
+                self._fot_huvud_r_jp = jp.array(_fh_r, dtype=jp.float32)
         self._gait_freq_base = float(1.0 / max(0.85, 2.45 * math.sqrt(max(0.1, self._hoft_m) / 9.81)))
         self._tot_mass = float(np.sum(self._mj_model.body_mass))
         self._tau_norm = float(max(10.0, self._tot_mass * 9.81 * self._hoft_m))
@@ -1495,40 +1525,52 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 _gr_dz_4 = max(0.012, 0.050 * (self._hoft_m / 2.2))
                 r_hryck_4 = _w_hryck_4 * jp.maximum(0.0, (_dz_ned_4 - _gr_dz_4) / _gr_dz_4)
 
-                # Alt 6867 (Håkans beslut 2026-12-27): trygg elefant-/noshörningsgång för tunga fyrbenta
-                # (0,0 % 1-fotsstöd, >= 3-fotsstöd i start/låg fart, rak bål utan roll/gung, mjuka nedslag < 1,6 BW, ren svingfrigång)
+                # Alt 6867/6886 (Håkans beslut 2026-12-27): trygg elefant-/noshörningsgång för tunga fyrbenta
+                # Mäter exakt fysisk golvkontakt på de 4 bärande fotkapslarna ([FR, FL, RR, RL]) -> 4/4 fötter = 100 % vid vila!
                 _w_enfot_6867 = float(getattr(self._config, "alt6867_enfot_w", 0.0))
                 _w_trefot_6867 = float(getattr(self._config, "alt6867_trefot_w", 0.0))
                 _w_roll_6867 = float(getattr(self._config, "alt6867_roll_w", 0.0))
                 _w_duns_6867 = float(getattr(self._config, "alt6867_duns_w", 0.0))
                 _w_frigang_6867 = float(getattr(self._config, "alt6867_frigang_w", 0.0))
-                r_enfot_6867 = _w_enfot_6867 * (n_kon <= 1.5).astype(jp.float32) if _w_enfot_6867 > 0.0 else 0.0
+                if getattr(self, "_har_fot_huvud_geom", False):
+                    _fz_eff_6867 = jp.maximum(
+                        0.0,
+                        data.geom_xpos[self._fot_huvud_ids_jp, 2]
+                        - self._fot_huvud_hl_jp * jp.abs(data.geom_xmat[self._fot_huvud_ids_jp, 2, 2])
+                        - self._fot_huvud_r_jp,
+                    )
+                    _stod_6867 = _fz_eff_6867 <= 0.015
+                else:
+                    _fz_eff_6867 = jp.maximum(0.0, foot_z)
+                    _stod_6867 = _fz_eff_6867 <= 0.045
+                _n_stod_6867 = jp.sum(_stod_6867.astype(jp.float32))
+                r_enfot_6867 = _w_enfot_6867 * (_n_stod_6867 <= 1.5).astype(jp.float32) if _w_enfot_6867 > 0.0 else 0.0
                 if _w_trefot_6867 > 0.0:
                     _lag_fart_6867 = (jp.abs(cmd[0]) < 0.85).astype(jp.float32)
-                    r_trefot_6867 = _w_trefot_6867 * (n_kon < 2.5).astype(jp.float32) * (0.35 + 0.65 * _lag_fart_6867)
+                    r_trefot_6867 = _w_trefot_6867 * (_n_stod_6867 < 2.5).astype(jp.float32) * (0.45 + 0.55 * _lag_fart_6867)
                 else:
                     r_trefot_6867 = 0.0
                 if _w_roll_6867 > 0.0:
                     r_roll_6867 = _w_roll_6867 * (
-                        jp.square(jp.maximum(0.0, jp.abs(grav[1]) - 0.020) / 0.025)
-                        + 0.45 * jp.square(data.qvel[3] / 0.25)
-                        + 0.35 * jp.square(data.qvel[2] / 0.20)
+                        jp.square(jp.maximum(0.0, jp.abs(grav[1]) - 0.025) / 0.030)
+                        + 0.40 * jp.square(data.qvel[3] / 0.28)
+                        + 0.30 * jp.square(data.qvel[2] / 0.22)
                     )
                 else:
                     r_roll_6867 = 0.0
                 if _w_duns_6867 > 0.0:
                     r_duns_6867 = _w_duns_6867 * jp.sum(
                         _ny_plant_4.astype(jp.float32)
-                        * jp.maximum(0.0, jp.abs(data.qvel[2]) + 0.35 * foot_v_xy - 0.18)
+                        * jp.maximum(0.0, jp.abs(data.qvel[2]) + 0.35 * foot_v_xy - 0.20)
                     )
                 else:
                     r_duns_6867 = 0.0
                 if _w_frigang_6867 > 0.0:
-                    _mal_frigang_6867 = max(0.035, 0.032 * self._hoft_m)
+                    _mal_frigang_6867 = max(0.040, 0.032 * self._hoft_m)
                     r_frigang_6867 = _w_frigang_6867 * move_gate * jp.sum(
-                        (~C_kon).astype(jp.float32)
-                        * (foot_v_xy > 0.20).astype(jp.float32)
-                        * jp.maximum(0.0, (_mal_frigang_6867 - foot_z) / _mal_frigang_6867)
+                        (~_stod_6867).astype(jp.float32)
+                        * (foot_v_xy > 0.25).astype(jp.float32)
+                        * jp.maximum(0.0, (_mal_frigang_6867 - _fz_eff_6867) / _mal_frigang_6867)
                     )
                 else:
                     r_frigang_6867 = 0.0

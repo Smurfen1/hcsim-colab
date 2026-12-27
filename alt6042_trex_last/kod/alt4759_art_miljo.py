@@ -71,6 +71,7 @@ def make_alt4759_art_config(
     alt6867_roll_w: float = 0.0,
     alt6867_duns_w: float = 0.0,
     alt6867_frigang_w: float = 0.0,
+    alt6867_elefant_fas: bool = False,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -124,6 +125,7 @@ def make_alt4759_art_config(
     cfg.alt6867_roll_w = float(alt6867_roll_w)
     cfg.alt6867_duns_w = float(alt6867_duns_w)
     cfg.alt6867_frigang_w = float(alt6867_frigang_w)
+    cfg.alt6867_elefant_fas = bool(alt6867_elefant_fas)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
