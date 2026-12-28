@@ -1,0 +1,50 @@
+# Deklarativ artprofil för Alt 7001 Del 1A — Edmontosaurus annectens strid, motspjärn & flyktstart
+[art]
+namn = "Edmontosaurus_annectens"
+kroppsklass = "tung_fyrbent_elefantgang"
+glb = "/home/hakan/sandbox/pi/n10/varelser-ue/Edmontosaurus/edmontosaurus_hunyuan3d_alt6758.glb"
+xml = "../arter/Edmontosaurus/Edmontosaurus_alt6965.xml"
+mappning = "../arter/Edmontosaurus/Edmontosaurus_mappning.json"
+ref_ga = "../arter/Edmontosaurus/Edmontosaurus_ref_elefant_alt6965.npz"
+
+[auto_uppmatt_ur_glb]
+glb_sha256 = "ac6fafaee88577ffabb0e4377e2fd2fa55dddd250fb36b00c69996f0f50b9a95"
+massa_kg = 10562.0
+hoft_hojd_m = 3.0060
+benlangd_fram_m = 2.3436
+benlangd_bak_m = 2.7630
+fot_langd_fram_m = 0.355
+fot_langd_bak_m = 0.440
+svans_langd_m = 6.79
+kropps_langd_m = 13.00
+
+[fartspann]
+fr_kryp = 0.015
+fr_skritt = 0.045
+fr_rask = 0.14
+fr_max = 0.28
+svang_max_rad_s = 0.32
+
+[anatomi_granser]
+bak_metatarsus_min_lut_deg = 38.0
+bak_fot_max_flex_deg = 30.0
+max_sula_kvot_av_fot = 1.05
+krav_contype_sula = 2
+
+[overlinje_liv]
+svans_yaw_deg = [6.0, 12.0]
+svans_pitch_deg = [2.5, 4.5]
+huvud_pitch_deg = [3.0, 6.0]
+blick_fixation_s = [0.40, 0.65]
+
+[traning]
+timesteps = 32768000
+num_envs = 1024
+lr = 1.8e-4
+ent = 0.0018
+num_evals = 12
+seed = 7001
+# Förstärkta sidoknuffar (motsvarande 45-48 kN T. rex-flankbett -> ryggning, motspjärn, svansbalans & flykt!)
+knuff_min = 0.50
+knuff_max = 1.25
+knuff_prob = 0.55
