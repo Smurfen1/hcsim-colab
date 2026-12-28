@@ -1528,18 +1528,22 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 else:
                     r_p_hoft_4 = 0.0
                     r_huk_cost_4 = 0.0
+                # Alt 6965: när djuret beordras gå framåt (want_move_4=1) får stå-stilla INTE skörda fulla pose-/balanspoäng
+                _gate_bas_65 = (0.20 + 0.80 * move_gate) if bool(getattr(self._config, "alt6965_universell", False)) else 1.0
                 pos_sum_raw = (
                     move_gate * (stod_port * (rv_ny + rs_ny) + rz_ny)
-                    + 1.45 * r_p_yaw
-                    + 0.70 * r_p_stod
-                    + 0.75 * r_p_sym
-                    + 0.65 * r_p_phase
-                    + 1.00 * r_p_pose
-                    + 0.75 * r_p_bal
-                    + 0.35 * r_p_stab
-                    + 0.60 * r_p_mjuk
-                    + r_p_hoft_4
-                    + r_p_blick
+                    + _gate_bas_65 * (
+                        1.45 * r_p_yaw
+                        + 0.70 * r_p_stod
+                        + 0.75 * r_p_sym
+                        + 0.65 * r_p_phase
+                        + 1.00 * r_p_pose
+                        + 0.75 * r_p_bal
+                        + 0.35 * r_p_stab
+                        + 0.60 * r_p_mjuk
+                        + r_p_hoft_4
+                        + r_p_blick
+                    )
                 )
                 # Alt 6838 + Alt 6842 (Håkans fasta skyddsstandard): tramp på stället, stillastående, svingryck & höftsänkning
                 _ny_plant_4 = C_kon & (~state.info["last_contact"])
@@ -1641,14 +1645,14 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     _duty_hi_65 = jp.minimum(0.86, _duty_mal_65 + 0.06)
                     _under_duty_65 = jp.maximum(0.0, _duty_lo_65 - _sole_duty_ny)
                     _over_duty_65 = jp.maximum(0.0, _sole_duty_ny - _duty_hi_65)
-                    # Positiv per-fot duty-belöning + måttlig straffterm (kväver INTE logaddexp-gradienten!)
+                    # Positiv per-fot duty-belöning (kräver move_gate!) + måttlig straffterm på want_move_4 (kan ej smitas undan via stå-stilla!)
                     r_duty_pos_65 = move_gate * (
                         16.0 * jp.mean(jp.exp(-jp.square((_sole_duty_ny - _duty_mal_65) / 0.10)))
                         + 12.0 * jp.exp(-jp.square((jp.min(_sole_duty_ny) - _duty_mal_65) / 0.10))
                     )
-                    r_duty_perfot_65 = move_gate * (
-                        28.0 * (jp.sum(_under_duty_65) + jp.max(_under_duty_65))
-                        + 22.0 * (jp.sum(_over_duty_65) + jp.max(_over_duty_65))
+                    r_duty_perfot_65 = want_move_4 * (
+                        20.0 * (jp.sum(_under_duty_65) + jp.max(_under_duty_65))
+                        + 16.0 * (jp.sum(_over_duty_65) + jp.max(_over_duty_65))
                     )
                     # Separat svinglyft fram vs bak (z_lyft_fram, z_lyft_bak) + tak mot studsiga framben!
                     _zf_mal = float(getattr(self._config, "alt6965_z_lyft_fram", 0.13))
@@ -1659,14 +1663,14 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     _i_sving_ref = (_z_ref_perfot > 0.025).astype(jp.float32)
                     _lyft_brist = jp.maximum(0.0, (_z_ref_perfot - _fz_eff_6867) / jp.maximum(0.05, _z_mal_vec))
                     _lyft_over = jp.maximum(0.0, (_fz_eff_6867 - 1.35 * _z_mal_vec) / jp.maximum(0.05, _z_mal_vec))
-                    r_lyft_perfot_65 = move_gate * (
-                        10.0 * jp.sum(_i_sving_ref * jp.square(_lyft_brist))
+                    r_lyft_perfot_65 = want_move_4 * (
+                        8.0 * jp.sum(_i_sving_ref * jp.square(_lyft_brist))
                         + 8.0 * jp.sum(jp.square(_lyft_over))
                     )
                     # Hårt kurs- & sidodriftslås vid rak gång (mål |yaw| <= 4°, sido <= 20 cm)
                     _is_rak_65 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
                     _y_drift_65 = data.xpos[self._backen_id, 1] - state.info.get("start_y", jp.float32(0.0))
-                    r_kurs_65 = _is_rak_65 * move_gate * (
+                    r_kurs_65 = _is_rak_65 * want_move_4 * (
                         10.0 * _B(_y_drift_65 / 0.16)
                         + 14.0 * _B(yaw_err / 0.05236)
                     )
@@ -1677,7 +1681,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         + 4.0 * (_n_stod_6867 >= 3.5).astype(jp.float32)
                     )
                     r_stod_balans_65 = (
-                        move_gate * _i_skritt_65 * 8.0 * (_n_stod_6867 < 2.5).astype(jp.float32)
+                        want_move_4 * _i_skritt_65 * 8.0 * (_n_stod_6867 < 2.5).astype(jp.float32)
                         + 50.0 * (_n_stod_6867 < 0.5).astype(jp.float32)
                     )
                     r_alt6965_cost = (r_duty_perfot_65 + r_lyft_perfot_65 + r_kurs_65 + r_stod_balans_65) - (r_duty_pos_65 + r_stod_pos_65)
