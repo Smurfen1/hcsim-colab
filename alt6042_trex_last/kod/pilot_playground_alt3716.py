@@ -1046,9 +1046,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         cmd = state.info["command"]
         if self._har_ref:
             fas_01 = ((state.info["phase"][0] + jp.pi) / (2.0 * jp.pi)) % 1.0
-            # Alt 4255: RSI startar redan på q_ref(fas0), så ramp=1,0 och motordelbart gravitationsstöd +q_grav_ff!
+            # Alt 4255 / Alt 6999: RSI startar redan på q_ref(fas0); vid alt6965_universell skalas
+            # stegamplituden mjukt med sqrt(v/v_ref) ovanför v_ref (exakt 1,00x i lugn skritt)!
+            _f_steg = bool(getattr(self._config, "alt6965_universell", False)) and self._ar_fyrbent
             q_base = interpolera_q_ref(
-                fas_01, self._q_ref_tab, self._q_ref_mean, self._orig_pose_jp, jp.abs(cmd[0]), self._ref_v, jp, ramp=1.0
+                fas_01, self._q_ref_tab, self._q_ref_mean, self._orig_pose_jp, jp.abs(cmd[0]), self._ref_v, jp,
+                ramp=1.0, fart_steglangd=_f_steg,
             )
             # Alt 6291 (Astra Omg3 §4.3): förskjut framskenbenets (och ev. framfotens) gångfas på fyrbenta
             # (-0,32 cykler på Ankylosaurus: 22,75 % -> 0,00 % flygfas och 37,9 % -> 51,5 % framstöd i 10/10 starter!)
@@ -1091,6 +1094,12 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         u_lugn = jp.clip((10.0 - kk_pre.astype(jp.float32)) / 10.0, 0.0, 1.0)
         lugn_arm = u_lugn * u_lugn * (3.0 - 2.0 * u_lugn)
         scale_eff = self._act_scale
+        if bool(getattr(self._config, "alt6965_universell", False)) and self._ar_fyrbent:
+            # Alt 6999: behåll exakt 1,00x mjuk dämpning i lugn skritt (<= v_ref), men öppna gradvis
+            # upp till +45 % mer frånskjutsauktoritet i rask lunk (v_ref -> v_max) så toppfarten når 2,0–2,5 m/s!
+            _v_span = max(0.5, float(self._config.v_max) - float(self._ref_v))
+            _fast_u = jp.clip((jp.abs(cmd[0]) - float(self._ref_v)) / _v_span, 0.0, 1.0)
+            scale_eff = scale_eff * (1.0 + 0.45 * _fast_u)
         if self._arm_act_ids is not None:
             scale_eff = scale_eff.at[self._arm_act_ids].set(
                 scale_eff[self._arm_act_ids]

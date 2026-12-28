@@ -546,14 +546,20 @@ def _kor_cpu_fartstege_sekvens(
             last_act = act_filt
 
             fas_01 = ((phase[0] + math.pi) / (2.0 * math.pi)) % 1.0
+            _f_steg = bool(getattr(env._config, "alt6965_universell", False)) and ar_fyr
             q_base = np.asarray(
                 pp.interpolera_q_ref(
                     fas_01, np.asarray(env._q_ref_tab), np.asarray(env._q_ref_mean),
                     np.asarray(env._orig_pose), abs(v_cmd), env._ref_v, np, ramp=1.0,
+                    fart_steglangd=_f_steg,
                 ),
                 dtype=np.float64,
             )
             scale_eff = np.asarray(env._act_scale, dtype=np.float64)
+            if _f_steg:
+                _v_span = max(0.5, float(profil["_harlett"]["v_max"]) - float(env._ref_v))
+                _fast_u = max(0.0, min(1.0, (abs(v_cmd) - float(env._ref_v)) / _v_span))
+                scale_eff = scale_eff * (1.0 + 0.45 * _fast_u)
             raw_ctrl, _, _, _ = pp.berakna_p0a_styrning(
                 q_base, np.asarray(env._q_grav_ff_np, dtype=np.float64), act_filt, scale_eff,
                 np.asarray(env._lowers, dtype=np.float64), np.asarray(env._uppers, dtype=np.float64),

@@ -158,6 +158,9 @@ def main():
     ap.add_argument("--mjx-impl", default="", help="warp eller jax (tom = auto: warp på GPU, jax på CPU)")
     ap.add_argument("--timesteps", type=int, default=0, help="Överskriv totala träningssteg")
     ap.add_argument("--num-envs", type=int, default=0, help="Överskriv parallella miljöer")
+    ap.add_argument("--lr", type=float, default=0.0, help="Överskriv inlärningshastighet (t.ex. 6e-5 vid varmstart)")
+    ap.add_argument("--seed", type=int, default=0, help="Överskriv slumpfrö")
+    ap.add_argument("--warm-start", default="", help="Valfri .pkl-fil för mjuk varmstart (restore_params + restore_value_fn=True)")
     ap.add_argument("--out-dir", default="", help="Utkatalog för snapshots & rapport")
     args = ap.parse_args()
 
@@ -171,11 +174,18 @@ def main():
     mjx_impl = args.mjx_impl.lower() if args.mjx_impl else ("warp" if (har_gpu and not args.endast_grind0) else "jax")
     timesteps = int(args.timesteps) if args.timesteps > 0 else int(tr.get("timesteps", 32_768_000))
     num_envs = int(args.num_envs) if args.num_envs > 0 else int(tr.get("num_envs", 1024))
-    lr = float(tr.get("lr", 1.8e-4))
+    lr = float(args.lr) if args.lr > 0.0 else float(tr.get("lr", 1.8e-4))
     ent = float(tr.get("ent", 0.0018))
     num_evals = int(tr.get("num_evals", 12))
-    seed = int(tr.get("seed", 6965))
+    seed = int(args.seed) if args.seed > 0 else int(tr.get("seed", 6965))
     out_dir = pathlib.Path(args.out_dir) if args.out_dir else pathlib.Path(f"/content/work_alt6965_{slug}")
+    restore_params = None
+    if args.warm_start:
+        ws_p = pathlib.Path(args.warm_start)
+        assert ws_p.is_file(), f"Saknar warm-start .pkl: {ws_p}"
+        with open(ws_p, "rb") as _wf:
+            restore_params = pickle.load(_wf)
+        print(f"  [VARMSTART] Laddade {ws_p.name} (lr={lr:.2e}, timesteps={timesteps:,d}, seed={seed})", flush=True)
 
     print(
         f"=== ALT 6965 UNIVERSELL GÅNG: {art_nm} ({profil['art']['kroppsklass']}) ===\n"
@@ -281,15 +291,19 @@ def main():
 
     wrap_fn = functools.partial(pg_wrapper.wrap_for_brax_training, full_reset=True)
     avbruten = False
+    train_kw = dict(
+        environment=env, eval_env=eval_env, wrap_env_fn=wrap_fn,
+        num_timesteps=timesteps, num_evals=num_evals, reward_scaling=1.0, episode_length=1000,
+        normalize_observations=True, action_repeat=1, unroll_length=20, num_minibatches=32,
+        num_updates_per_batch=4, discounting=0.995, learning_rate=lr, entropy_cost=ent,
+        num_envs=num_envs, batch_size=256, network_factory=make_networks,
+        progress_fn=progress, policy_params_fn=save_ckpt, seed=seed,
+    )
+    if restore_params is not None:
+        train_kw["restore_params"] = restore_params
+        train_kw["restore_value_fn"] = True
     try:
-        make_inf, params, _ = brax_ppo.train(
-            environment=env, eval_env=eval_env, wrap_env_fn=wrap_fn,
-            num_timesteps=timesteps, num_evals=num_evals, reward_scaling=1.0, episode_length=1000,
-            normalize_observations=True, action_repeat=1, unroll_length=20, num_minibatches=32,
-            num_updates_per_batch=4, discounting=0.995, learning_rate=lr, entropy_cost=ent,
-            num_envs=num_envs, batch_size=256, network_factory=make_networks,
-            progress_fn=progress, policy_params_fn=save_ckpt, seed=seed,
-        )
+        make_inf, params, _ = brax_ppo.train(**train_kw)
         make_inf_ref[0] = make_inf
         with open(out_last + ".tmp", "wb") as f:
             pickle.dump(params, f)
@@ -300,10 +314,12 @@ def main():
 
     # ---- GRIND 2: Multifarts slutval över snapshots ----
     if make_inf_ref[0] is not None and kandidater:
-        # Välj de 5 mest intressanta kandidaterna (sista 4 + best) för snabb men noggrann 6-zons utvärdering
+        # Välj de 5 mest intressanta kandidaterna (sista 4 + best + ev. warmstart_0 som säkerhetsgolv)
         val_kand = kandidater[-4:]
         if os.path.isfile(out_best):
             val_kand = [("best", out_best)] + val_kand
+        if args.warm_start and os.path.isfile(args.warm_start):
+            val_kand = [("warmstart_0", str(pathlib.Path(args.warm_start).resolve()))] + val_kand
         g2 = ug.kor_grind2_multifarts_cgrind(eval_env, make_inf_ref[0], val_kand, profil)
         (out_dir / f"{slug}_alt6965_grind2.json").write_text(json.dumps(g2, indent=2, ensure_ascii=False), encoding="utf-8")
         vinnare = g2.get("vinnare")

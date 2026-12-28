@@ -394,10 +394,14 @@ def interpolera_q_ref(
     v_ref: float,
     xp,
     ramp=1.0,
+    fart_steglangd: bool = False,
 ):
-    """Alt 3636 / Alt 3680 (DeepMimic / Residual RL): Interpolera artens egna Ga-grundsteg vid fas_01 in [0, 1).
+    """Alt 3636 / Alt 3680 / Alt 6999 (DeepMimic / Residual RL): Interpolera artens egna Ga-grundsteg vid fas_01 in [0, 1).
 
     Mjuk uppstartsramp (0..0,5 s) förhindrar katapult-stegsprång på tunga 4-benta arter vid s=0!
+    Vid fart_steglangd=True (Alt 6999): skala stegamplituden (q_interp - q_ref_mean) med Froude/Alexander
+    sqrt(v_mal / v_ref) ovanför v_ref (upp till 1,52x; exakt 1,00x för v_mal <= v_ref!) så tunga
+    fyrfotingar kan ta längre kliv i snabb lunk (2,0–2,6 m/s) utan att ändra lugn skritt!
     """
     n = q_ref_tab.shape[0]
     f = (fas_01 % 1.0) * n
@@ -405,6 +409,10 @@ def interpolera_q_ref(
     i1 = (i0 + 1) % n
     w = (f - xp.floor(f)).astype(xp.float32)
     q_interp = (1.0 - w) * q_ref_tab[i0] + w * q_ref_tab[i1]
+    if fart_steglangd:
+        ratio_hi = xp.maximum(1.0, xp.abs(v_mal) / max(0.3, float(v_ref)))
+        amp_hi = xp.clip(1.0 + 0.85 * (xp.sqrt(ratio_hi) - 1.0), 1.0, 1.52)
+        q_interp = q_ref_mean + amp_hi * (q_interp - q_ref_mean)
     # Alt 4241: förlagan spelas absolut (q = q_interp vid gång med ramp=1,0; bara stegtakten dfas följer farten!)
     skala = xp.where(v_mal > 0.10, 1.0, 0.0) * ramp
     return ctrl_stand + skala * (q_interp - ctrl_stand)
