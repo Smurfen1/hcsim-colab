@@ -9,7 +9,7 @@
     <geom name="mark_plan" type="plane" pos="0 0 0" size="80 80 0.1" friction="1.0 0.02 0.005" solref="0.01082 1.20" contype="1" conaffinity="7"/>
     <body name="backen" pos="0 0 3.00603">
       <freejoint name="rot"/>
-      <inertial pos="0.15000 0.00000 0.00000" mass="1805.000" fullinertia="524.160000 663.996667 663.996667 0.000000 0.000000 0.000000"/>
+      <inertial pos="0.15000 0.00000 0.00000" mass="1805.000" fullinertia="519.840000 658.524167 658.524167 0.000000 0.000000 0.000000"/>
       <geom name="geom_backen" type="capsule" fromto="-0.5 0 0 0.8 0 0" size="0.80" mass="1805.000" material="kropp_mat" contype="4" conaffinity="1"/>
       <site name="backen_site" pos="0 0 0" size="0.045"/>
 <body name="bak_lar_H" pos="0.10000 -0.90000 -0.55606">
@@ -167,50 +167,50 @@
     </body>
   </worldbody>
   <actuator>
-    <position name="act_bak_lar_H_pitch" joint="bak_lar_H_pitch" kp="680000.000" kv="48400.000" ctrlrange="-0.66323 0.66323" forcerange="-280000.000 280000.000"/>
-    <position name="act_bak_lar_H_roll" joint="bak_lar_H_roll" kp="440000.000" kv="33000.000" ctrlrange="-0.17453 0.17453" forcerange="-180000.000 180000.000"/>
-    <position name="act_bak_lar_H_yaw" joint="bak_lar_H_yaw" kp="260000.000" kv="19800.000" ctrlrange="-0.27925 0.27925" forcerange="-110000.000 110000.000"/>
-    <position name="act_bak_skank_H_pitch" joint="bak_skank_H_pitch" kp="620000.000" kv="44000.000" ctrlrange="-0.66323 0.61087" forcerange="-250000.000 250000.000"/>
-    <position name="act_bak_fot_H_pitch" joint="bak_fot_H_pitch" kp="560000.000" kv="40700.000" ctrlrange="-0.48869 0.48869" forcerange="-220000.000 220000.000"/>
-    <position name="act_bak_fot_H_roll" joint="bak_fot_H_roll" kp="370000.000" kv="27500.000" ctrlrange="-0.10472 0.10472" forcerange="-144000.000 144000.000"/>
-    <position name="act_bak_lar_V_pitch" joint="bak_lar_V_pitch" kp="680000.000" kv="48400.000" ctrlrange="-0.66323 0.66323" forcerange="-280000.000 280000.000"/>
-    <position name="act_bak_lar_V_roll" joint="bak_lar_V_roll" kp="440000.000" kv="33000.000" ctrlrange="-0.17453 0.17453" forcerange="-180000.000 180000.000"/>
-    <position name="act_bak_lar_V_yaw" joint="bak_lar_V_yaw" kp="260000.000" kv="19800.000" ctrlrange="-0.27925 0.27925" forcerange="-110000.000 110000.000"/>
-    <position name="act_bak_skank_V_pitch" joint="bak_skank_V_pitch" kp="620000.000" kv="44000.000" ctrlrange="-0.66323 0.61087" forcerange="-250000.000 250000.000"/>
-    <position name="act_bak_fot_V_pitch" joint="bak_fot_V_pitch" kp="560000.000" kv="40700.000" ctrlrange="-0.48869 0.48869" forcerange="-220000.000 220000.000"/>
-    <position name="act_bak_fot_V_roll" joint="bak_fot_V_roll" kp="370000.000" kv="27500.000" ctrlrange="-0.10472 0.10472" forcerange="-144000.000 144000.000"/>
-    <position name="act_rygg_bak_pitch" joint="rygg_bak_pitch" kp="1080000.000" kv="79200.000" ctrlrange="-0.10472 0.10472" forcerange="-420000.000 420000.000"/>
-    <position name="act_rygg_bak_yaw" joint="rygg_bak_yaw" kp="320000.000" kv="24200.000" ctrlrange="-0.10472 0.10472" forcerange="-124000.000 124000.000"/>
-    <position name="act_rygg_mitt_pitch" joint="rygg_mitt_pitch" kp="760000.000" kv="57200.000" ctrlrange="-0.13963 0.13963" forcerange="-300000.000 300000.000"/>
-    <position name="act_rygg_mitt_yaw" joint="rygg_mitt_yaw" kp="250000.000" kv="18700.000" ctrlrange="-0.13963 0.13963" forcerange="-96000.000 96000.000"/>
-    <position name="act_rygg_fram_pitch" joint="rygg_fram_pitch" kp="560000.000" kv="41800.000" ctrlrange="-0.13963 0.13963" forcerange="-220000.000 220000.000"/>
-    <position name="act_rygg_fram_yaw" joint="rygg_fram_yaw" kp="190000.000" kv="14300.000" ctrlrange="-0.13963 0.13963" forcerange="-76000.000 76000.000"/>
-    <position name="act_fram_lar_H_pitch" joint="fram_lar_H_pitch" kp="640000.000" kv="46200.000" ctrlrange="-0.61087 0.61087" forcerange="-250000.000 250000.000"/>
-    <position name="act_fram_lar_H_roll" joint="fram_lar_H_roll" kp="390000.000" kv="28600.000" ctrlrange="-0.20944 0.20944" forcerange="-152000.000 152000.000"/>
-    <position name="act_fram_lar_H_yaw" joint="fram_lar_H_yaw" kp="230000.000" kv="17160.000" ctrlrange="-0.26180 0.26180" forcerange="-90000.000 90000.000"/>
-    <position name="act_fram_skank_H_pitch" joint="fram_skank_H_pitch" kp="570000.000" kv="41800.000" ctrlrange="-0.78540 0.52360" forcerange="-220000.000 220000.000"/>
-    <position name="act_fram_fot_H_pitch" joint="fram_fot_H_pitch" kp="500000.000" kv="36300.000" ctrlrange="-0.61087 0.61087" forcerange="-192000.000 192000.000"/>
-    <position name="act_fram_fot_H_roll" joint="fram_fot_H_roll" kp="310000.000" kv="23100.000" ctrlrange="-0.10472 0.10472" forcerange="-120000.000 120000.000"/>
-    <position name="act_fram_lar_V_pitch" joint="fram_lar_V_pitch" kp="640000.000" kv="46200.000" ctrlrange="-0.61087 0.61087" forcerange="-250000.000 250000.000"/>
-    <position name="act_fram_lar_V_roll" joint="fram_lar_V_roll" kp="390000.000" kv="28600.000" ctrlrange="-0.20944 0.20944" forcerange="-152000.000 152000.000"/>
-    <position name="act_fram_lar_V_yaw" joint="fram_lar_V_yaw" kp="230000.000" kv="17160.000" ctrlrange="-0.26180 0.26180" forcerange="-90000.000 90000.000"/>
-    <position name="act_fram_skank_V_pitch" joint="fram_skank_V_pitch" kp="570000.000" kv="41800.000" ctrlrange="-0.78540 0.52360" forcerange="-220000.000 220000.000"/>
-    <position name="act_fram_fot_V_pitch" joint="fram_fot_V_pitch" kp="500000.000" kv="36300.000" ctrlrange="-0.61087 0.61087" forcerange="-192000.000 192000.000"/>
-    <position name="act_fram_fot_V_roll" joint="fram_fot_V_roll" kp="310000.000" kv="23100.000" ctrlrange="-0.10472 0.10472" forcerange="-120000.000 120000.000"/>
-    <position name="act_hals_bas_pitch" joint="hals_bas_pitch" kp="280000.000" kv="20900.000" ctrlrange="-0.43633 0.43633" forcerange="-108000.000 108000.000"/>
-    <position name="act_hals_bas_yaw" joint="hals_bas_yaw" kp="144000.000" kv="10780.000" ctrlrange="-0.43633 0.43633" forcerange="-56000.000 56000.000"/>
-    <position name="act_hals_topp_pitch" joint="hals_topp_pitch" kp="192000.000" kv="14300.000" ctrlrange="-0.43633 0.43633" forcerange="-76000.000 76000.000"/>
-    <position name="act_hals_topp_yaw" joint="hals_topp_yaw" kp="108000.000" kv="8140.000" ctrlrange="-0.43633 0.43633" forcerange="-42000.000 42000.000"/>
-    <position name="act_hals_topp_roll" joint="hals_topp_roll" kp="80000.000" kv="5940.000" ctrlrange="-0.20944 0.20944" forcerange="-31000.000 31000.000"/>
-    <position name="act_huvud_pitch" joint="huvud_pitch" kp="124000.000" kv="9240.000" ctrlrange="-0.26180 0.26180" forcerange="-48000.000 48000.000"/>
-    <position name="act_huvud_yaw" joint="huvud_yaw" kp="76000.000" kv="5720.000" ctrlrange="-0.26180 0.26180" forcerange="-30000.000 30000.000"/>
-    <position name="act_huvud_roll" joint="huvud_roll" kp="60000.000" kv="4400.000" ctrlrange="-0.10472 0.10472" forcerange="-23600.000 23600.000"/>
-    <position name="act_kake_pitch" joint="kake_pitch" kp="28000.000" kv="2090.000" ctrlrange="0.00000 0.61087" forcerange="-10800.000 10800.000"/>
-    <position name="act_svans_rot_pitch" joint="svans_rot_pitch" kp="380000.000" kv="28600.000" ctrlrange="-0.26180 0.26180" forcerange="-148000.000 148000.000"/>
-    <position name="act_svans_rot_yaw" joint="svans_rot_yaw" kp="290000.000" kv="21560.000" ctrlrange="-0.34907 0.34907" forcerange="-112000.000 112000.000"/>
-    <position name="act_svans_mitt_pitch" joint="svans_mitt_pitch" kp="190000.000" kv="14300.000" ctrlrange="-0.34907 0.34907" forcerange="-74000.000 74000.000"/>
-    <position name="act_svans_mitt_yaw" joint="svans_mitt_yaw" kp="144000.000" kv="10780.000" ctrlrange="-0.43633 0.43633" forcerange="-56000.000 56000.000"/>
-    <position name="act_svans_spets_pitch" joint="svans_spets_pitch" kp="84000.000" kv="6380.000" ctrlrange="-0.43633 0.43633" forcerange="-33000.000 33000.000"/>
-    <position name="act_svans_spets_yaw" joint="svans_spets_yaw" kp="64000.000" kv="4840.000" ctrlrange="-0.52360 0.52360" forcerange="-25000.000 25000.000"/>
+    <position name="act_bak_lar_H_pitch" joint="bak_lar_H_pitch" kp="459000.000" kv="52800.000" ctrlrange="-0.66323 0.66323" forcerange="-189000.000 189000.000"/>
+    <position name="act_bak_lar_H_roll" joint="bak_lar_H_roll" kp="297000.000" kv="36000.000" ctrlrange="-0.17453 0.17453" forcerange="-121500.000 121500.000"/>
+    <position name="act_bak_lar_H_yaw" joint="bak_lar_H_yaw" kp="175500.000" kv="21600.000" ctrlrange="-0.27925 0.27925" forcerange="-74250.000 74250.000"/>
+    <position name="act_bak_skank_H_pitch" joint="bak_skank_H_pitch" kp="418500.000" kv="48000.000" ctrlrange="-0.66323 0.61087" forcerange="-168750.000 168750.000"/>
+    <position name="act_bak_fot_H_pitch" joint="bak_fot_H_pitch" kp="378000.000" kv="44400.000" ctrlrange="-0.48869 0.48869" forcerange="-148500.000 148500.000"/>
+    <position name="act_bak_fot_H_roll" joint="bak_fot_H_roll" kp="249750.000" kv="30000.000" ctrlrange="-0.10472 0.10472" forcerange="-97200.000 97200.000"/>
+    <position name="act_bak_lar_V_pitch" joint="bak_lar_V_pitch" kp="459000.000" kv="52800.000" ctrlrange="-0.66323 0.66323" forcerange="-189000.000 189000.000"/>
+    <position name="act_bak_lar_V_roll" joint="bak_lar_V_roll" kp="297000.000" kv="36000.000" ctrlrange="-0.17453 0.17453" forcerange="-121500.000 121500.000"/>
+    <position name="act_bak_lar_V_yaw" joint="bak_lar_V_yaw" kp="175500.000" kv="21600.000" ctrlrange="-0.27925 0.27925" forcerange="-74250.000 74250.000"/>
+    <position name="act_bak_skank_V_pitch" joint="bak_skank_V_pitch" kp="418500.000" kv="48000.000" ctrlrange="-0.66323 0.61087" forcerange="-168750.000 168750.000"/>
+    <position name="act_bak_fot_V_pitch" joint="bak_fot_V_pitch" kp="378000.000" kv="44400.000" ctrlrange="-0.48869 0.48869" forcerange="-148500.000 148500.000"/>
+    <position name="act_bak_fot_V_roll" joint="bak_fot_V_roll" kp="249750.000" kv="30000.000" ctrlrange="-0.10472 0.10472" forcerange="-97200.000 97200.000"/>
+    <position name="act_rygg_bak_pitch" joint="rygg_bak_pitch" kp="729000.000" kv="86400.000" ctrlrange="-0.10472 0.10472" forcerange="-283500.000 283500.000"/>
+    <position name="act_rygg_bak_yaw" joint="rygg_bak_yaw" kp="216000.000" kv="26400.000" ctrlrange="-0.10472 0.10472" forcerange="-83700.000 83700.000"/>
+    <position name="act_rygg_mitt_pitch" joint="rygg_mitt_pitch" kp="513000.000" kv="62400.000" ctrlrange="-0.13963 0.13963" forcerange="-202500.000 202500.000"/>
+    <position name="act_rygg_mitt_yaw" joint="rygg_mitt_yaw" kp="168750.000" kv="20400.000" ctrlrange="-0.13963 0.13963" forcerange="-64800.000 64800.000"/>
+    <position name="act_rygg_fram_pitch" joint="rygg_fram_pitch" kp="378000.000" kv="45600.000" ctrlrange="-0.13963 0.13963" forcerange="-148500.000 148500.000"/>
+    <position name="act_rygg_fram_yaw" joint="rygg_fram_yaw" kp="128250.000" kv="15600.000" ctrlrange="-0.13963 0.13963" forcerange="-51300.000 51300.000"/>
+    <position name="act_fram_lar_H_pitch" joint="fram_lar_H_pitch" kp="432000.000" kv="50400.000" ctrlrange="-0.61087 0.61087" forcerange="-168750.000 168750.000"/>
+    <position name="act_fram_lar_H_roll" joint="fram_lar_H_roll" kp="263250.000" kv="31200.000" ctrlrange="-0.20944 0.20944" forcerange="-102600.000 102600.000"/>
+    <position name="act_fram_lar_H_yaw" joint="fram_lar_H_yaw" kp="155250.000" kv="18720.000" ctrlrange="-0.26180 0.26180" forcerange="-60750.000 60750.000"/>
+    <position name="act_fram_skank_H_pitch" joint="fram_skank_H_pitch" kp="384750.000" kv="45600.000" ctrlrange="-0.78540 0.52360" forcerange="-148500.000 148500.000"/>
+    <position name="act_fram_fot_H_pitch" joint="fram_fot_H_pitch" kp="337500.000" kv="39600.000" ctrlrange="-0.61087 0.61087" forcerange="-129600.000 129600.000"/>
+    <position name="act_fram_fot_H_roll" joint="fram_fot_H_roll" kp="209250.000" kv="25200.000" ctrlrange="-0.10472 0.10472" forcerange="-81000.000 81000.000"/>
+    <position name="act_fram_lar_V_pitch" joint="fram_lar_V_pitch" kp="432000.000" kv="50400.000" ctrlrange="-0.61087 0.61087" forcerange="-168750.000 168750.000"/>
+    <position name="act_fram_lar_V_roll" joint="fram_lar_V_roll" kp="263250.000" kv="31200.000" ctrlrange="-0.20944 0.20944" forcerange="-102600.000 102600.000"/>
+    <position name="act_fram_lar_V_yaw" joint="fram_lar_V_yaw" kp="155250.000" kv="18720.000" ctrlrange="-0.26180 0.26180" forcerange="-60750.000 60750.000"/>
+    <position name="act_fram_skank_V_pitch" joint="fram_skank_V_pitch" kp="384750.000" kv="45600.000" ctrlrange="-0.78540 0.52360" forcerange="-148500.000 148500.000"/>
+    <position name="act_fram_fot_V_pitch" joint="fram_fot_V_pitch" kp="337500.000" kv="39600.000" ctrlrange="-0.61087 0.61087" forcerange="-129600.000 129600.000"/>
+    <position name="act_fram_fot_V_roll" joint="fram_fot_V_roll" kp="209250.000" kv="25200.000" ctrlrange="-0.10472 0.10472" forcerange="-81000.000 81000.000"/>
+    <position name="act_hals_bas_pitch" joint="hals_bas_pitch" kp="189000.000" kv="22800.000" ctrlrange="-0.43633 0.43633" forcerange="-72900.000 72900.000"/>
+    <position name="act_hals_bas_yaw" joint="hals_bas_yaw" kp="97200.000" kv="11760.000" ctrlrange="-0.43633 0.43633" forcerange="-37800.000 37800.000"/>
+    <position name="act_hals_topp_pitch" joint="hals_topp_pitch" kp="129600.000" kv="15600.000" ctrlrange="-0.43633 0.43633" forcerange="-51300.000 51300.000"/>
+    <position name="act_hals_topp_yaw" joint="hals_topp_yaw" kp="72900.000" kv="8880.000" ctrlrange="-0.43633 0.43633" forcerange="-28350.000 28350.000"/>
+    <position name="act_hals_topp_roll" joint="hals_topp_roll" kp="54000.000" kv="6480.000" ctrlrange="-0.20944 0.20944" forcerange="-20925.000 20925.000"/>
+    <position name="act_huvud_pitch" joint="huvud_pitch" kp="83700.000" kv="10080.000" ctrlrange="-0.26180 0.26180" forcerange="-32400.000 32400.000"/>
+    <position name="act_huvud_yaw" joint="huvud_yaw" kp="51300.000" kv="6240.000" ctrlrange="-0.26180 0.26180" forcerange="-20250.000 20250.000"/>
+    <position name="act_huvud_roll" joint="huvud_roll" kp="40500.000" kv="4800.000" ctrlrange="-0.10472 0.10472" forcerange="-15930.000 15930.000"/>
+    <position name="act_kake_pitch" joint="kake_pitch" kp="18900.000" kv="2280.000" ctrlrange="0.00000 0.61087" forcerange="-7290.000 7290.000"/>
+    <position name="act_svans_rot_pitch" joint="svans_rot_pitch" kp="256500.000" kv="31200.000" ctrlrange="-0.26180 0.26180" forcerange="-99900.000 99900.000"/>
+    <position name="act_svans_rot_yaw" joint="svans_rot_yaw" kp="195750.000" kv="23520.000" ctrlrange="-0.34907 0.34907" forcerange="-75600.000 75600.000"/>
+    <position name="act_svans_mitt_pitch" joint="svans_mitt_pitch" kp="128250.000" kv="15600.000" ctrlrange="-0.34907 0.34907" forcerange="-49950.000 49950.000"/>
+    <position name="act_svans_mitt_yaw" joint="svans_mitt_yaw" kp="97200.000" kv="11760.000" ctrlrange="-0.43633 0.43633" forcerange="-37800.000 37800.000"/>
+    <position name="act_svans_spets_pitch" joint="svans_spets_pitch" kp="56700.000" kv="6960.000" ctrlrange="-0.43633 0.43633" forcerange="-22275.000 22275.000"/>
+    <position name="act_svans_spets_yaw" joint="svans_spets_yaw" kp="43200.000" kv="5280.000" ctrlrange="-0.52360 0.52360" forcerange="-16875.000 16875.000"/>
   </actuator>
 </mujoco>

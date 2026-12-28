@@ -9,7 +9,7 @@
   "dt_sim_s": 0.002,
   "v_max_m_s": 5.54,
   "xml": "/home/hakan/varelser-arb/alt3471-traningslager/alt4128_hcsim_colab/alt6965_universell_gang_pkg/arter/Edmontosaurus/Edmontosaurus_alt6965.xml",
-  "xml_sha256": "b0632084fe88b3f30c917049ff7a5805a55dca7ef64882daf80026d9604cd751",
+  "xml_sha256": "7547e72d06d076de5c26de20d1d4350186b47d747018933a6680c158d5ee5394",
   "fot_sites": [
     "bak_fot_H_spets",
     "bak_fot_H_hal",
@@ -64,56 +64,56 @@
   "qpos_stand": [
     0.0,
     0.0,
-    2.99512,
-    0.999981,
+    2.990446,
+    0.999982,
+    0.0,
+    -0.006073,
+    0.0,
+    0.015419,
+    -0.003825,
+    -0.007234,
+    -0.023737,
+    0.008801,
+    0.003177,
+    0.015419,
+    0.003825,
+    0.007234,
+    -0.023737,
+    0.008801,
+    -0.003177,
+    0.007354,
     -0.0,
-    -0.006219,
-    0.0,
-    0.01145,
-    -0.004112,
-    -0.005613,
-    -0.016313,
-    0.007725,
-    0.000562,
-    0.01145,
-    0.004112,
-    0.005613,
-    -0.016313,
-    0.007725,
-    -0.000562,
-    0.007457,
-    0.0,
-    0.004305,
+    0.002122,
     -0.0,
-    -0.004173,
-    -0.0,
-    -0.004955,
-    -0.00064,
-    0.000641,
-    0.000833,
-    0.008002,
-    0.000659,
-    -0.004955,
-    0.00064,
-    -0.000641,
-    0.000833,
-    0.008002,
-    -0.000659,
-    0.062138,
+    -0.003296,
     0.0,
-    0.052929,
+    -0.004769,
+    -0.000702,
+    0.00041,
+    0.001383,
+    0.009154,
+    0.000754,
+    -0.004769,
+    0.000702,
+    -0.00041,
+    0.001383,
+    0.009154,
+    -0.000754,
+    0.074866,
+    0.0,
+    0.06076,
     0.0,
     -0.0,
-    0.021084,
+    0.025043,
     0.0,
     0.0,
-    0.00555,
-    -0.045588,
+    0.006606,
+    -0.054922,
     0.0,
-    -0.032194,
+    -0.037453,
     0.0,
-    -0.016319,
-    -0.0
+    -0.018167,
+    0.0
   ],
   "ctrl_stand": [
     0.0,
@@ -225,273 +225,273 @@
   "pd_specs": [
     {
       "led": "bak_lar_H_pitch",
-      "kp": 680000.0,
-      "kv": 48400.0,
-      "forcerange": 280000.0
+      "kp": 459000.0,
+      "kv": 52800.0,
+      "forcerange": 189000.0
     },
     {
       "led": "bak_lar_H_roll",
-      "kp": 440000.0,
-      "kv": 33000.0,
-      "forcerange": 180000.0
+      "kp": 297000.0,
+      "kv": 36000.0,
+      "forcerange": 121500.0
     },
     {
       "led": "bak_lar_H_yaw",
-      "kp": 260000.0,
-      "kv": 19800.0,
-      "forcerange": 110000.0
+      "kp": 175500.0,
+      "kv": 21600.0,
+      "forcerange": 74250.0
     },
     {
       "led": "bak_skank_H_pitch",
-      "kp": 620000.0,
-      "kv": 44000.0,
-      "forcerange": 250000.0
+      "kp": 418500.0,
+      "kv": 48000.0,
+      "forcerange": 168750.0
     },
     {
       "led": "bak_fot_H_pitch",
-      "kp": 560000.0,
-      "kv": 40700.0,
-      "forcerange": 220000.0
+      "kp": 378000.0,
+      "kv": 44400.0,
+      "forcerange": 148500.0
     },
     {
       "led": "bak_fot_H_roll",
-      "kp": 370000.0,
-      "kv": 27500.0,
-      "forcerange": 144000.0
+      "kp": 249750.0,
+      "kv": 30000.0,
+      "forcerange": 97200.0
     },
     {
       "led": "bak_lar_V_pitch",
-      "kp": 680000.0,
-      "kv": 48400.0,
-      "forcerange": 280000.0
+      "kp": 459000.0,
+      "kv": 52800.0,
+      "forcerange": 189000.0
     },
     {
       "led": "bak_lar_V_roll",
-      "kp": 440000.0,
-      "kv": 33000.0,
-      "forcerange": 180000.0
+      "kp": 297000.0,
+      "kv": 36000.0,
+      "forcerange": 121500.0
     },
     {
       "led": "bak_lar_V_yaw",
-      "kp": 260000.0,
-      "kv": 19800.0,
-      "forcerange": 110000.0
+      "kp": 175500.0,
+      "kv": 21600.0,
+      "forcerange": 74250.0
     },
     {
       "led": "bak_skank_V_pitch",
-      "kp": 620000.0,
-      "kv": 44000.0,
-      "forcerange": 250000.0
+      "kp": 418500.0,
+      "kv": 48000.0,
+      "forcerange": 168750.0
     },
     {
       "led": "bak_fot_V_pitch",
-      "kp": 560000.0,
-      "kv": 40700.0,
-      "forcerange": 220000.0
+      "kp": 378000.0,
+      "kv": 44400.0,
+      "forcerange": 148500.0
     },
     {
       "led": "bak_fot_V_roll",
-      "kp": 370000.0,
-      "kv": 27500.0,
-      "forcerange": 144000.0
+      "kp": 249750.0,
+      "kv": 30000.0,
+      "forcerange": 97200.0
     },
     {
       "led": "rygg_bak_pitch",
-      "kp": 1080000.0,
-      "kv": 79200.0,
-      "forcerange": 420000.0
+      "kp": 729000.0,
+      "kv": 86400.0,
+      "forcerange": 283500.0
     },
     {
       "led": "rygg_bak_yaw",
-      "kp": 320000.0,
-      "kv": 24200.0,
-      "forcerange": 124000.0
+      "kp": 216000.0,
+      "kv": 26400.0,
+      "forcerange": 83700.0
     },
     {
       "led": "rygg_mitt_pitch",
-      "kp": 760000.0,
-      "kv": 57200.0,
-      "forcerange": 300000.0
+      "kp": 513000.0,
+      "kv": 62400.0,
+      "forcerange": 202500.0
     },
     {
       "led": "rygg_mitt_yaw",
-      "kp": 250000.0,
-      "kv": 18700.0,
-      "forcerange": 96000.0
+      "kp": 168750.0,
+      "kv": 20400.0,
+      "forcerange": 64800.0
     },
     {
       "led": "rygg_fram_pitch",
-      "kp": 560000.0,
-      "kv": 41800.0,
-      "forcerange": 220000.0
+      "kp": 378000.0,
+      "kv": 45600.0,
+      "forcerange": 148500.0
     },
     {
       "led": "rygg_fram_yaw",
-      "kp": 190000.0,
-      "kv": 14300.0,
-      "forcerange": 76000.0
+      "kp": 128250.0,
+      "kv": 15600.0,
+      "forcerange": 51300.0
     },
     {
       "led": "fram_lar_H_pitch",
-      "kp": 640000.0,
-      "kv": 46200.0,
-      "forcerange": 250000.0
+      "kp": 432000.0,
+      "kv": 50400.0,
+      "forcerange": 168750.0
     },
     {
       "led": "fram_lar_H_roll",
-      "kp": 390000.0,
-      "kv": 28600.0,
-      "forcerange": 152000.0
+      "kp": 263250.0,
+      "kv": 31200.0,
+      "forcerange": 102600.0
     },
     {
       "led": "fram_lar_H_yaw",
-      "kp": 230000.0,
-      "kv": 17160.0,
-      "forcerange": 90000.0
+      "kp": 155250.0,
+      "kv": 18720.0,
+      "forcerange": 60750.0
     },
     {
       "led": "fram_skank_H_pitch",
-      "kp": 570000.0,
-      "kv": 41800.0,
-      "forcerange": 220000.0
+      "kp": 384750.0,
+      "kv": 45600.0,
+      "forcerange": 148500.0
     },
     {
       "led": "fram_fot_H_pitch",
-      "kp": 500000.0,
-      "kv": 36300.0,
-      "forcerange": 192000.0
+      "kp": 337500.0,
+      "kv": 39600.0,
+      "forcerange": 129600.0
     },
     {
       "led": "fram_fot_H_roll",
-      "kp": 310000.0,
-      "kv": 23100.0,
-      "forcerange": 120000.0
+      "kp": 209250.0,
+      "kv": 25200.0,
+      "forcerange": 81000.0
     },
     {
       "led": "fram_lar_V_pitch",
-      "kp": 640000.0,
-      "kv": 46200.0,
-      "forcerange": 250000.0
+      "kp": 432000.0,
+      "kv": 50400.0,
+      "forcerange": 168750.0
     },
     {
       "led": "fram_lar_V_roll",
-      "kp": 390000.0,
-      "kv": 28600.0,
-      "forcerange": 152000.0
+      "kp": 263250.0,
+      "kv": 31200.0,
+      "forcerange": 102600.0
     },
     {
       "led": "fram_lar_V_yaw",
-      "kp": 230000.0,
-      "kv": 17160.0,
-      "forcerange": 90000.0
+      "kp": 155250.0,
+      "kv": 18720.0,
+      "forcerange": 60750.0
     },
     {
       "led": "fram_skank_V_pitch",
-      "kp": 570000.0,
-      "kv": 41800.0,
-      "forcerange": 220000.0
+      "kp": 384750.0,
+      "kv": 45600.0,
+      "forcerange": 148500.0
     },
     {
       "led": "fram_fot_V_pitch",
-      "kp": 500000.0,
-      "kv": 36300.0,
-      "forcerange": 192000.0
+      "kp": 337500.0,
+      "kv": 39600.0,
+      "forcerange": 129600.0
     },
     {
       "led": "fram_fot_V_roll",
-      "kp": 310000.0,
-      "kv": 23100.0,
-      "forcerange": 120000.0
+      "kp": 209250.0,
+      "kv": 25200.0,
+      "forcerange": 81000.0
     },
     {
       "led": "hals_bas_pitch",
-      "kp": 280000.0,
-      "kv": 20900.0,
-      "forcerange": 108000.0
+      "kp": 189000.0,
+      "kv": 22800.0,
+      "forcerange": 72900.0
     },
     {
       "led": "hals_bas_yaw",
-      "kp": 144000.0,
-      "kv": 10780.0,
-      "forcerange": 56000.0
+      "kp": 97200.0,
+      "kv": 11760.0,
+      "forcerange": 37800.0
     },
     {
       "led": "hals_topp_pitch",
-      "kp": 192000.0,
-      "kv": 14300.0,
-      "forcerange": 76000.0
+      "kp": 129600.0,
+      "kv": 15600.0,
+      "forcerange": 51300.0
     },
     {
       "led": "hals_topp_yaw",
-      "kp": 108000.0,
-      "kv": 8140.0,
-      "forcerange": 42000.0
+      "kp": 72900.0,
+      "kv": 8880.0,
+      "forcerange": 28350.0
     },
     {
       "led": "hals_topp_roll",
-      "kp": 80000.0,
-      "kv": 5940.0,
-      "forcerange": 31000.0
+      "kp": 54000.0,
+      "kv": 6480.0,
+      "forcerange": 20925.0
     },
     {
       "led": "huvud_pitch",
-      "kp": 124000.0,
-      "kv": 9240.0,
-      "forcerange": 48000.0
+      "kp": 83700.0,
+      "kv": 10080.0,
+      "forcerange": 32400.0
     },
     {
       "led": "huvud_yaw",
-      "kp": 76000.0,
-      "kv": 5720.0,
-      "forcerange": 30000.0
+      "kp": 51300.0,
+      "kv": 6240.0,
+      "forcerange": 20250.0
     },
     {
       "led": "huvud_roll",
-      "kp": 60000.0,
-      "kv": 4400.0,
-      "forcerange": 23600.0
+      "kp": 40500.0,
+      "kv": 4800.0,
+      "forcerange": 15930.0
     },
     {
       "led": "kake_pitch",
-      "kp": 28000.0,
-      "kv": 2090.0,
-      "forcerange": 10800.0
+      "kp": 18900.0,
+      "kv": 2280.0,
+      "forcerange": 7290.0
     },
     {
       "led": "svans_rot_pitch",
-      "kp": 380000.0,
-      "kv": 28600.0,
-      "forcerange": 148000.0
+      "kp": 256500.0,
+      "kv": 31200.0,
+      "forcerange": 99900.0
     },
     {
       "led": "svans_rot_yaw",
-      "kp": 290000.0,
-      "kv": 21560.0,
-      "forcerange": 112000.0
+      "kp": 195750.0,
+      "kv": 23520.0,
+      "forcerange": 75600.0
     },
     {
       "led": "svans_mitt_pitch",
-      "kp": 190000.0,
-      "kv": 14300.0,
-      "forcerange": 74000.0
+      "kp": 128250.0,
+      "kv": 15600.0,
+      "forcerange": 49950.0
     },
     {
       "led": "svans_mitt_yaw",
-      "kp": 144000.0,
-      "kv": 10780.0,
-      "forcerange": 56000.0
+      "kp": 97200.0,
+      "kv": 11760.0,
+      "forcerange": 37800.0
     },
     {
       "led": "svans_spets_pitch",
-      "kp": 84000.0,
-      "kv": 6380.0,
-      "forcerange": 33000.0
+      "kp": 56700.0,
+      "kv": 6960.0,
+      "forcerange": 22275.0
     },
     {
       "led": "svans_spets_yaw",
-      "kp": 64000.0,
-      "kv": 4840.0,
-      "forcerange": 25000.0
+      "kp": 43200.0,
+      "kv": 5280.0,
+      "forcerange": 16875.0
     }
   ],
   "andel_summor": {

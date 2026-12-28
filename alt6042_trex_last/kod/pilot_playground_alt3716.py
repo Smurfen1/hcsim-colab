@@ -586,6 +586,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             if self._ar_fyrbent and map_doc.get("art") == "Triceratops_horridus":
                 # Alt 5465 / Astra P0.2: exakt verifierad likformig dämpning x 0,40 (10/10 rak, 10/10 Grind 11, 5/5 rask!)
                 sc_arr = [v * 0.40 for v in sc_arr]
+            elif self._ar_fyrbent and bool(getattr(config, "alt6965_universell", False)) and float(map_doc.get("massa_kg", 0.0)) >= 2000.0:
+                # Alt 6965: samma mjuka, tunga 0,45x-dämpning på samtliga tunga fyrbenta elefantgångsjättar (t.ex. 10,5 t Edmontosaurus)
+                # så policyn inte kan kasta frambenen i 4 BW-studs eller stegra sig!
+                sc_arr = [v * 0.45 for v in sc_arr]
             self._act_scale = jp.array(sc_arr, dtype=jp.float32)
             self._pose_w = jp.array(
                 [

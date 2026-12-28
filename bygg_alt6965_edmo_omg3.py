@@ -150,8 +150,8 @@ def main():
         pd_specs.append({"led": jname, "kp": round(kp, 3), "kv": round(kv, 3), "forcerange": round(force, 3)})
         aktuatorer.append(f"act_{jname}")
 
-    S_KP = 2.0
-    S_KV = 2.2
+    S_KP = 1.35
+    S_KV = 2.40
 
     # Alt 6965 P0.2: Anatomisk has-/ankelspärr på bakbenen (bak_fot_*_pitch [-28, +28] -> >= 38° lutning, 0 Z-kollaps!)
     bak_xml = []
@@ -384,7 +384,7 @@ def main():
     fr_skritt = 0.045
     v_ref = ug.froude_till_fart(fr_skritt, hoft_hojd_m)   # ~1.15 m/s
     cykel_s = ug.alexander_cykeltid(fr_skritt, hoft_hojd_m)  # ~1.70 s
-    duty = 0.76
+    duty = 0.78
     q_ref = np.zeros((N, m.nu), dtype=np.float32)
 
     # Beräkna exakt höft-/axelvinkelamplitud så fotens bakåtsvep under stödfasen exakt matchar v_ref * cykel_s * duty!
@@ -413,11 +413,11 @@ def main():
         return np.radians(lar), np.radians(sk), np.radians(fot)
 
     # Touchdown-tider: FR=0.00, RL=0.25, FL=0.50, RR=0.75 (ren 4-takts elefantgång, 100 % V/H-symmetrisk!)
-    # Mjukare frambenslyft (~13-15 cm) så framkroppen aldrig studsar, och rent ~18-20 cm bakfotslyft!
+    # Mjukare frambenslyft (~12 cm) så 10,5-tons framkroppen aldrig studsar, och rent ~17 cm bakfotslyft!
     td_map = {"fram_H": 0.00, "bak_V": 0.25, "fram_V": 0.50, "bak_H": 0.75}
     for prefix, amp_d, sgn_s, sk_d, sgn_u, extra_l in (
-        ("fram", min(13.5, amp_fram_deg), sgn_fl, 13.0, sgn_fs_up, 2.0),
-        ("bak",  min(13.5, amp_bak_deg),  sgn_bl, 20.0, sgn_bs_up, 4.0),
+        ("fram", min(11.5, amp_fram_deg), sgn_fl, 9.0,  sgn_fs_up, 1.5),
+        ("bak",  min(12.5, amp_bak_deg),  sgn_bl, 19.0, sgn_bs_up, 3.5),
     ):
         for side in ("H", "V"):
             l_r, s_r, f_r = elefant_ben(u, td_map[f"{prefix}_{side}"], amp_d, sgn_s, sk_d, sgn_u, extra_l)
