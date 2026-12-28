@@ -48,6 +48,7 @@ def make_alt4759_art_config(
     bevara_xml_forcerange: bool = False,
     p01_alla_arter: bool = False,
     solref_kontakt_t: float = 0.0,
+    solref_kontakt_zeta: float = 1.0,
     zfix_v2: bool = False,
     feet_slip_mult: float = 1.0,
     jnt_lim_mult: float = 1.0,
@@ -73,6 +74,12 @@ def make_alt4759_art_config(
     alt6867_frigang_w: float = 0.0,
     alt6867_elefant_fas: bool = False,
     alt6956_fart_stod: bool = False,
+    alt6965_universell: bool = False,
+    alt6965_v_kryp: float = 0.50,
+    alt6965_v_skritt: float = 1.00,
+    alt6965_v_rask: float = 1.80,
+    alt6965_z_lyft_fram: float = 0.14,
+    alt6965_z_lyft_bak: float = 0.18,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -103,6 +110,7 @@ def make_alt4759_art_config(
     cfg.bevara_xml_forcerange = bool(bevara_xml_forcerange)
     cfg.p01_alla_arter = bool(p01_alla_arter)
     cfg.solref_kontakt_t = float(solref_kontakt_t)
+    cfg.solref_kontakt_zeta = float(solref_kontakt_zeta)
     cfg.zfix_v2 = bool(zfix_v2)
     cfg.feet_slip_mult = float(feet_slip_mult)
     cfg.jnt_lim_mult = float(jnt_lim_mult)
@@ -128,6 +136,12 @@ def make_alt4759_art_config(
     cfg.alt6867_frigang_w = float(alt6867_frigang_w)
     cfg.alt6867_elefant_fas = bool(alt6867_elefant_fas)
     cfg.alt6956_fart_stod = bool(alt6956_fart_stod)
+    cfg.alt6965_universell = bool(alt6965_universell)
+    cfg.alt6965_v_kryp = float(alt6965_v_kryp)
+    cfg.alt6965_v_skritt = float(alt6965_v_skritt)
+    cfg.alt6965_v_rask = float(alt6965_v_rask)
+    cfg.alt6965_z_lyft_fram = float(alt6965_z_lyft_fram)
+    cfg.alt6965_z_lyft_bak = float(alt6965_z_lyft_bak)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True

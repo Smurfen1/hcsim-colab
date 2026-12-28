@@ -324,14 +324,15 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             m.opt.integrator = mujoco.mjtIntegrator.mjINT_EULER
             mujoco.mj_setConst(m, mujoco.MjData(m))
         _sol_t = float(getattr(config, "solref_kontakt_t", 0.0))
+        _sol_z = float(getattr(config, "solref_kontakt_zeta", 1.0))
         if _sol_t > 0.0:
             m = self._mj_model
             _g_mp = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "mark_plan")
             assert _g_mp >= 0, "Saknar mark_plan för solref_kontakt_t"
-            m.geom_solref[_g_mp] = [_sol_t, 1.0]
+            m.geom_solref[_g_mp] = [_sol_t, _sol_z]
             _c2 = np.where(m.geom_contype == 2)[0]
-            assert len(_c2) >= 4, f"För få contype==2 fotsulor: {len(_c2)}"
-            m.geom_solref[_c2] = [_sol_t, 1.0]
+            assert len(_c2) >= 2, f"För få contype==2 fotsulor: {len(_c2)}"
+            m.geom_solref[_c2] = [_sol_t, _sol_z]
             mujoco.mj_setConst(m, mujoco.MjData(m))
         # Alt 5465 / Astra P0.2a: fotkapslar (contype==2) för exakt starthöjdskalibrering efter brus
         fot_k_ids = np.where(self._mj_model.geom_contype == 2)[0]
@@ -801,6 +802,32 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
     def _sample_cmd(self, rng: jax.Array) -> jax.Array:
         k1, k2, k3, k4, k5, k6 = jax.random.split(rng, 6)
         vx = jax.random.uniform(k1, (), minval=float(self._config.v_min), maxval=float(self._config.v_max))
+        if bool(getattr(self._config, "alt6965_universell", False)):
+            # Alt 6965 (Astra 6.3 universell fartstege per episod):
+            # 15 % vila/kryp, 35 % lugn skritt, 30 % rask skritt/lunk, 10 % sväng, 10 % fri
+            _vk = jp.float32(float(getattr(self._config, "alt6965_v_kryp", self._config.v_min)))
+            _vs = jp.float32(float(getattr(self._config, "alt6965_v_skritt", self._ref_v)))
+            _vr = jp.float32(float(getattr(self._config, "alt6965_v_rask", self._config.v_max)))
+            _vm = jp.float32(float(self._config.v_max))
+            _u65 = jax.random.uniform(k3, ())
+            _v_kr = jp.where(jax.random.uniform(k6, ()) < 0.35, jp.float32(0.0), _vk)
+            _v_rk = jax.random.uniform(k2, (), minval=_vr, maxval=jp.maximum(_vr + 0.05, _vm))
+            vx_sel = jp.where(
+                _u65 < 0.15, _v_kr,
+                jp.where(
+                    _u65 < 0.50, _vs,
+                    jp.where(
+                        _u65 < 0.80, _v_rk,
+                        jp.where(_u65 < 0.90, _vs, vx),
+                    ),
+                ),
+            )
+            wz_max_65 = float(getattr(self._config, "wz_max", 0.30))
+            wz_konst_65 = jp.where(jax.random.uniform(k5, ()) < 0.5, jp.float32(min(0.22, wz_max_65)), jp.float32(-min(0.22, wz_max_65)))
+            wz_raw_65 = jax.random.uniform(k4, (), minval=-wz_max_65, maxval=wz_max_65)
+            wz_sel = jp.where(_u65 < 0.80, jp.float32(0.0), jp.where(_u65 < 0.90, wz_konst_65, jp.where(vx_sel > 0.15, wz_raw_65, jp.float32(0.0))))
+            return jp.array([vx_sel, 0.0, wz_sel], dtype=jp.float32)
+
         wz_max = float(getattr(self._config, "wz_max", 0.0))
         if wz_max > 0.0:
             u_mode = jax.random.uniform(k3, ())
@@ -991,6 +1018,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "feet_stance_time": jp.zeros(self._n_feet, dtype=jp.float32),
             "foot_step_ema": jp.zeros(self._n_feet, dtype=jp.float32),
             "foot_contact_ema": jp.full(self._n_feet, 0.65, dtype=jp.float32),
+            "sole_duty_ema": jp.full(self._n_feet, 0.76, dtype=jp.float32),
+            "foot_swing_peak_z": jp.full(self._n_feet, 0.15, dtype=jp.float32),
+            "start_y": data.xpos[self._backen_id, 1],
             "last_contact": jp.ones(self._n_feet, dtype=bool),
             "prev_foot_xy": foot_pos[:, :2],
             "last_plant_xy": foot_pos[:, :2],
@@ -1341,6 +1371,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "action_rate": r_rate,
             "torques": r_tau,
         }
+        _sole_duty_ny = state.info.get("sole_duty_ema", jp.full(self._n_feet, 0.76, dtype=jp.float32))
+        _peak_z_ny = state.info.get("foot_swing_peak_z", jp.full(self._n_feet, 0.15, dtype=jp.float32))
         raw_sum = sum(rew_dict[k] * float(sc[k]) for k in rew_dict)
         if bool(getattr(self._config, "positiv_exp_beloning", False)):
             # Alt 4855 (Astras P0.3): komplett positiv belöning (summa max 76,0 * dt = +1,52/steg) som inkluderar
@@ -1587,12 +1619,62 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 else:
                     r_frigang_6867 = 0.0
 
+                # Alt 6965 (Astra 6.3 universella skalningslagar): per-fot duty (både min & max!),
+                # separat per-fot svinglyft (fram vs bak!), hårt kurs-/sidodriftslås och dämpade nedslag.
+                _sole_duty_ny = 0.985 * state.info.get("sole_duty_ema", jp.full(self._n_feet, 0.76, dtype=jp.float32)) + 0.015 * _stod_6867.astype(jp.float32)
+                _peak_z_prev = state.info.get("foot_swing_peak_z", jp.full(self._n_feet, 0.15, dtype=jp.float32))
+                _peak_z_ny = jp.where(_stod_6867, jp.zeros_like(_peak_z_prev), jp.maximum(_peak_z_prev, _fz_eff_6867))
+                if bool(getattr(self._config, "alt6965_universell", False)):
+                    _fr_cmd = jp.square(jp.abs(cmd[0])) / (9.81 * max(0.05, self._hoft_m))
+                    # Froude-beroende per-fot duty-mål (0.86 kryp -> 0.76 skritt -> 0.66 rask -> 0.58 lunk)
+                    _duty_mal_65 = jp.where(
+                        _fr_cmd <= 0.02, 0.85,
+                        jp.where(_fr_cmd <= 0.08, 0.82 - 0.08 * ((_fr_cmd - 0.02) / 0.06),
+                        jp.where(_fr_cmd <= 0.20, 0.74 - 0.10 * ((_fr_cmd - 0.08) / 0.12),
+                                 jp.maximum(0.56, 0.64 - 0.08 * ((_fr_cmd - 0.20) / 0.25))))
+                    )
+                    _duty_lo_65 = _duty_mal_65 - 0.06
+                    _duty_hi_65 = jp.minimum(0.86, _duty_mal_65 + 0.06)
+                    _under_duty_65 = jp.maximum(0.0, _duty_lo_65 - _sole_duty_ny)
+                    _over_duty_65 = jp.maximum(0.0, _sole_duty_ny - _duty_hi_65)
+                    # Stoppar både framfotslyft (43 %!) och bakfotssläp (85,5 %!)
+                    r_duty_perfot_65 = move_gate * (
+                        110.0 * (jp.sum(_under_duty_65) + jp.max(_under_duty_65))
+                        + 90.0 * (jp.sum(_over_duty_65) + jp.max(_over_duty_65))
+                    )
+                    # Separat svinglyft fram vs bak (z_lyft_fram, z_lyft_bak): kräver att varje fot lyfter i sin svingfas!
+                    _zf_mal = float(getattr(self._config, "alt6965_z_lyft_fram", 0.14))
+                    _zb_mal = float(getattr(self._config, "alt6965_z_lyft_bak", 0.18))
+                    _z_mal_vec = jp.array([_zf_mal, _zf_mal, _zb_mal, _zb_mal], dtype=jp.float32)
+                    _rz_norm = rz / max(1e-4, float(self._swing_height))  # 0 i stöd, 0..1 i sving
+                    _z_ref_perfot = _rz_norm * _z_mal_vec * is_moving.astype(jp.float32)
+                    _i_sving_ref = (_z_ref_perfot > 0.025).astype(jp.float32)
+                    _lyft_brist = jp.maximum(0.0, (_z_ref_perfot - _fz_eff_6867) / jp.maximum(0.05, _z_mal_vec))
+                    r_lyft_perfot_65 = move_gate * 14.0 * jp.sum(_i_sving_ref * jp.square(_lyft_brist))
+                    # Straffa sidodrift & kursfel hårt vid rak gång (stoppar 115 cm snedgång!)
+                    _is_rak_65 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
+                    _y_drift_65 = data.xpos[self._backen_id, 1] - state.info.get("start_y", jp.float32(0.0))
+                    r_kurs_65 = _is_rak_65 * move_gate * (
+                        14.0 * _B(_y_drift_65 / 0.18)
+                        + 18.0 * _B(yaw_err / 0.05236)  # 3 deg skala!
+                    )
+                    # Extra mjukt 4-fotsstöd i skritt (Fr <= 0.08) + 0 % svävfas överallt
+                    _i_skritt_65 = (_fr_cmd <= 0.09).astype(jp.float32)
+                    r_stod_balans_65 = (
+                        move_gate * _i_skritt_65 * 10.0 * (_n_stod_6867 < 2.5).astype(jp.float32)
+                        + 55.0 * (_n_stod_6867 < 0.5).astype(jp.float32)
+                    )
+                    r_alt6965_cost = r_duty_perfot_65 + r_lyft_perfot_65 + r_kurs_65 + r_stod_balans_65
+                else:
+                    r_alt6965_cost = 0.0
+
                 net_4 = (
                     pos_sum_raw + r_stilla_4
                     - r_slip_cost - r_sink_cost - r_jnt_lim_cost - r_min_stod_cost
                     - r_flight_cost_4 - r_v_brist_4 - r_rak_4 - r_huk_cost_4 - r_blick_cost
                     - r_tramp_4 - r_sving_4 - r_hryck_4
                     - r_enfot_6867 - r_trefot_6867 - r_roll_6867 - r_duns_6867 - r_frigang_6867
+                    - r_alt6965_cost
                 )
                 pos_sum = 5.0 * jp.logaddexp(0.0, net_4 / 5.0)
                 # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
@@ -1753,6 +1835,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             "feet_stance_time": stance_time,
             "foot_step_ema": foot_step_ema_ny,
             "foot_contact_ema": foot_contact_ema_ny,
+            "sole_duty_ema": _sole_duty_ny if ar_alt5095 else state.info.get("sole_duty_ema", jp.full(self._n_feet, 0.76, dtype=jp.float32)),
+            "foot_swing_peak_z": _peak_z_ny if ar_alt5095 else state.info.get("foot_swing_peak_z", jp.full(self._n_feet, 0.15, dtype=jp.float32)),
+            "start_y": jp.where(bytt_cmd, data.xpos[self._backen_id, 1], state.info.get("start_y", jp.float32(0.0))),
             "last_contact": slip_contact,
             "prev_foot_xy": foot_xy,
             "last_plant_xy": jp.where(_ny_plant_upd[:, None], foot_xy, state.info["last_plant_xy"]),
