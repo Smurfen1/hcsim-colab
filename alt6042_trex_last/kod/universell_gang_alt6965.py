@@ -546,7 +546,7 @@ def _kor_cpu_fartstege_sekvens(
             last_act = act_filt
 
             fas_01 = ((phase[0] + math.pi) / (2.0 * math.pi)) % 1.0
-            _f_steg = bool(getattr(env._config, "alt6965_universell", False)) and ar_fyr
+            _f_steg = bool(getattr(env._config, "alt6965_universell", False))
             q_base = np.asarray(
                 pp.interpolera_q_ref(
                     fas_01, np.asarray(env._q_ref_tab), np.asarray(env._q_ref_mean),
@@ -556,7 +556,7 @@ def _kor_cpu_fartstege_sekvens(
                 dtype=np.float64,
             )
             scale_eff = np.asarray(env._act_scale, dtype=np.float64)
-            if _f_steg:
+            if _f_steg and ar_fyr:
                 _v_span = max(0.5, float(profil["_harlett"]["v_max"]) - float(env._ref_v))
                 _fast_u = max(0.0, min(1.0, (abs(v_cmd) - float(env._ref_v)) / _v_span))
                 scale_eff = scale_eff * (1.0 + 0.45 * _fast_u)

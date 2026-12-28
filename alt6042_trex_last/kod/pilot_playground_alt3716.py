@@ -1048,7 +1048,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             fas_01 = ((state.info["phase"][0] + jp.pi) / (2.0 * jp.pi)) % 1.0
             # Alt 4255 / Alt 6999: RSI startar redan på q_ref(fas0); vid alt6965_universell skalas
             # stegamplituden mjukt med sqrt(v/v_ref) ovanför v_ref (exakt 1,00x i lugn skritt)!
-            _f_steg = bool(getattr(self._config, "alt6965_universell", False)) and self._ar_fyrbent
+            _f_steg = bool(getattr(self._config, "alt6965_universell", False))
             q_base = interpolera_q_ref(
                 fas_01, self._q_ref_tab, self._q_ref_mean, self._orig_pose_jp, jp.abs(cmd[0]), self._ref_v, jp,
                 ramp=1.0, fart_steglangd=_f_steg,
@@ -1228,8 +1228,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         else:
             flygfas = (~contact[0] & ~contact[1]).astype(jp.float32)
         strict_b2 = bool(getattr(self._config, "strict_b2", False))
-        # Alt 4584 / Sellers m.fl. 2017: 7-tons T. rex har 0 % svävfas även i rask jakt (upp till 2,95 m/s)
-        r_flight = flygfas * (cmd[0] <= (3.0 if strict_b2 else 2.4)).astype(jp.float32)
+        # Alt 4584 / Sellers m.fl. 2017 / Alt 7001: 8,5-tons T. rex har 0 % svävfas även i fullt utfall (upp till 3,6 m/s)
+        _flyg_tak = 3.6 if bool(getattr(self._config, "alt6965_universell", False)) else (3.0 if strict_b2 else 2.4)
+        r_flight = flygfas * (cmd[0] <= _flyg_tak).astype(jp.float32)
 
         # K1 Fix #4 / Alt 4532: Dödzonsfri fartbelöning (vid strict_b2: exakt målfart utan +10 %-överslag!)
         sc = self._config.reward_config.scales
