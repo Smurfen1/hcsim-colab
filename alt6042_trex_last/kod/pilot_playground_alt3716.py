@@ -1544,12 +1544,24 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     _fz_eff_6867 = jp.maximum(0.0, foot_z)
                     _stod_6867 = _fz_eff_6867 <= 0.045
                 _n_stod_6867 = jp.sum(_stod_6867.astype(jp.float32))
-                r_enfot_6867 = _w_enfot_6867 * (_n_stod_6867 <= 1.5).astype(jp.float32) if _w_enfot_6867 > 0.0 else 0.0
-                if _w_trefot_6867 > 0.0:
-                    _lag_fart_6867 = (jp.abs(cmd[0]) < 0.85).astype(jp.float32)
-                    r_trefot_6867 = _w_trefot_6867 * (_n_stod_6867 < 2.5).astype(jp.float32) * (0.45 + 0.55 * _lag_fart_6867)
+                if bool(getattr(self._config, "alt6956_fart_stod", False)):
+                    # Alt 6956 (Astra 6.3 §3): hastighetsberoende stödkrav — 75–80 % 3-fots elefantgång i skritt (<=1,2 m/s),
+                    # mjuk övergång till snabb 2–3-fots elefantlunk (>1,5 m/s) med HÅRT 0 %-svävfasförbud på alla farter!
+                    _s_fast_6956 = jp.clip((jp.abs(cmd[0]) - 1.20) / 0.40, 0.0, 1.0)
+                    _r_flyg_6956 = 45.0 * (_n_stod_6867 < 0.5).astype(jp.float32)
+                    r_enfot_6867 = (_w_enfot_6867 * (1.0 - 0.45 * _s_fast_6956) * (_n_stod_6867 <= 1.5).astype(jp.float32) if _w_enfot_6867 > 0.0 else 0.0) + _r_flyg_6956
+                    if _w_trefot_6867 > 0.0:
+                        _lag_fart_6867 = (jp.abs(cmd[0]) < 0.85).astype(jp.float32)
+                        r_trefot_6867 = _w_trefot_6867 * (1.0 - _s_fast_6956) * (_n_stod_6867 < 2.5).astype(jp.float32) * (0.45 + 0.55 * _lag_fart_6867)
+                    else:
+                        r_trefot_6867 = 0.0
                 else:
-                    r_trefot_6867 = 0.0
+                    r_enfot_6867 = _w_enfot_6867 * (_n_stod_6867 <= 1.5).astype(jp.float32) if _w_enfot_6867 > 0.0 else 0.0
+                    if _w_trefot_6867 > 0.0:
+                        _lag_fart_6867 = (jp.abs(cmd[0]) < 0.85).astype(jp.float32)
+                        r_trefot_6867 = _w_trefot_6867 * (_n_stod_6867 < 2.5).astype(jp.float32) * (0.45 + 0.55 * _lag_fart_6867)
+                    else:
+                        r_trefot_6867 = 0.0
                 if _w_roll_6867 > 0.0:
                     r_roll_6867 = _w_roll_6867 * (
                         jp.square(jp.maximum(0.0, jp.abs(grav[1]) - 0.025) / 0.030)

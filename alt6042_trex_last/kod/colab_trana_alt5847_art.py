@@ -96,6 +96,7 @@ def main():
     alt6867_duns_w = None
     alt6867_frigang_w = None
     alt6867_elefant_fas = False
+    alt6956_fart_stod = False
     glb_forprov = None
     snabb_cgrind = False
     ref_ga_override = None
@@ -154,6 +155,7 @@ def main():
         elif a.startswith("--alt6867-duns-w="): alt6867_duns_w = float(a.split("=", 1)[1])
         elif a.startswith("--alt6867-frigang-w="): alt6867_frigang_w = float(a.split("=", 1)[1])
         elif a == "--alt6867-elefant-fas": alt6867_elefant_fas = True
+        elif a == "--alt6956-fart-stod": alt6956_fart_stod = True
         elif a.startswith("--glb-forprov="): glb_forprov = a.split("=", 1)[1]
         elif a == "--snabb-cgrind": snabb_cgrind = True
         elif a.startswith("--ref-ga="): ref_ga_override = a.split("=", 1)[1]
@@ -215,6 +217,7 @@ def main():
         alt6867_enfot_w=alt6867_enfot_w, alt6867_trefot_w=alt6867_trefot_w,
         alt6867_roll_w=alt6867_roll_w, alt6867_duns_w=alt6867_duns_w, alt6867_frigang_w=alt6867_frigang_w,
         alt6867_elefant_fas=alt6867_elefant_fas,
+        alt6956_fart_stod=alt6956_fart_stod,
     )
     # Alt 6291 (Astra Omg3 §5.4): cfg_eval får SAMMA rak_v_mal, alt6058_rak_andel och styrflaggor som cfg_train!
     cfg_eval = am.make_alt4759_art_config(
@@ -236,6 +239,7 @@ def main():
         alt6867_enfot_w=alt6867_enfot_w, alt6867_trefot_w=alt6867_trefot_w,
         alt6867_roll_w=alt6867_roll_w, alt6867_duns_w=alt6867_duns_w, alt6867_frigang_w=alt6867_frigang_w,
         alt6867_elefant_fas=alt6867_elefant_fas,
+        alt6956_fart_stod=alt6956_fart_stod,
     )
     if "--trex-d58-motor" in sys.argv or "--trex-motor-alltid" in sys.argv:
         if art != "Tyrannosaurus_rex" or rak_v_mal != 1.30 or not steg2_granser:
