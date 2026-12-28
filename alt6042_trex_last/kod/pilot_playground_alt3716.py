@@ -1093,6 +1093,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         kk_pre = state.info.get("knuff_kvar", jp.int32(0))
         u_lugn = jp.clip((10.0 - kk_pre.astype(jp.float32)) / 10.0, 0.0, 1.0)
         lugn_arm = u_lugn * u_lugn * (3.0 - 2.0 * u_lugn)
+        if bool(getattr(self._config, "alt6965_universell", False)) and not self._ar_fyrbent:
+            # Alt 7001 (Håkan 2026-12-29): Full rörlighet i T. rex framben & klor (200 kg/arm) under utfall/jakt (>1,85 m/s) och stridsknuff!
+            _jakt_arm = jp.clip((jp.abs(cmd[0]) - 1.85) / 0.45, 0.0, 1.0)
+            lugn_arm = lugn_arm * (1.0 - _jakt_arm)
         scale_eff = self._act_scale
         if bool(getattr(self._config, "alt6965_universell", False)) and self._ar_fyrbent:
             # Alt 6999: behåll exakt 1,00x mjuk dämpning i lugn skritt (<= v_ref), men öppna gradvis
