@@ -8,9 +8,9 @@ mappning = "../arter/Edmontosaurus/Edmontosaurus_mappning.json"
 ref_ga = "../arter/Edmontosaurus/Edmontosaurus_ref_elefant_alt6965.npz"
 
 [auto_uppmatt_ur_glb]
-glb_sha256 = "4b875c8f3dc2a3ddde27f8d25633734c07c14e4fa4548e0c4fe57d03568ab234"
+glb_sha256 = "ac6fafaee88577ffabb0e4377e2fd2fa55dddd250fb36b00c69996f0f50b9a95"
 massa_kg = 10562.0
-hoft_hojd_m = 3.0061
+hoft_hojd_m = 3.0060
 benlangd_fram_m = 2.3436
 benlangd_bak_m = 2.7630
 fot_langd_fram_m = 0.355

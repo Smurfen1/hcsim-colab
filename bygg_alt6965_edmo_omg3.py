@@ -120,17 +120,19 @@ def main():
     bak_hx, bak_hy = max(0.08, 0.5 * fot_langd_bak_m - r_sole), max(0.08, 0.5 * 0.420 - r_sole)
     bak_cz = -(P["bak_fot_H"][2] - r_sole)
 
+    # Realistisk fyrbent massfördelning för 10 562 kg vuxen Edmontosaurus (Maidment et al. 2014 / Sellers et al. 2009):
+    # Tung bröstkorg/skuldergördel (~42 % framlast / ~58 % baklast -> stadiga framben utan studs!)
     M = {
-        "backen": 2850.0,
-        "rygg_bak": 2100.0, "rygg_mitt": 1450.0, "rygg_fram": 980.0,
-        "fram_lar_H": 115.0, "fram_lar_V": 115.0,
-        "fram_skank_H": 55.0, "fram_skank_V": 55.0,
-        "fram_fot_H": 36.0, "fram_fot_V": 36.0,
-        "bak_lar_H": 340.0, "bak_lar_V": 340.0,
-        "bak_skank_H": 150.0, "bak_skank_V": 150.0,
-        "bak_fot_H": 70.0, "bak_fot_V": 70.0,
-        "hals_bas": 260.0, "hals_topp": 160.0, "huvud": 260.0, "kake": 45.0,
-        "svans_rot": 580.0, "svans_mitt": 240.0, "svans_spets": 105.0,
+        "backen": 1805.0,
+        "rygg_bak": 1350.0, "rygg_mitt": 1680.0, "rygg_fram": 2580.0,
+        "fram_lar_H": 165.0, "fram_lar_V": 165.0,
+        "fram_skank_H": 75.0, "fram_skank_V": 75.0,
+        "fram_fot_H": 46.0, "fram_fot_V": 46.0,
+        "bak_lar_H": 320.0, "bak_lar_V": 320.0,
+        "bak_skank_H": 145.0, "bak_skank_V": 145.0,
+        "bak_fot_H": 65.0, "bak_fot_V": 65.0,
+        "hals_bas": 340.0, "hals_topp": 210.0, "huvud": 310.0, "kake": 55.0,
+        "svans_rot": 350.0, "svans_mitt": 160.0, "svans_spets": 90.0,
     }
     tot_m = sum(M.values())
     t_solref, zeta_solref = ug.berakna_solref_tid(tot_m)
@@ -411,10 +413,11 @@ def main():
         return np.radians(lar), np.radians(sk), np.radians(fot)
 
     # Touchdown-tider: FR=0.00, RL=0.25, FL=0.50, RR=0.75 (ren 4-takts elefantgång, 100 % V/H-symmetrisk!)
+    # Mjukare frambenslyft (~13-15 cm) så framkroppen aldrig studsar, och rent ~18-20 cm bakfotslyft!
     td_map = {"fram_H": 0.00, "bak_V": 0.25, "fram_V": 0.50, "bak_H": 0.75}
     for prefix, amp_d, sgn_s, sk_d, sgn_u, extra_l in (
-        ("fram", amp_fram_deg, sgn_fl, 22.0, sgn_fs_up, 4.0),
-        ("bak",  amp_bak_deg,  sgn_bl, 26.0, sgn_bs_up, 5.5),
+        ("fram", min(13.5, amp_fram_deg), sgn_fl, 13.0, sgn_fs_up, 2.0),
+        ("bak",  min(13.5, amp_bak_deg),  sgn_bl, 20.0, sgn_bs_up, 4.0),
     ):
         for side in ("H", "V"):
             l_r, s_r, f_r = elefant_ben(u, td_map[f"{prefix}_{side}"], amp_d, sgn_s, sk_d, sgn_u, extra_l)
@@ -425,9 +428,9 @@ def main():
     # Levande motfas-svansvåg A_k * sin(2*pi*phi - 0.15*k) (Astra Alt 6965: ±6–11° yaw + ±2,5–4° pitch!)
     # Perfekt V/H-spegelsymmetrisk: sin(2*pi*(u + 0.5)) == -sin(2*pi*u) för yaw, och 2x-frekvens för vertikal följerörelse!
     phi = 2.0 * math.pi * u
-    q_ref[:, idx_j["svans_rot_yaw"]]     = np.radians(6.5 * np.sin(phi - 0.15 * 0))
-    q_ref[:, idx_j["svans_mitt_yaw"]]    = np.radians(9.0 * np.sin(phi - 0.15 * 1))
-    q_ref[:, idx_j["svans_spets_yaw"]]   = np.radians(11.0 * np.sin(phi - 0.15 * 2))
+    q_ref[:, idx_j["svans_rot_yaw"]]     = np.radians(5.5 * np.sin(phi - 0.15 * 0))
+    q_ref[:, idx_j["svans_mitt_yaw"]]    = np.radians(7.5 * np.sin(phi - 0.15 * 1))
+    q_ref[:, idx_j["svans_spets_yaw"]]   = np.radians(9.5 * np.sin(phi - 0.15 * 2))
     q_ref[:, idx_j["svans_rot_pitch"]]   = np.radians(2.5 * np.sin(2.0 * phi - 0.25))
     q_ref[:, idx_j["svans_mitt_pitch"]]  = np.radians(3.2 * np.sin(2.0 * phi - 0.55))
     q_ref[:, idx_j["svans_spets_pitch"]] = np.radians(4.0 * np.sin(2.0 * phi - 0.85))
@@ -595,7 +598,8 @@ seed = 6965
         ],
     }
     nb_p = REPO / "Alt6965_Edmontosaurus_Omg3_Universell_L4_Warp.ipynb"
-    nb_p.write_text(json.dumps(nb, indent=2, ensure_ascii=False), encoding="utf-8")
+    if not nb_p.exists():
+        nb_p.write_text(json.dumps(nb, indent=2, ensure_ascii=False), encoding="utf-8")
 
     # ---- RÖD-TILL-GRÖN BEVIS AV GRIND 0 ----
     print("\n--- RÖD-TILL-GRÖN TEST AV GRIND 0 (bevisar att gamla 0,84 m sulan + ±40° ankeln stoppas RÖDA!) ---")

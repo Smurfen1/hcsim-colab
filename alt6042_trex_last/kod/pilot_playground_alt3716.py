@@ -1633,38 +1633,50 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         jp.where(_fr_cmd <= 0.20, 0.74 - 0.10 * ((_fr_cmd - 0.08) / 0.12),
                                  jp.maximum(0.56, 0.64 - 0.08 * ((_fr_cmd - 0.20) / 0.25))))
                     )
-                    _duty_lo_65 = _duty_mal_65 - 0.06
+                    _duty_lo_65 = _duty_mal_65 - 0.05
                     _duty_hi_65 = jp.minimum(0.86, _duty_mal_65 + 0.06)
                     _under_duty_65 = jp.maximum(0.0, _duty_lo_65 - _sole_duty_ny)
                     _over_duty_65 = jp.maximum(0.0, _sole_duty_ny - _duty_hi_65)
-                    # Stoppar både framfotslyft (43 %!) och bakfotssläp (85,5 %!)
-                    r_duty_perfot_65 = move_gate * (
-                        110.0 * (jp.sum(_under_duty_65) + jp.max(_under_duty_65))
-                        + 90.0 * (jp.sum(_over_duty_65) + jp.max(_over_duty_65))
+                    # Positiv per-fot duty-belöning + måttlig straffterm (kväver INTE logaddexp-gradienten!)
+                    r_duty_pos_65 = move_gate * (
+                        16.0 * jp.mean(jp.exp(-jp.square((_sole_duty_ny - _duty_mal_65) / 0.10)))
+                        + 12.0 * jp.exp(-jp.square((jp.min(_sole_duty_ny) - _duty_mal_65) / 0.10))
                     )
-                    # Separat svinglyft fram vs bak (z_lyft_fram, z_lyft_bak): kräver att varje fot lyfter i sin svingfas!
-                    _zf_mal = float(getattr(self._config, "alt6965_z_lyft_fram", 0.14))
+                    r_duty_perfot_65 = move_gate * (
+                        28.0 * (jp.sum(_under_duty_65) + jp.max(_under_duty_65))
+                        + 22.0 * (jp.sum(_over_duty_65) + jp.max(_over_duty_65))
+                    )
+                    # Separat svinglyft fram vs bak (z_lyft_fram, z_lyft_bak) + tak mot studsiga framben!
+                    _zf_mal = float(getattr(self._config, "alt6965_z_lyft_fram", 0.13))
                     _zb_mal = float(getattr(self._config, "alt6965_z_lyft_bak", 0.18))
                     _z_mal_vec = jp.array([_zf_mal, _zf_mal, _zb_mal, _zb_mal], dtype=jp.float32)
-                    _rz_norm = rz / max(1e-4, float(self._swing_height))  # 0 i stöd, 0..1 i sving
+                    _rz_norm = rz / max(1e-4, float(self._swing_height))
                     _z_ref_perfot = _rz_norm * _z_mal_vec * is_moving.astype(jp.float32)
                     _i_sving_ref = (_z_ref_perfot > 0.025).astype(jp.float32)
                     _lyft_brist = jp.maximum(0.0, (_z_ref_perfot - _fz_eff_6867) / jp.maximum(0.05, _z_mal_vec))
-                    r_lyft_perfot_65 = move_gate * 14.0 * jp.sum(_i_sving_ref * jp.square(_lyft_brist))
-                    # Straffa sidodrift & kursfel hårt vid rak gång (stoppar 115 cm snedgång!)
+                    _lyft_over = jp.maximum(0.0, (_fz_eff_6867 - 1.35 * _z_mal_vec) / jp.maximum(0.05, _z_mal_vec))
+                    r_lyft_perfot_65 = move_gate * (
+                        10.0 * jp.sum(_i_sving_ref * jp.square(_lyft_brist))
+                        + 8.0 * jp.sum(jp.square(_lyft_over))
+                    )
+                    # Hårt kurs- & sidodriftslås vid rak gång (mål |yaw| <= 4°, sido <= 20 cm)
                     _is_rak_65 = (jp.abs(cmd[2]) < 0.01).astype(jp.float32)
                     _y_drift_65 = data.xpos[self._backen_id, 1] - state.info.get("start_y", jp.float32(0.0))
                     r_kurs_65 = _is_rak_65 * move_gate * (
-                        14.0 * _B(_y_drift_65 / 0.18)
-                        + 18.0 * _B(yaw_err / 0.05236)  # 3 deg skala!
+                        10.0 * _B(_y_drift_65 / 0.16)
+                        + 14.0 * _B(yaw_err / 0.05236)
                     )
-                    # Extra mjukt 4-fotsstöd i skritt (Fr <= 0.08) + 0 % svävfas överallt
+                    # Mjuk 4-fots/3-fots tyngdöverföring i skritt (Fr <= 0.09) + hårt 0 %-svävfasförbud
                     _i_skritt_65 = (_fr_cmd <= 0.09).astype(jp.float32)
-                    r_stod_balans_65 = (
-                        move_gate * _i_skritt_65 * 10.0 * (_n_stod_6867 < 2.5).astype(jp.float32)
-                        + 55.0 * (_n_stod_6867 < 0.5).astype(jp.float32)
+                    r_stod_pos_65 = move_gate * _i_skritt_65 * (
+                        6.0 * (_n_stod_6867 >= 2.5).astype(jp.float32)
+                        + 4.0 * (_n_stod_6867 >= 3.5).astype(jp.float32)
                     )
-                    r_alt6965_cost = r_duty_perfot_65 + r_lyft_perfot_65 + r_kurs_65 + r_stod_balans_65
+                    r_stod_balans_65 = (
+                        move_gate * _i_skritt_65 * 8.0 * (_n_stod_6867 < 2.5).astype(jp.float32)
+                        + 50.0 * (_n_stod_6867 < 0.5).astype(jp.float32)
+                    )
+                    r_alt6965_cost = (r_duty_perfot_65 + r_lyft_perfot_65 + r_kurs_65 + r_stod_balans_65) - (r_duty_pos_65 + r_stod_pos_65)
                 else:
                     r_alt6965_cost = 0.0
 
