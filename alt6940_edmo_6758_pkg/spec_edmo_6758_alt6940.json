@@ -1,0 +1,19 @@
+{
+  "Edmontosaurus": {
+    "alt": "Alt 6940",
+    "ar_fyrbent": true,
+    "nu": 45,
+    "sim_dt": 0.002,
+    "solref_t": 0.006,
+    "v_min": 0.45,
+    "v_max": 2.4,
+    "v_ref": 1.2,
+    "v_rask": 2.0,
+    "cmd_v_norm": 2.0,
+    "knuff_eval_dv": 0.55,
+    "cykel_s": 1.95,
+    "massa_kg": 10562.0,
+    "glb_sha256": "4b875c8f3dc2a3ddde27f8d25633734c07c14e4fa4548e0c4fe57d03568ab234",
+    "ref_fil": "Edmontosaurus_ref_elefant_alt6940.npz"
+  }
+}
