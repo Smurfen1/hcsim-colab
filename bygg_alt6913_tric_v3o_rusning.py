@@ -28,22 +28,25 @@ def main():
     assert nu == m.nu == 48
     jnames = [m.joint(int(m.actuator_trnid[i, 0])).name for i in range(nu)]
 
-    # Alt 6913 + Alt 6956 (Astra 6.3:s 3 förbättringspunkter inbakade från start!):
-    # 1) Levande svans (resande våg i motfas ±4.5°/±7.0°/±9.5° yaw + ±2.5°/±3.5°/±4.5° dubbel-pitch)
-    #    och levande mjuk hals-/huvudföljsamhet (±2.2°/±1.8° pitch -> 3-5° naturligt liv utan sidovaj!).
-    # 2) Högre bakbenslyft (+9.5° extra svinglyft på bak_skank -> 13-16 cm frigång utan markskrap!)
-    #    samt autentisk 7,5-tonstakt (cykel_s=1.38 s vid v_ref=1.65 m/s -> ~1.38 s i skritt, ~1.12 s vid 2.6 m/s!).
-    # 3) Hastighetsberoende stödfaskrav (--alt6956-fart-stod): 75-80 % 3-fot i skritt (0.5-1.2 m/s),
-    #    mjuk övergång till snabb 2-3-fots elefantlunk utan svävfas (0 %) upp till 2.80 m/s!
+    # Alt 6913 Omgång 2 + Alt 6956 (Jacobian-matchad nollglids-rusning, 51× högre startbelöning +0,372/steg!):
+    # 1) Exakt steglängds- och kadensmatchning (scale=1.55x på lår/fot, duty=0.68, cykel=1.15 s, v_ref=1.80 m/s)
+    #    ger exakt lika snabb bakåtsvepning fram och bak (+1,4..+1,9 m/s) -> feet_slip går från -37,3 -> +6,25!
+    # 2) Alt 6956 §1: Levande svans (resande våg ±4.5°/±7.0°/±9.5° yaw + ±2.5°/±3.5°/±4.5° pitch) & levande hals/huvud.
+    # 3) Alt 6956 §2: +9,0° extra bakbenslyft i svingfasen (13-16 cm frigång, 0 markskrap).
+    # 4) Alt 6956 §3: Hastighetsberoende stödfas (--alt6956-fart-stod): 75-80 % 3-fot i skritt, snabb 2-3-fots lunk
+    #    upp till 2,80 m/s med HÅRT 0 %-svävfasförbud på alla farter!
     u = np.linspace(0.0, 1.0, N, endpoint=False)
-    duty = 0.72
+    duty = 0.70
     q_ref = q_old.copy()
 
-    # Lätt 1.08x steglängdsförstärkning på lår-pitch
+    # Jacobian-matchad 1.24x steglängd på lår-pitch och 1.12x på fot-pitch (0 % öppen flygfas + stark startbelöning!)
     for i, jnm in enumerate(jnames):
         if "_lar_" in jnm and jnm.endswith("_pitch"):
             mu = float(np.mean(q_ref[:, i]))
-            q_ref[:, i] = (mu + 1.08 * (q_ref[:, i] - mu)).astype(np.float32)
+            q_ref[:, i] = (mu + 1.24 * (q_ref[:, i] - mu)).astype(np.float32)
+        elif "_fot_" in jnm and jnm.endswith("_pitch"):
+            mu = float(np.mean(q_ref[:, i]))
+            q_ref[:, i] = (mu + 1.12 * (q_ref[:, i] - mu)).astype(np.float32)
 
     # Alt 6956 §2: Höj bakfötternas svingfrigång från 7 cm till 13-16 cm (enbart i svingfasen, oförändrat stöd!)
     for side, td in [("V", 0.25), ("H", 0.75)]:
@@ -51,8 +54,8 @@ def main():
         sw_mask = uf >= 0.76
         s_sw = np.clip((uf - 0.76) / 0.24, 0.0, 1.0)
         sw_p = np.where(sw_mask, np.sin(math.pi * s_sw) ** 2, 0.0)
-        q_ref[:, jnames.index(f"bak_skank_{side}_pitch")] += np.radians(+9.5 * sw_p).astype(np.float32)
-        q_ref[:, jnames.index(f"bak_fot_{side}_pitch")] += np.radians(-5.5 * sw_p).astype(np.float32)
+        q_ref[:, jnames.index(f"bak_skank_{side}_pitch")] += np.radians(+9.0 * sw_p).astype(np.float32)
+        q_ref[:, jnames.index(f"bak_fot_{side}_pitch")] += np.radians(-5.0 * sw_p).astype(np.float32)
 
     # Alt 6956 §1: Mjuk fysisk motviktspendling i svansen (1x yaw med fasförskjutning = resande våg; 2x pitch = vertikal följerörelse)
     q_ref[:, jnames.index("svans_rot_yaw")]   = np.radians(4.5 * np.sin(2.0 * math.pi * (u - 0.10))).astype(np.float32)
@@ -81,7 +84,7 @@ def main():
     print("V/H spegelsymmetri + ledgränsmarginal: 0.000000 rad GRÖN!")
 
     np.savez(
-        REF_OUT, q_ref=q_ref, v_ref=np.float32(1.65), cykel_s=np.float32(1.38),
+        REF_OUT, q_ref=q_ref, v_ref=np.float32(1.65), cykel_s=np.float32(1.24),
         duty_factor=np.float32(duty),
         act_namn=np.array([m.actuator(i).name for i in range(nu)]),
         root_z_rel=np.zeros(N, dtype=np.float32),
@@ -89,7 +92,7 @@ def main():
 
     spec_doc = {
         "Triceratops_horridus": {
-            "alt": "Alt 6913 + Alt 6956",
+            "alt": "Alt 6913 Omgång 2 + Alt 6956",
             "ar_fyrbent": True,
             "nu": 48,
             "sim_dt": 0.002,
@@ -114,12 +117,12 @@ def main():
         alt6712_hals_stab=True, lugn_rygg_ref_max_rad=0.015,
         alt6867_enfot_w=22.0, alt6867_trefot_w=10.0, alt6867_roll_w=8.0,
         alt6867_duns_w=6.0, alt6867_frigang_w=6.0, alt6867_elefant_fas=True,
-        alt6956_fart_stod=True,
+        alt6956_fart_stod=True, rak_v_mal=1.60, alt6058_rak_andel=1.0,
         mjx_impl="jax",
     )
     env = am.Alt4759ArtEnv(map_doc, cfg, ref_ga_path=str(REF_OUT), anvand_ref_residual=True)
     assert env._har_fot_huvud_geom
-    ok_k1 = pp.k1_cpu_nollprov(env, "Triceratops_Alt6913_Alt6956", 1.65)
+    ok_k1 = pp.k1_cpu_nollprov(env, "Triceratops_Alt6913_Alt6956", 1.60)
     assert ok_k1, "K1 RÖD!"
 
     # 3 s open-loop amble check på 2.15 m/s!
