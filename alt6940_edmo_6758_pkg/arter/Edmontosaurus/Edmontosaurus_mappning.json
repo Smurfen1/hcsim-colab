@@ -9,7 +9,7 @@
   "dt_sim_s": 0.002,
   "v_max_m_s": 5.54,
   "xml": "/home/hakan/varelser-arb/alt3471-traningslager/alt4128_hcsim_colab/alt6940_edmo_6758_pkg/arter/Edmontosaurus/Edmontosaurus_alt3471.xml",
-  "xml_sha256": "338d07af6c714990936176e2e129825309f0f842da00face6daf6dc332cd405f",
+  "xml_sha256": "284a3d876b863b40237de0d16a31607159f4f252605d802e4dcef03a5f1866a5",
   "fot_sites": [
     "bak_fot_H_spets",
     "bak_fot_H_hal",

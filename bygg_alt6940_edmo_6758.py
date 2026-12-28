@@ -92,14 +92,14 @@ def main():
         pd_specs.append({"led": jname, "max_tau": round(force, 3), "kp": round(kp, 3), "kv": round(kv, 3), "lim_grad": round(max(abs(lo_deg), abs(hi_deg)), 2)})
         aktuatorer.append({"namn": f"act_{jname}", "led": jname, "gear_Nm": round(force, 3), "lo_rad": round(lo_r, 5), "hi_rad": round(hi_r, 5), "lim_grad": round(max(abs(lo_deg), abs(hi_deg)), 2)})
 
-    def body_xml(name, rel_pos, p_end_rel, rad, mass, joints, children_xml="", extra_geoms="", extra_sites="", contype=4, conaffinity=1):
+    def body_xml(name, rel_pos, p_end_rel, rad, mass, joints, children_xml="", extra_geoms="", extra_sites="", contype=4, conaffinity=1, geom_suffix=""):
         com, I6 = b67.capsule_inertia(mass, np.zeros(3), p_end_rel, rad)
         lines = [f'<body name="{name}" pos="{b67.fmt_v(rel_pos)}">']
         lines.append(f'  <inertial pos="{b67.fmt_v(com)}" mass="{mass:.3f}" fullinertia="{b67.fmt_I(I6)}"/>')
         for jn, axis, lo_d, hi_d, arm_v in joints:
             lines.append(f'  <joint name="{jn}" type="hinge" axis="{axis}" range="{lo_d:.2f} {hi_d:.2f}" armature="{arm_v:.6f}" damping="0.0"/>')
         if float(np.linalg.norm(p_end_rel)) > 1e-4:
-            lines.append(f'  <geom name="geom_{name}" type="capsule" fromto="0 0 0 {b67.fmt_v(p_end_rel)}" size="{rad:.4f}" mass="{mass:.4f}" material="kropp_mat" contype="{contype}" conaffinity="{conaffinity}"/>')
+            lines.append(f'  <geom name="geom_{name}{geom_suffix}" type="capsule" fromto="0 0 0 {b67.fmt_v(p_end_rel)}" size="{rad:.4f}" mass="{mass:.4f}" material="kropp_mat" contype="{contype}" conaffinity="{conaffinity}"/>')
         if extra_geoms: lines.append(extra_geoms)
         if extra_sites: lines.append(extra_sites)
         if children_xml: lines.append(children_xml)
@@ -119,7 +119,7 @@ def main():
         y0_b, y1_b = -bak_hy, +bak_hy
         z_site = -P[f"bak_fot_{side}"][2]
         fot_geoms = (
-            f'  <geom name="geom_bak_fot_{side}_sula" type="capsule" fromto="{x0_s:.5f} 0.0 {bak_cz:.5f} {x1_s:.5f} 0.0 {bak_cz:.5f}" size="{r_sole:.4f}" mass="40.0" material="fot_mat" contype="2" conaffinity="1"/>\n'
+            f'  <geom name="geom_bak_fot_{side}" type="capsule" fromto="{x0_s:.5f} 0.0 {bak_cz:.5f} {x1_s:.5f} 0.0 {bak_cz:.5f}" size="{r_sole:.4f}" mass="40.0" material="fot_mat" contype="2" conaffinity="1"/>\n'
             f'  <geom name="geom_bak_fot_{side}_bredd" type="capsule" fromto="{bak_cx_rel:.5f} {y0_b:.5f} {bak_cz:.5f} {bak_cx_rel:.5f} {y1_b:.5f} {bak_cz:.5f}" size="{r_sole:.4f}" mass="30.0" material="fot_mat" contype="2" conaffinity="1"/>'
         )
         fot_sites = (
@@ -134,7 +134,7 @@ def main():
         add_act(f"bak_fot_{side}_roll",   -6,  6, 185000*S_KP, 12500*S_KV,  72000*S_KP)
         fot_b = body_xml(f"bak_fot_{side}", r_fot, np.array([bak_cx_rel, 0.0, bak_cz]), 0.055, M[f"bak_fot_{side}"],
                          [(f"bak_fot_{side}_pitch", "0 1 0", -40, 40, 0.08), (f"bak_fot_{side}_roll", "1 0 0", -6, 6, 0.08)],
-                         extra_geoms=fot_geoms, extra_sites=fot_sites, contype=0, conaffinity=0)
+                         extra_geoms=fot_geoms, extra_sites=fot_sites, contype=0, conaffinity=0, geom_suffix="_vrist")
         sk_b = body_xml(f"bak_skank_{side}", r_sk, r_fot, 0.15, M[f"bak_skank_{side}"],
                         [(f"bak_skank_{side}_pitch", "0 1 0", -50, 50, 0.15)], children_xml=fot_b)
         lar_b = body_xml(f"bak_lar_{side}", r_lar, r_sk, 0.44, M[f"bak_lar_{side}"],
@@ -159,7 +159,7 @@ def main():
         y0_b, y1_b = -fram_hy, +fram_hy
         z_site = -P[f"fram_fot_{side}"][2]
         fot_geoms = (
-            f'  <geom name="geom_fram_fot_{side}_sula" type="capsule" fromto="{x0_s:.5f} 0.0 {fram_cz:.5f} {x1_s:.5f} 0.0 {fram_cz:.5f}" size="{r_sole:.4f}" mass="22.0" material="fot_mat" contype="2" conaffinity="1"/>\n'
+            f'  <geom name="geom_fram_fot_{side}" type="capsule" fromto="{x0_s:.5f} 0.0 {fram_cz:.5f} {x1_s:.5f} 0.0 {fram_cz:.5f}" size="{r_sole:.4f}" mass="22.0" material="fot_mat" contype="2" conaffinity="1"/>\n'
             f'  <geom name="geom_fram_fot_{side}_bredd" type="capsule" fromto="{fram_cx_rel:.5f} {y0_b:.5f} {fram_cz:.5f} {fram_cx_rel:.5f} {y1_b:.5f} {fram_cz:.5f}" size="{r_sole:.4f}" mass="14.0" material="fot_mat" contype="2" conaffinity="1"/>'
         )
         fot_sites = (
@@ -174,7 +174,7 @@ def main():
         add_act(f"fram_fot_{side}_roll",     -6,  6, 155000*S_KP, 10500*S_KV,  60000*S_KP)
         fot_b = body_xml(f"fram_fot_{side}", r_fot, np.array([fram_cx_rel, 0.0, fram_cz]), 0.055, M[f"fram_fot_{side}"],
                          [(f"fram_fot_{side}_pitch", "0 1 0", -35, 35, 0.06), (f"fram_fot_{side}_roll", "1 0 0", -6, 6, 0.06)],
-                         extra_geoms=fot_geoms, extra_sites=fot_sites, contype=0, conaffinity=0)
+                         extra_geoms=fot_geoms, extra_sites=fot_sites, contype=0, conaffinity=0, geom_suffix="_vrist")
         sk_b = body_xml(f"fram_skank_{side}", r_sk, r_fot, 0.12, M[f"fram_skank_{side}"],
                         [(f"fram_skank_{side}_pitch", "0 1 0", -45, 30, 0.08)], children_xml=fot_b)
         lar_b = body_xml(f"fram_lar_{side}", r_lar, r_sk, 0.26, M[f"fram_lar_{side}"],
@@ -322,16 +322,16 @@ def main():
         fot_rad = -(lar_rad + 0.85 * sk_rad)
         return lar_rad.astype(np.float32), sk_rad.astype(np.float32), fot_rad.astype(np.float32)
 
-    # Framfötter (FR=fram_H td=0.00, FL=fram_V td=0.50) — raka pelarben i stöd, lugnt 8-12 cm svinglyft
+    # Framfötter (FR=fram_H td=0.00, FL=fram_V td=0.50) — raka pelarben i stöd, lugnt 10-12 cm svinglyft
     for side, td in [("H", 0.00), ("V", 0.50)]:
-        lp, sp, fp = elefant_ben(u, td, amp_deg=5.0, sk_deg=-7.0, lar_sw_lift_deg=-1.0)
+        lp, sp, fp = elefant_ben(u, td, amp_deg=5.0, sk_deg=-5.5, lar_sw_lift_deg=-0.5)
         q_ref[:, jnames.index(f"fram_lar_{side}_pitch")] = lp
         q_ref[:, jnames.index(f"fram_skank_{side}_pitch")] = sp
         q_ref[:, jnames.index(f"fram_fot_{side}_pitch")] = fp
 
-    # Bakfötter (RL=bak_V td=0.25, RR=bak_H td=0.75) — raka höga hadrosaurieben, tydligt 8-12 cm hock-lyft i sving
+    # Bakfötter (RL=bak_V td=0.25, RR=bak_H td=0.75) — raka höga hadrosaurieben, tydligt 6-9 cm hock-lyft i sving
     for side, td in [("V", 0.25), ("H", 0.75)]:
-        lp, sp, fp = elefant_ben(u, td, amp_deg=5.5, sk_deg=-18.0, lar_sw_lift_deg=-1.5)
+        lp, sp, fp = elefant_ben(u, td, amp_deg=5.5, sk_deg=-22.5, lar_sw_lift_deg=-2.5)
         q_ref[:, jnames.index(f"bak_lar_{side}_pitch")] = lp
         q_ref[:, jnames.index(f"bak_skank_{side}_pitch")] = sp
         q_ref[:, jnames.index(f"bak_fot_{side}_pitch")] = fp
@@ -404,6 +404,7 @@ def main():
     d2.ctrl[:] = np.clip(np.asarray(env._orig_pose, np.float64) + np.asarray(env._q_grav_ff_np, np.float64), env._lowers, env._uppers)
     mujoco.mj_forward(m2, d2)
     hids = [int(x) for x in np.asarray(env._fot_huvud_ids_jp)]
+    assert all(int(m2.geom_contype[g]) == 2 for g in hids), f"MÅSTE vara bärande sulkapslar (contype=2), fick {[int(m2.geom_contype[g]) for g in hids]}"
     n4 = 0; zmax_b = -1e9
     for _ in range(1000):
         mujoco.mj_step(m2, d2)
