@@ -1,0 +1,50 @@
+# Deklarativ artprofil för Alt 7071 (Ankylosaurus magniventris 7 000 kg — 90 cm riggfix till exakt 2,33 m GLB-axelavstånd!)
+[art]
+namn = "Ankylosaurus_magniventris"
+kroppsklass = "tung_fyrbent_elefantgang"
+glb = "/home/hakan/sandbox/pi/n10/varelser-ue/Ankylosaurus_magniventris/ankylosaurus_hunyuan3d_alt6740.glb"
+xml = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_alt7071.xml"
+mappning = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_mappning_alt7071.json"
+ref_ga = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_ref_elefant_alt7071.npz"
+
+[auto_uppmatt_ur_glb]
+glb_sha256 = "0d06462c"
+massa_kg = 7000.0
+hoft_hojd_m = 1.455
+benlangd_fram_m = 1.28
+benlangd_bak_m = 1.48
+fot_langd_fram_m = 0.30
+fot_langd_bak_m = 0.34
+svans_langd_m = 3.10
+kropps_langd_m = 7.00
+
+[fartspann]
+fr_kryp = 0.015
+fr_skritt = 0.045
+fr_rask = 0.14
+fr_max = 0.28
+svang_max_rad_s = 0.30
+
+[anatomi_granser]
+bak_metatarsus_min_lut_deg = 35.0
+bak_fot_max_flex_deg = 40.0
+max_sula_kvot_av_fot = 1.05
+krav_contype_sula = 2
+
+[overlinje_liv]
+svans_yaw_deg = [4.0, 8.0]
+svans_pitch_deg = [1.8, 3.2]
+huvud_pitch_deg = [2.2, 4.0]
+blick_fixation_s = [0.40, 0.70]
+
+[traning]
+timesteps = 32768000
+num_envs = 1024
+lr = 2.0e-4
+ent = 0.0018
+num_evals = 12
+seed = 7071
+feet_slip_mult = 1.50
+glid_frekv_w = 4.0
+glid_kant_w = 0.8
+alt6867_duns_w = 8.0
