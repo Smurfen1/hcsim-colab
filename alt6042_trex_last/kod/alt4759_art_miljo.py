@@ -81,6 +81,7 @@ def make_alt4759_art_config(
     alt6965_z_lyft_fram: float = 0.14,
     alt6965_z_lyft_bak: float = 0.18,
     alt7141_dynamisk_broms: bool = False,
+    alt7155_helkroppsbalans: bool = False,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -144,6 +145,7 @@ def make_alt4759_art_config(
     cfg.alt6965_z_lyft_fram = float(alt6965_z_lyft_fram)
     cfg.alt6965_z_lyft_bak = float(alt6965_z_lyft_bak)
     cfg.alt7141_dynamisk_broms = bool(alt7141_dynamisk_broms)
+    cfg.alt7155_helkroppsbalans = bool(alt7155_helkroppsbalans)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
@@ -187,6 +189,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
         self._knuff_max = float(getattr(config, "knuff_max", 1.00))
         self._knuff_prob = float(getattr(config, "knuff_prob", 0.45))
         self._alt7141_dynamisk_broms = bool(getattr(config, "alt7141_dynamisk_broms", False))
+        self._alt7155_helkroppsbalans = bool(getattr(config, "alt7155_helkroppsbalans", False))
 
         # Kalibrera neutral stående startpose (act=0) så alla fötter startar på z=0 och (för tvåbenta) under CoM!
         import math
@@ -289,15 +292,48 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             self._z_start_ref_tab = jp.asarray(z_tab, dtype=jp.float32)
 
     def reset(self, rng: jax.Array) -> mjx_env.State:
-        rng, k_b1, k_b2 = jax.random.split(rng, 3)
+        rng, k_b1, k_b2, k_h1, k_h2, k_v = jax.random.split(rng, 6)
         state = super().reset(rng)
         info_r = dict(state.info)
-        info_r["broms_val"] = (jax.random.uniform(k_b1, ()) < 0.40) if self._alt7141_dynamisk_broms else jp.bool_(False)
-        info_r["broms_start"] = jax.random.randint(k_b2, (), 220, 480)
+        info_r["broms_val"] = (jax.random.uniform(k_b1, ()) < (0.55 if self._alt7155_helkroppsbalans else 0.40)) if self._alt7141_dynamisk_broms else jp.bool_(False)
+        info_r["broms_start"] = jax.random.randint(k_b2, (), 220, 440)
+        if self._alt7155_helkroppsbalans:
+            # Mesozoic Labs hold + restart: 25 % börjar stillastående och kliver igång mjukt utan gungbräda!
+            info_r["hold_start"] = jax.random.uniform(k_h1, ()) < 0.25
+            info_r["hold_slut"] = jax.random.randint(k_h2, (), 110, 190)
+            info_r["v_orig_bal"] = jp.maximum(jp.float32(0.85), state.info["command"][0])
+            cmd0 = state.info["command"]
+            cmd_h = jp.where(info_r["hold_start"], jp.array([0.0, 0.0, 0.0], dtype=jp.float32), cmd0)
+            info_r["command"] = cmd_h
         return state.replace(info=info_r)
 
     def step(self, state: mjx_env.State, action: jax.Array) -> mjx_env.State:
-        if self._alt7141_dynamisk_broms:
+        if self._alt7155_helkroppsbalans:
+            step_now_b = state.info["step"] + 1
+            h_start = state.info.get("hold_start", jp.bool_(False))
+            h_slut = state.info.get("hold_slut", jp.int32(150))
+            b_val = state.info.get("broms_val", jp.bool_(False))
+            b_start = state.info.get("broms_start", jp.int32(300))
+            v_orig = state.info.get("v_orig_bal", jp.float32(1.5))
+            cmd_old = state.info["command"]
+
+            # 1) Fritt stående i starten -> mjuk upprampning (0 -> v_orig)
+            in_hold0 = h_start & (step_now_b < h_slut)
+            in_ramp0 = h_start & (step_now_b >= h_slut) & (step_now_b < h_slut + 75)
+            # 2) Gång/sväng -> mjuk inbromsning -> 2,5 s upprätt stopp -> NY START (0 -> v_orig)!
+            in_broms = (~h_start) & b_val & (step_now_b >= b_start) & (step_now_b < b_start + 195)
+            in_nystart = (~h_start) & b_val & (step_now_b >= b_start + 195) & (step_now_b < b_start + 275)
+
+            v_ny = cmd_old[0]
+            v_ny = jp.where(in_hold0, jp.float32(0.0), v_ny)
+            v_ny = jp.where(in_ramp0, jp.minimum(v_orig, cmd_old[0] + jp.float32(0.024)), v_ny)
+            v_ny = jp.where(in_broms, jp.maximum(jp.float32(0.0), cmd_old[0] - jp.float32(0.028)), v_ny)
+            v_ny = jp.where(in_nystart, jp.minimum(v_orig, cmd_old[0] + jp.float32(0.022)), v_ny)
+            wz_ny = jp.where(in_hold0 | in_broms, jp.float32(0.0), cmd_old[2])
+            info_b = dict(state.info)
+            info_b["command"] = jp.array([v_ny, cmd_old[1], wz_ny], dtype=jp.float32)
+            state = state.replace(info=info_b)
+        elif self._alt7141_dynamisk_broms:
             step_now_b = state.info["step"] + 1
             b_val = state.info.get("broms_val", jp.bool_(False))
             b_start = state.info.get("broms_start", jp.int32(300))
@@ -311,34 +347,56 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             state = state.replace(info=info_b)
 
         if self._aktivera_knuff:
-            rng, k_p, k_dir, k_mag = jax.random.split(state.info["rng"], 4)
+            rng, k_p, k_dir, k_mag, k_sgn = jax.random.split(state.info["rng"], 5)
             step_now = state.info["step"] + 1
-            knuff_nu = ((step_now % 160) == 80) & (jax.random.uniform(k_p, ()) < self._knuff_prob)
-            ang = jax.random.uniform(k_dir, (), minval=-jp.pi, maxval=jp.pi)
+            period = 140 if self._alt7155_helkroppsbalans else 160
+            knuff_nu = ((step_now % period) == 75) & (jax.random.uniform(k_p, ()) < self._knuff_prob)
             mag = jax.random.uniform(k_mag, (), minval=self._knuff_min, maxval=self._knuff_max)
-            dv = jp.where(
-                knuff_nu,
-                jp.array([mag * jp.cos(ang), mag * jp.sin(ang)], dtype=jp.float32),
-                jp.zeros((2,), dtype=jp.float32),
-            )
+            if self._alt7155_helkroppsbalans:
+                # Ren symmetrisk sidoknuff (±Y i kroppens lokala ram) i både stående och gång!
+                rmat_k = state.data.xmat[self._backen_id].reshape(3, 3)
+                lat_xy = rmat_k[:2, 1]
+                sgn = jp.where(jax.random.uniform(k_sgn, ()) < 0.5, jp.float32(1.0), jp.float32(-1.0))
+                dv = jp.where(knuff_nu, sgn * mag * lat_xy, jp.zeros((2,), dtype=jp.float32))
+            else:
+                ang = jax.random.uniform(k_dir, (), minval=-jp.pi, maxval=jp.pi)
+                dv = jp.where(
+                    knuff_nu,
+                    jp.array([mag * jp.cos(ang), mag * jp.sin(ang)], dtype=jp.float32),
+                    jp.zeros((2,), dtype=jp.float32),
+                )
             data_k = state.data.replace(qvel=state.data.qvel.at[0:2].add(dv))
             info_k = dict(state.info)
             info_k["rng"] = rng
             k_prev = state.info.get("knuff_kvar", jp.int32(0))
             # Alt 6058 (Astra 6.3): 40 steg full armfrihet (50..11) + 10 steg mjuk återgång (10..1) -> lugn_arm=1 vid 0!
-            info_k["knuff_kvar"] = jp.where(knuff_nu, jp.int32(50), jp.maximum(jp.int32(0), k_prev - jp.int32(1)))
+            info_k["knuff_kvar"] = jp.where(knuff_nu, jp.int32(75 if self._alt7155_helkroppsbalans else 50), jp.maximum(jp.int32(0), k_prev - jp.int32(1)))
             state = state.replace(data=data_k, info=info_k)
 
         out = super().step(state, action)
-        if self._alt7141_dynamisk_broms:
-            # Alt 7141 (CODEX/REALISM 18:05): belöna återvunnen upprätt balans vid stopp, straffa nosdyk & skenande fart!
+        if self._alt7141_dynamisk_broms or self._alt7155_helkroppsbalans:
+            # Alt 7141/7155: belöna återvunnen upprätt balans i stopp, start, gång och sidoknuff!
             ar_stopp = (out.info["command"][0] < 0.08).astype(jp.float32)
             mat = out.data.xmat[self._backen_id].reshape(3, 3)
-            vx_lok = jp.dot(mat[:, 0], out.data.qvel[:3])
+            v_lok = jp.matmul(mat.T, out.data.qvel[:3])
+            w_lok = jp.matmul(mat.T, out.data.qvel[3:6])
+            vx_lok, vy_lok = v_lok[0], v_lok[1]
             pitch_rad = -jp.arcsin(jp.clip(mat[2, 0], -1.0, 1.0))
-            # Lugn upprätt balans i stopp + hårt straff mot tippning >14° eller skenande fart >0,20 m/s
-            bal_bonus = 6.0 * jp.exp(-5.0 * (vx_lok ** 2) - 10.0 * (pitch_rad ** 2))
-            nosdyk_straff = -18.0 * (jp.maximum(jp.float32(0.0), jp.abs(pitch_rad) - jp.float32(0.24)) ** 2)
-            fart_straff = -6.0 * jp.maximum(jp.float32(0.0), jp.abs(vx_lok) - jp.float32(0.20))
-            out = out.replace(reward=out.reward + ar_stopp * (bal_bonus + nosdyk_straff + fart_straff))
+            roll_rad = jp.arctan2(mat[2, 1], mat[2, 2])
+            bal_bonus = 6.0 * jp.exp(-5.0 * (vx_lok ** 2) - 10.0 * (pitch_rad ** 2) - 12.0 * (roll_rad ** 2))
+            nosdyk_straff = -18.0 * (jp.maximum(jp.float32(0.0), jp.abs(pitch_rad) - jp.float32(0.22)) ** 2)
+            fart_straff = -6.0 * jp.maximum(jp.float32(0.0), jp.abs(vx_lok) - jp.float32(0.18))
+            add_r = ar_stopp * (bal_bonus + nosdyk_straff + fart_straff)
+            if self._alt7155_helkroppsbalans:
+                # Kontinuerlig helkroppsstabilitet (dämpar gungbräda i start/nystart & sidovältning vid knuff)
+                roll_straff = -24.0 * (jp.maximum(jp.float32(0.0), jp.abs(roll_rad) - jp.float32(0.12)) ** 2)
+                pitch_all_straff = -16.0 * (jp.maximum(jp.float32(0.0), jp.abs(pitch_rad) - jp.float32(0.20)) ** 2)
+                w_damp = -1.2 * (w_lok[0] ** 2 + w_lok[1] ** 2)
+                vlat_straff = -1.8 * (vy_lok ** 2)
+                uppratt_bonus = 2.5 * jp.exp(-10.0 * (roll_rad ** 2) - 8.0 * (pitch_rad ** 2) - 0.8 * (w_lok[0] ** 2 + w_lok[1] ** 2))
+                add_r = add_r + roll_straff + pitch_all_straff + w_damp + vlat_straff + uppratt_bonus
+                # Skärpt fallspärr: avsluta direkt vid |pitch| > 45° eller |roll| > 45°!
+                tippat = (jp.abs(pitch_rad) > jp.float32(0.785)) | (jp.abs(roll_rad) > jp.float32(0.785))
+                out = out.replace(done=jp.where(tippat, jp.float32(1.0), out.done))
+            out = out.replace(reward=out.reward + add_r)
         return out

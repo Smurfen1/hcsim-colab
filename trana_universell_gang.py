@@ -135,6 +135,7 @@ def _bygg_env_fran_profil(profil: dict, mjx_impl: str):
         alt6965_z_lyft_fram=float(h["z_lyft_fram_m"]),
         alt6965_z_lyft_bak=float(h["z_lyft_bak_m"]),
         alt7141_dynamisk_broms=bool(tr.get("dynamisk_broms", False)),
+        alt7155_helkroppsbalans=bool(tr.get("helkroppsbalans", False)),
     )
     cfg_train = am.make_alt4759_art_config(**cfg_kw)
     cfg_eval_kw = dict(cfg_kw)
