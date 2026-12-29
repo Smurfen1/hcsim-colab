@@ -1,0 +1,50 @@
+# Deklarativ artprofil för Alt 7071 Del 2 — Tyrannosaurus rex (8 500 kg) universell flerfartsgång, fria svängar & stopp
+[art]
+namn = "Tyrannosaurus_rex"
+kroppsklass = "tvabent_rovdjur"
+glb = "/home/hakan/sandbox/pi/n10/varelser-ue/Tyrannosaurus/tyrannosaurus.glb"
+xml = "../arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt7071.xml"
+mappning = "../arter/Tyrannosaurus_rex/Tyrannosaurus_rex_mappning.json"
+ref_ga = "../arter/Tyrannosaurus_rex/Tyrannosaurus_rex_ref_ga_alt6965.npz"
+
+[auto_uppmatt_ur_glb]
+glb_sha256 = "81c99e34"
+massa_kg = 8500.0
+hoft_hojd_m = 2.7878
+benlangd_fram_m = 0.90
+benlangd_bak_m = 2.7878
+fot_langd_fram_m = 0.22
+fot_langd_bak_m = 1.350
+svans_langd_m = 5.60
+kropps_langd_m = 12.20
+
+[fartspann]
+fr_kryp = 0.020
+fr_skritt = 0.062
+fr_rask = 0.22
+fr_max = 0.42
+svang_max_rad_s = 0.42
+
+[anatomi_granser]
+bak_metatarsus_min_lut_deg = 38.0
+bak_fot_max_flex_deg = 45.0
+max_sula_kvot_av_fot = 1.05
+krav_contype_sula = 2
+
+[overlinje_liv]
+svans_yaw_deg = [5.0, 10.0]
+svans_pitch_deg = [2.5, 4.5]
+huvud_pitch_deg = [3.0, 6.0]
+blick_fixation_s = [0.35, 0.60]
+
+[traning]
+timesteps = 32768000
+num_envs = 1024
+lr = 1.8e-4
+ent = 0.0018
+num_evals = 12
+seed = 7072
+feet_slip_mult = 1.60
+knuff_min = 0.15
+knuff_max = 0.40
+knuff_prob = 0.25
