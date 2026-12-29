@@ -1,0 +1,53 @@
+# Deklarativ artprofil för Alt 7095 Del 2 — Halvvuxen Pachycephalosaurus wyomingensis Alt 6958 (114 kg, 2,85 m)
+[art]
+namn = "Pachycephalosaurus_halvvuxen"
+kroppsklass = "tvabent_vaxtatare"
+glb = "/home/hakan/sandbox/pi/n10/varelser-ue/Pachycephalosaurus_wyomingensis/pachycephalosaurus_halvvuxen_alt6763.glb"
+xml = "../arter/Pachycephalosaurus_halvvuxen/Pachycephalosaurus_halvvuxen_alt7095.xml"
+mappning = "../arter/Pachycephalosaurus_halvvuxen/Pachycephalosaurus_halvvuxen_mappning.json"
+ref_ga = "../arter/Pachycephalosaurus_halvvuxen/Pachycephalosaurus_halvvuxen_ref_ga_alt7095.npz"
+
+[auto_uppmatt_ur_glb]
+glb_sha256 = "1f1f326d"
+massa_kg = 114.32
+hoft_hojd_m = 0.8590
+benlangd_fram_m = 0.3483
+benlangd_bak_m = 0.8590
+fot_langd_fram_m = 0.0887
+fot_langd_bak_m = 0.2407
+svans_langd_m = 1.4250
+kropps_langd_m = 2.85
+
+[fartspann]
+fr_kryp = 0.022
+fr_skritt = 0.070
+fr_rask = 0.24
+fr_max = 0.50
+svang_max_rad_s = 0.55
+
+[anatomi_granser]
+bak_metatarsus_min_lut_deg = 38.0
+bak_fot_max_flex_deg = 45.0
+max_sula_kvot_av_fot = 1.05
+krav_contype_sula = 2
+
+[overlinje_liv]
+svans_yaw_deg = [6.0, 12.0]
+svans_pitch_deg = [2.5, 4.5]
+huvud_pitch_deg = [2.5, 5.0]
+blick_fixation_s = [0.30, 0.55]
+
+[traning]
+timesteps = 32768000
+num_envs = 1024
+lr = 2.0e-4
+ent = 0.0020
+num_evals = 12
+seed = 7096
+feet_slip_mult = 1.65
+huvud_blick_stab_w = 10.0
+blick_prob = 0.30
+lugn_rygg_ref_max_rad = 0.025
+knuff_min = 0.15
+knuff_max = 0.40
+knuff_prob = 0.25
