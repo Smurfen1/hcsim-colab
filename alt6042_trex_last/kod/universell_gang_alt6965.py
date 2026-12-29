@@ -228,6 +228,11 @@ def las_gang_profil(profil_path: str | pathlib.Path) -> dict[str, Any]:
 
     zf, zb = berakna_svinglyft_fram_bak(float(m.get("benlangd_fram_m", 0.0)), float(m["benlangd_bak_m"]))
     t_solref, zeta_solref = berakna_solref_tid(massa)
+    tr_sec = raw.get("traning", {})
+    if "solref_t" in tr_sec:
+        t_solref = float(tr_sec["solref_t"])
+    if "solref_zeta" in tr_sec:
+        zeta_solref = float(tr_sec["solref_zeta"])
     cykel_skritt = alexander_cykeltid(fr_skritt, h)
     cykel_rask = alexander_cykeltid(fr_rask, h)
 
