@@ -181,9 +181,15 @@ def main():
     seed = int(args.seed) if args.seed > 0 else int(tr.get("seed", 6965))
     out_dir = pathlib.Path(args.out_dir) if args.out_dir else pathlib.Path(f"/content/work_alt6965_{slug}")
     restore_params = None
-    if args.warm_start:
-        ws_p = pathlib.Path(args.warm_start)
-        assert ws_p.is_file(), f"Saknar warm-start .pkl: {ws_p}"
+    ws_raw = args.warm_start or str(profil.get("art", {}).get("varmstart", "")).strip()
+    ws_resolved = ""
+    if ws_raw:
+        ws_p = pathlib.Path(ws_raw)
+        if not ws_p.is_absolute():
+            p_dir = pathlib.Path(profil["_profil_dir"])
+            ws_p = (p_dir / ws_p).resolve() if (p_dir / ws_p).exists() else (REPO_ROOT / ws_p).resolve()
+        assert ws_p.is_file(), f"STOPP VARMSTART-SPÄRR: Saknar warm-start .pkl: {ws_p} (från {ws_raw})"
+        ws_resolved = str(ws_p)
         with open(ws_p, "rb") as _wf:
             restore_params = pickle.load(_wf)
         print(f"  [VARMSTART] Laddade {ws_p.name} (lr={lr:.2e}, timesteps={timesteps:,d}, seed={seed})", flush=True)
@@ -319,8 +325,8 @@ def main():
         val_kand = kandidater[-4:]
         if os.path.isfile(out_best):
             val_kand = [("best", out_best)] + val_kand
-        if args.warm_start and os.path.isfile(args.warm_start):
-            val_kand = [("warmstart_0", str(pathlib.Path(args.warm_start).resolve()))] + val_kand
+        if ws_resolved and os.path.isfile(ws_resolved):
+            val_kand = [("warmstart_0", ws_resolved)] + val_kand
         g2 = ug.kor_grind2_multifarts_cgrind(eval_env, make_inf_ref[0], val_kand, profil)
         (out_dir / f"{slug}_alt6965_grind2.json").write_text(json.dumps(g2, indent=2, ensure_ascii=False), encoding="utf-8")
         vinnare = g2.get("vinnare")

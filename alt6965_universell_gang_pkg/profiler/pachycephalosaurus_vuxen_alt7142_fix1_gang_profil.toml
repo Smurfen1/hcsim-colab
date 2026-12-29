@@ -39,11 +39,11 @@ huvud_pitch_deg = [2.5, 5.0]
 blick_fixation_s = [0.35, 0.60]
 
 [traning]
-timesteps = 28672000
+timesteps = 20971520
 num_envs = 1024
-lr = 8.0e-5
+lr = 6.0e-5
 ent = 0.0012
-num_evals = 12
+num_evals = 9
 seed = 7142
 feet_slip_mult = 2.10
 jnt_lim_mult = 2.50
