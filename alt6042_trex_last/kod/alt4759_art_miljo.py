@@ -80,6 +80,7 @@ def make_alt4759_art_config(
     alt6965_v_rask: float = 1.80,
     alt6965_z_lyft_fram: float = 0.14,
     alt6965_z_lyft_bak: float = 0.18,
+    alt7141_dynamisk_broms: bool = False,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -142,6 +143,7 @@ def make_alt4759_art_config(
     cfg.alt6965_v_rask = float(alt6965_v_rask)
     cfg.alt6965_z_lyft_fram = float(alt6965_z_lyft_fram)
     cfg.alt6965_z_lyft_bak = float(alt6965_z_lyft_bak)
+    cfg.alt7141_dynamisk_broms = bool(alt7141_dynamisk_broms)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
@@ -184,6 +186,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
         self._knuff_min = float(getattr(config, "knuff_min", 0.50))
         self._knuff_max = float(getattr(config, "knuff_max", 1.00))
         self._knuff_prob = float(getattr(config, "knuff_prob", 0.45))
+        self._alt7141_dynamisk_broms = bool(getattr(config, "alt7141_dynamisk_broms", False))
 
         # Kalibrera neutral stående startpose (act=0) så alla fötter startar på z=0 och (för tvåbenta) under CoM!
         import math
@@ -285,7 +288,28 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
                 z_tab.append(float(d_ref.qpos[2]) - z_min_r + 0.002)
             self._z_start_ref_tab = jp.asarray(z_tab, dtype=jp.float32)
 
+    def reset(self, rng: jax.Array) -> mjx_env.State:
+        rng, k_b1, k_b2 = jax.random.split(rng, 3)
+        state = super().reset(rng)
+        info_r = dict(state.info)
+        info_r["broms_val"] = (jax.random.uniform(k_b1, ()) < 0.40) if self._alt7141_dynamisk_broms else jp.bool_(False)
+        info_r["broms_start"] = jax.random.randint(k_b2, (), 220, 480)
+        return state.replace(info=info_r)
+
     def step(self, state: mjx_env.State, action: jax.Array) -> mjx_env.State:
+        if self._alt7141_dynamisk_broms:
+            step_now_b = state.info["step"] + 1
+            b_val = state.info.get("broms_val", jp.bool_(False))
+            b_start = state.info.get("broms_start", jp.int32(300))
+            in_broms = b_val & (step_now_b >= b_start) & (step_now_b < b_start + 240)
+            cmd_old = state.info["command"]
+            v_ny = jp.where(in_broms, jp.maximum(jp.float32(0.0), cmd_old[0] - jp.float32(0.025)), cmd_old[0])
+            wz_ny = jp.where(in_broms, jp.float32(0.0), cmd_old[2])
+            cmd_ny = jp.array([v_ny, cmd_old[1], wz_ny], dtype=jp.float32)
+            info_b = dict(state.info)
+            info_b["command"] = cmd_ny
+            state = state.replace(info=info_b)
+
         if self._aktivera_knuff:
             rng, k_p, k_dir, k_mag = jax.random.split(state.info["rng"], 4)
             step_now = state.info["step"] + 1
@@ -304,4 +328,17 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             # Alt 6058 (Astra 6.3): 40 steg full armfrihet (50..11) + 10 steg mjuk återgång (10..1) -> lugn_arm=1 vid 0!
             info_k["knuff_kvar"] = jp.where(knuff_nu, jp.int32(50), jp.maximum(jp.int32(0), k_prev - jp.int32(1)))
             state = state.replace(data=data_k, info=info_k)
-        return super().step(state, action)
+
+        out = super().step(state, action)
+        if self._alt7141_dynamisk_broms:
+            # Alt 7141 (CODEX/REALISM 18:05): belöna återvunnen upprätt balans vid stopp, straffa nosdyk & skenande fart!
+            ar_stopp = (out.info["command"][0] < 0.08).astype(jp.float32)
+            mat = out.data.xmat[self._backen_id].reshape(3, 3)
+            vx_lok = jp.dot(mat[:, 0], out.data.qvel[:3])
+            pitch_rad = -jp.arcsin(jp.clip(mat[2, 0], -1.0, 1.0))
+            # Lugn upprätt balans i stopp + hårt straff mot tippning >14° eller skenande fart >0,20 m/s
+            bal_bonus = 6.0 * jp.exp(-5.0 * (vx_lok ** 2) - 10.0 * (pitch_rad ** 2))
+            nosdyk_straff = -18.0 * (jp.maximum(jp.float32(0.0), jp.abs(pitch_rad) - jp.float32(0.24)) ** 2)
+            fart_straff = -6.0 * jp.maximum(jp.float32(0.0), jp.abs(vx_lok) - jp.float32(0.20))
+            out = out.replace(reward=out.reward + ar_stopp * (bal_bonus + nosdyk_straff + fart_straff))
+        return out

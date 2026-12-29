@@ -134,6 +134,7 @@ def _bygg_env_fran_profil(profil: dict, mjx_impl: str):
         alt6965_v_rask=v_rask,
         alt6965_z_lyft_fram=float(h["z_lyft_fram_m"]),
         alt6965_z_lyft_bak=float(h["z_lyft_bak_m"]),
+        alt7141_dynamisk_broms=bool(tr.get("dynamisk_broms", False)),
     )
     cfg_train = am.make_alt4759_art_config(**cfg_kw)
     cfg_eval_kw = dict(cfg_kw)
@@ -323,10 +324,12 @@ def main():
         g2 = ug.kor_grind2_multifarts_cgrind(eval_env, make_inf_ref[0], val_kand, profil)
         (out_dir / f"{slug}_alt6965_grind2.json").write_text(json.dumps(g2, indent=2, ensure_ascii=False), encoding="utf-8")
         vinnare = g2.get("vinnare")
-        if vinnare and vinnare in g2["kandidater"]:
+        if vinnare and vinnare in g2["kandidater"] and g2.get("grind2_godkand", False):
             v_pkl = g2["kandidater"][vinnare]["pkl"]
             shutil.copy2(v_pkl, out_dir / f"{slug}_alt6965_grind2_vinnare.pkl")
             print(f"  [GRIND 2 VINNARE] {vinnare} ({g2['kandidater'][vinnare]['poang_100']}/100) -> {slug}_alt6965_grind2_vinnare.pkl", flush=True)
+        else:
+            print("  [GRIND 2 EJ GODKÄND] Ingen kandidat klarade fall- och stoppkraven -> ingen grind2_vinnare.pkl skapad.", flush=True)
 
     print(f"KLAR_ALT6965_{slug.upper()} (avbruten={avbruten}, tid={time.time()-t0:.1f}s)", flush=True)
 

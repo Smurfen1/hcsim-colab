@@ -484,13 +484,16 @@ def _kor_cpu_fartstege_sekvens(
         fot_hl = np.zeros(n_feet)
         fot_r = np.zeros(n_feet)
     geom_to_foot = {}
+    foot_body_ids = set()
     for fi, fnm in enumerate(fot_namn):
         body_nm = f"{fnm.split('_')[0]}_fot_{fnm.split('_')[1]}"
         bid = mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_BODY, body_nm)
         if bid >= 0:
+            foot_body_ids.add(bid)
             for g in range(mj.ngeom):
                 if int(mj.geom_bodyid[g]) == bid and int(mj.geom_contype[g]) > 0:
                     geom_to_foot[g] = fi
+    nonfoot_bids = [bi for bi in range(1, mj.nbody) if bi not in foot_body_ids]
 
     svans_yaw_jids = [
         mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_JOINT, nm)
@@ -513,7 +516,7 @@ def _kor_cpu_fartstege_sekvens(
 
     for seg_namn, v_start_seg, v_slut_seg, dur_s in segment_schema:
         n_ctrl = max(1, int(round(dur_s / ctrl_dt)))
-        v_list, yaw_list, y_list, svans_list = [], [], [], []
+        v_list, pitch_list, nf_z_list, yaw_list, y_list, svans_list = [], [], [], [], [], []
         fz_per_fot = []
         z_sole_list = []
         stod_bool_list = []
@@ -620,17 +623,23 @@ def _kor_cpu_fartstege_sekvens(
                 z_sole_list.append(zs)
 
             mat2 = d.xmat[env._backen_id].reshape(3, 3)
-            v_list.append(float((mat2.T @ d.qvel[:3])[0]))
+            vx_now = float((mat2.T @ d.qvel[:3])[0])
+            v_list.append(vx_now)
+            pitch_list.append(abs(math.degrees(math.atan2(-float(mat2[2, 0]), math.hypot(float(mat2[2, 1]), float(mat2[2, 2]))))))
             yaw_list.append(math.degrees(math.atan2(mat2[1, 0], mat2[0, 0])))
             y_list.append(float(d.xpos[env._backen_id, 1]) - y0_start)
+            if nonfoot_bids:
+                nf_z_list.append(min(float(d.xpos[bi, 2]) for bi in nonfoot_bids))
             if svans_yaw_jids:
                 svans_list.append([math.degrees(float(d.qpos[int(mj.jnt_qposadr[j])])) for j in svans_yaw_jids])
             if d.xpos[env._backen_id, 2] < 0.60 * float(env._hoft_z_ref) or mat2[2, 2] < 0.65:
                 fallen = True
                 break
 
-            if abs(v_cmd) > 0.15:
-                freq_scale = float(pp.berakna_fas_frekvensskala(v_cmd, env._ref_v, np))
+            # Alt 7141: låt djuret ta naturliga bromssteg tills verklig fart sjunkit under 0,22 m/s!
+            v_fas = max(abs(v_cmd), min(0.85, abs(vx_now))) if (v_slut_seg < 0.05 and abs(vx_now) > 0.22) else abs(v_cmd)
+            if v_fas > 0.15:
+                freq_scale = float(pp.berakna_fas_frekvensskala(v_fas, env._ref_v, np))
                 freq = freq_scale / max(0.3, float(env._ref_cykel_s))
                 phase = np.mod(phase + 2.0 * math.pi * ctrl_dt * freq + math.pi, 2.0 * math.pi) - math.pi
             else:
@@ -647,6 +656,10 @@ def _kor_cpu_fartstege_sekvens(
         seg_res[seg_namn] = {
             "v_mal": round(v_slut_seg, 3),
             "v_uppnadd": round(float(np.mean(v_list[len(v_list) // 3 :])) if v_list else 0.0, 3),
+            "v_abs_slut": round(float(np.mean(np.abs(v_list[2 * len(v_list) // 3 :]))) if v_list else 0.0, 3),
+            "max_pitch_deg": round(float(np.max(pitch_list[len(pitch_list) // 2 :])) if pitch_list else 0.0, 2),
+            "nonfoot_zmin_cm": round(100.0 * float(np.min(nf_z_list)) if nf_z_list else 99.0, 1),
+            "pct_alla_fotter": round(100.0 * float(np.mean(n_st == n_feet)), 1),
             "duty_per_fot_pct": duty_per_fot,
             "per_fot_duty_min": min(duty_per_fot),
             "per_fot_duty_max": max(duty_per_fot),
@@ -792,44 +805,66 @@ def kor_grind2_multifarts_cgrind(
         s2 = raw["segment"].get("2_skritt", {})
         s3 = raw["segment"].get("3_rask", {})
         s4 = raw["segment"].get("4_lunk", {})
+        s5 = raw["segment"].get("5_stopp", {})
 
-        # Beräkna objektiv multifarts-poäng (0..100) enligt Astras kravlista
+        # Alt 7141 (CODEX/REALISM 18:05): krav på återvunnen balans efter inbromsning (fart + bålvinkel + icke-fot)
+        stopp_godkand = (
+            (not raw["fallen"])
+            and bool(s5)
+            and (float(s5.get("v_abs_slut", 9.9)) <= 0.30)
+            and (float(s5.get("max_pitch_deg", 99.0)) <= 22.0)
+            and (float(s5.get("nonfoot_zmin_cm", -9.0)) >= 10.0)
+        )
+
+        # Beräkna objektiv multifarts-poäng (0..100) inkl. återvunnen balans efter bromsning
         poang = 0.0
         if not raw["fallen"] and s2 and s3:
-            poang += 20.0
-            # Balanserad per-fot duty i skritt
+            poang += 15.0
             dmin, dmax = s2["per_fot_duty_min"], s2["per_fot_duty_max"]
-            poang += 15.0 * max(0.0, 1.0 - max(0.0, 100.0 * kl["skritt_duty_min"] - dmin) / 15.0)
-            poang += 10.0 * max(0.0, 1.0 - max(0.0, dmax - 100.0 * kl["skritt_duty_max"]) / 15.0)
-            # Noll enfot & noll svävfas
-            poang += 12.0 * max(0.0, 1.0 - s2["pct_le1f"] / 5.0)
+            poang += 12.0 * max(0.0, 1.0 - max(0.0, 100.0 * kl["skritt_duty_min"] - dmin) / 15.0)
+            poang += 8.0 * max(0.0, 1.0 - max(0.0, dmax - 100.0 * kl["skritt_duty_max"]) / 15.0)
+            poang += 10.0 * max(0.0, 1.0 - s2["pct_le1f"] / 5.0)
             poang += 10.0 * max(0.0, 1.0 - max(s2["pct_0f"], s3["pct_0f"], s4.get("pct_0f", 0.0)) / 2.0)
-            # Markkraftstak & bakfotslyft
             poang += 8.0 * max(0.0, 1.0 - max(0.0, s2["max_tot_bw"] - kl["max_tot_bw_skritt"]) / 1.0)
-            poang += 8.0 * min(1.0, s2["bak_lyft_cm"] / max(4.0, 100.0 * h["z_lyft_bak_m"] * 0.70))
-            # Rak kurs & levande svans
-            poang += 7.0 * max(0.0, 1.0 - s2["yaw_drift_deg"] / 8.0) * max(0.0, 1.0 - s2["sidodrift_cm"] / 40.0)
-            poang += 5.0 * min(1.0, s2["svans_yaw_deg"] / 6.0)
-            # Rask växel uppnådd
+            poang += 7.0 * min(1.0, s2["bak_lyft_cm"] / max(4.0, 100.0 * h["z_lyft_bak_m"] * 0.70))
+            poang += 6.0 * max(0.0, 1.0 - s2["yaw_drift_deg"] / 8.0) * max(0.0, 1.0 - s2["sidodrift_cm"] / 40.0)
+            poang += 4.0 * min(1.0, s2["svans_yaw_deg"] / 6.0)
             rask_q = s3["v_uppnadd"] / max(0.2, h["v_rask"])
             poang += 5.0 * min(1.0, rask_q)
+            if s5:
+                v_st = float(s5.get("v_abs_slut", 9.9))
+                p_st = float(s5.get("max_pitch_deg", 99.0))
+                poang += 15.0 * max(0.0, 1.0 - v_st / 0.40) * max(0.0, 1.0 - max(0.0, p_st - 12.0) / 18.0)
 
         utfall[etikett] = {
             "pkl": pkl_p,
             "poang_100": round(poang, 2),
             "fallen": raw["fallen"],
+            "stopp_godkand": stopp_godkand,
             "segment": raw["segment"],
         }
         print(
-            f"  [GRIND 2 {etikett:14s}] poang={poang:5.1f}/100 fallen={raw['fallen']} "
+            f"  [GRIND 2 {etikett:14s}] poang={poang:5.1f}/100 fallen={raw['fallen']} stopp_ok={stopp_godkand} "
             f"skritt(v={s2.get('v_uppnadd',0):.2f} duty={s2.get('duty_per_fot_pct')} <=1f={s2.get('pct_le1f',0):.1f}% "
-            f"totBW={s2.get('max_tot_bw',0):.2f} bak={s2.get('bak_lyft_cm',0):.1f}cm svans={s2.get('svans_yaw_deg',0):.1f}°) "
-            f"rask={s3.get('v_uppnadd',0):.2f} lunk={s4.get('v_uppnadd',0):.2f}",
+            f"totBW={s2.get('max_tot_bw',0):.2f} bak={s2.get('bak_lyft_cm',0):.1f}cm) "
+            f"rask={s3.get('v_uppnadd',0):.2f} stopp(v={s5.get('v_abs_slut',-1):.2f} pitch={s5.get('max_pitch_deg',-1):.1f}°)",
             flush=True,
         )
 
-    vinnare = max(utfall.keys(), key=lambda k: utfall[k]["poang_100"]) if utfall else None
-    return {"vinnare": vinnare, "kandidater": utfall}
+    # HÅRD SPÄRR (CODEX 18:05): fallande eller 0-poängskandidat får ALDRIG utses till vinnare!
+    giltiga_stopp = [k for k, v in utfall.items() if (not v["fallen"]) and v["poang_100"] > 0.0 and v["stopp_godkand"]]
+    giltiga_ej_fall = [k for k, v in utfall.items() if (not v["fallen"]) and v["poang_100"] > 0.0]
+    if giltiga_stopp:
+        vinnare = max(giltiga_stopp, key=lambda k: utfall[k]["poang_100"])
+        grind2_godkand = True
+    else:
+        vinnare = None
+        grind2_godkand = False
+        print(
+            f"  [GRIND 2 SPÄRR] INGEN GODKÄND VINNARE (ej_fall={len(giltiga_ej_fall)}, stopp_ok=0) — sparar EJ grind2_vinnare.pkl!",
+            flush=True,
+        )
+    return {"vinnare": vinnare, "grind2_godkand": grind2_godkand, "kandidater": utfall}
 
 
 def validera_exportparitet_grind2(
