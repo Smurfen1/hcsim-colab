@@ -1,0 +1,50 @@
+# Deklarativ artprofil för Alt 7053 (Ankylosaurus magniventris, vuxen, Hunyuan3D-2 i main)
+[art]
+namn = "Ankylosaurus_magniventris"
+kroppsklass = "tung_fyrbent_elefantgang"
+glb = "/home/hakan/sandbox/pi/n10/varelser-ue/Ankylosaurus_magniventris/ankylosaurus_hunyuan3d_alt6740.glb"
+xml = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_alt7053.xml"
+mappning = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_mappning.json"
+ref_ga = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_ref_ga.npz"
+
+[auto_uppmatt_ur_glb]
+glb_sha256 = "0d06462c"
+massa_kg = 7000.0
+hoft_hojd_m = 1.3391
+benlangd_fram_m = 0.92
+benlangd_bak_m = 1.15
+fot_langd_fram_m = 0.28
+fot_langd_bak_m = 0.32
+svans_langd_m = 3.10
+kropps_langd_m = 7.00
+
+[fartspann]
+fr_kryp = 0.015
+fr_skritt = 0.045
+fr_rask = 0.14
+fr_max = 0.28
+svang_max_rad_s = 0.30
+
+[anatomi_granser]
+bak_metatarsus_min_lut_deg = 35.0
+bak_fot_max_flex_deg = 40.0
+max_sula_kvot_av_fot = 1.05
+krav_contype_sula = 2
+
+[overlinje_liv]
+svans_yaw_deg = [5.5, 11.0]
+svans_pitch_deg = [2.0, 3.8]
+huvud_pitch_deg = [2.5, 4.5]
+blick_fixation_s = [0.40, 0.70]
+
+[traning]
+timesteps = 32768000
+num_envs = 1024
+lr = 1.8e-4
+ent = 0.0018
+num_evals = 12
+seed = 7053
+feet_slip_mult = 2.40
+glid_frekv_w = 10.0
+glid_kant_w = 1.0
+alt6867_duns_w = 16.0
