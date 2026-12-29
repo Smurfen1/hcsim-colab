@@ -5,7 +5,7 @@ kroppsklass = "tung_fyrbent_elefantgang"
 glb = "/home/hakan/sandbox/pi/n10/varelser-ue/Ankylosaurus_magniventris/ankylosaurus_hunyuan3d_alt6740.glb"
 xml = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_alt7053.xml"
 mappning = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_mappning.json"
-ref_ga = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_ref_ga.npz"
+ref_ga = "../arter/Ankylosaurus_magniventris/Ankylosaurus_magniventris_ref_elefant_alt7053.npz"
 
 [auto_uppmatt_ur_glb]
 glb_sha256 = "0d06462c"
@@ -41,10 +41,6 @@ blick_fixation_s = [0.40, 0.70]
 timesteps = 32768000
 num_envs = 1024
 lr = 2.0e-4
-ent = 0.0022
+ent = 0.0020
 num_evals = 12
-seed = 7054
-feet_slip_mult = 1.15
-glid_frekv_w = 2.0
-glid_kant_w = 0.5
-alt6867_duns_w = 5.0
+seed = 7055

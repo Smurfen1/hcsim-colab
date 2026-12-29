@@ -515,40 +515,40 @@
   <actuator>
     
     
-    <position name="act_bak_lar_H_pitch" joint="bak_lar_H_pitch" kp="183907.186" kv="10191.927" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-64367.515 64367.515"/>
+    <position name="act_bak_lar_H_pitch" joint="bak_lar_H_pitch" kp="303446.857" kv="15287.890" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-106206.400 106206.400"/>
     
     
-    <position name="act_bak_lar_H_roll" joint="bak_lar_H_roll" kp="131362.277" kv="7279.948" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-45976.797 45976.797"/>
+    <position name="act_bak_lar_H_roll" joint="bak_lar_H_roll" kp="216747.757" kv="10919.922" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-75861.715 75861.715"/>
     
     
-    <position name="act_bak_lar_H_yaw" joint="bak_lar_H_yaw" kp="73562.874" kv="4076.771" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-25747.006 25747.006"/>
+    <position name="act_bak_lar_H_yaw" joint="bak_lar_H_yaw" kp="121378.742" kv="6115.157" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-42482.560 42482.560"/>
     
     
-    <position name="act_bak_skank_H_pitch" joint="bak_skank_H_pitch" kp="170770.960" kv="9463.932" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-59769.836 59769.836"/>
+    <position name="act_bak_skank_H_pitch" joint="bak_skank_H_pitch" kp="281772.084" kv="14195.898" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-98620.229 98620.229"/>
     
     
-    <position name="act_bak_fot_H_pitch" joint="bak_fot_H_pitch" kp="170770.960" kv="9463.932" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-59769.836 59769.836"/>
+    <position name="act_bak_fot_H_pitch" joint="bak_fot_H_pitch" kp="281772.084" kv="14195.898" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-98620.229 98620.229"/>
     
     
-    <position name="act_bak_fot_H_roll" joint="bak_fot_H_roll" kp="118226.049" kv="6551.953" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-41379.117 41379.117"/>
+    <position name="act_bak_fot_H_roll" joint="bak_fot_H_roll" kp="195072.981" kv="9827.930" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-68275.543 68275.543"/>
     
     
-    <position name="act_bak_lar_V_pitch" joint="bak_lar_V_pitch" kp="183907.186" kv="10191.927" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-64367.515 64367.515"/>
+    <position name="act_bak_lar_V_pitch" joint="bak_lar_V_pitch" kp="303446.857" kv="15287.890" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-106206.400 106206.400"/>
     
     
-    <position name="act_bak_lar_V_roll" joint="bak_lar_V_roll" kp="131362.277" kv="7279.948" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-45976.797 45976.797"/>
+    <position name="act_bak_lar_V_roll" joint="bak_lar_V_roll" kp="216747.757" kv="10919.922" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-75861.715 75861.715"/>
     
     
-    <position name="act_bak_lar_V_yaw" joint="bak_lar_V_yaw" kp="73562.874" kv="4076.771" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-25747.006 25747.006"/>
+    <position name="act_bak_lar_V_yaw" joint="bak_lar_V_yaw" kp="121378.742" kv="6115.157" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-42482.560 42482.560"/>
     
     
-    <position name="act_bak_skank_V_pitch" joint="bak_skank_V_pitch" kp="170770.960" kv="9463.932" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-59769.836 59769.836"/>
+    <position name="act_bak_skank_V_pitch" joint="bak_skank_V_pitch" kp="281772.084" kv="14195.898" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-98620.229 98620.229"/>
     
     
-    <position name="act_bak_fot_V_pitch" joint="bak_fot_V_pitch" kp="170770.960" kv="9463.932" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-59769.836 59769.836"/>
+    <position name="act_bak_fot_V_pitch" joint="bak_fot_V_pitch" kp="281772.084" kv="14195.898" ctrllimited="true" ctrlrange="-0.69813 0.69813" forcelimited="true" forcerange="-98620.229 98620.229"/>
     
     
-    <position name="act_bak_fot_V_roll" joint="bak_fot_V_roll" kp="118226.049" kv="6551.953" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-41379.117 41379.117"/>
+    <position name="act_bak_fot_V_roll" joint="bak_fot_V_roll" kp="195072.981" kv="9827.930" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-68275.543 68275.543"/>
     
     
     <position name="act_rygg_bak_pitch" joint="rygg_bak_pitch" kp="341541.920" kv="18927.864" ctrllimited="true" ctrlrange="-0.08727 0.08727" forcelimited="true" forcerange="-119539.672 119539.672"/>
@@ -569,40 +569,40 @@
     <position name="act_rygg_fram_yaw" joint="rygg_fram_yaw" kp="57799.403" kv="3203.177" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-20229.791 20229.791"/>
     
     
-    <position name="act_fram_lar_H_pitch" joint="fram_lar_H_pitch" kp="223315.871" kv="12375.911" ctrllimited="true" ctrlrange="-0.61087 0.61087" forcelimited="true" forcerange="-78160.555 78160.555"/>
+    <position name="act_fram_lar_H_pitch" joint="fram_lar_H_pitch" kp="368471.187" kv="18563.867" ctrllimited="true" ctrlrange="-0.61087 0.61087" forcelimited="true" forcerange="-128964.916 128964.916"/>
     
     
-    <position name="act_fram_lar_H_roll" joint="fram_lar_H_roll" kp="131362.277" kv="7279.948" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-45976.797 45976.797"/>
+    <position name="act_fram_lar_H_roll" joint="fram_lar_H_roll" kp="216747.757" kv="10919.922" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-75861.715 75861.715"/>
     
     
-    <position name="act_fram_lar_H_yaw" joint="fram_lar_H_yaw" kp="78817.366" kv="4367.969" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-27586.078 27586.078"/>
+    <position name="act_fram_lar_H_yaw" joint="fram_lar_H_yaw" kp="130048.654" kv="6551.953" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-45517.029 45517.029"/>
     
     
-    <position name="act_fram_skank_H_pitch" joint="fram_skank_H_pitch" kp="197043.414" kv="10919.921" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-68965.195 68965.195"/>
+    <position name="act_fram_skank_H_pitch" joint="fram_skank_H_pitch" kp="325121.633" kv="16379.881" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-113792.572 113792.572"/>
     
     
-    <position name="act_fram_fot_H_pitch" joint="fram_fot_H_pitch" kp="170770.960" kv="9463.932" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-59769.836 59769.836"/>
+    <position name="act_fram_fot_H_pitch" joint="fram_fot_H_pitch" kp="281772.084" kv="14195.898" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-98620.229 98620.229"/>
     
     
-    <position name="act_fram_fot_H_roll" joint="fram_fot_H_roll" kp="105089.820" kv="5823.958" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-36781.437 36781.437"/>
+    <position name="act_fram_fot_H_roll" joint="fram_fot_H_roll" kp="173398.203" kv="8735.937" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-60689.371 60689.371"/>
     
     
-    <position name="act_fram_lar_V_pitch" joint="fram_lar_V_pitch" kp="223315.871" kv="12375.911" ctrllimited="true" ctrlrange="-0.61087 0.61087" forcelimited="true" forcerange="-78160.555 78160.555"/>
+    <position name="act_fram_lar_V_pitch" joint="fram_lar_V_pitch" kp="368471.187" kv="18563.867" ctrllimited="true" ctrlrange="-0.61087 0.61087" forcelimited="true" forcerange="-128964.916 128964.916"/>
     
     
-    <position name="act_fram_lar_V_roll" joint="fram_lar_V_roll" kp="131362.277" kv="7279.948" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-45976.797 45976.797"/>
+    <position name="act_fram_lar_V_roll" joint="fram_lar_V_roll" kp="216747.757" kv="10919.922" ctrllimited="true" ctrlrange="-0.17453 0.17453" forcelimited="true" forcerange="-75861.715 75861.715"/>
     
     
-    <position name="act_fram_lar_V_yaw" joint="fram_lar_V_yaw" kp="78817.366" kv="4367.969" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-27586.078 27586.078"/>
+    <position name="act_fram_lar_V_yaw" joint="fram_lar_V_yaw" kp="130048.654" kv="6551.953" ctrllimited="true" ctrlrange="-0.26180 0.26180" forcelimited="true" forcerange="-45517.029 45517.029"/>
     
     
-    <position name="act_fram_skank_V_pitch" joint="fram_skank_V_pitch" kp="197043.414" kv="10919.921" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-68965.195 68965.195"/>
+    <position name="act_fram_skank_V_pitch" joint="fram_skank_V_pitch" kp="325121.633" kv="16379.881" ctrllimited="true" ctrlrange="-0.87266 0.87266" forcelimited="true" forcerange="-113792.572 113792.572"/>
     
     
-    <position name="act_fram_fot_V_pitch" joint="fram_fot_V_pitch" kp="170770.960" kv="9463.932" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-59769.836 59769.836"/>
+    <position name="act_fram_fot_V_pitch" joint="fram_fot_V_pitch" kp="281772.084" kv="14195.898" ctrllimited="true" ctrlrange="-0.78540 0.78540" forcelimited="true" forcerange="-98620.229 98620.229"/>
     
     
-    <position name="act_fram_fot_V_roll" joint="fram_fot_V_roll" kp="105089.820" kv="5823.958" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-36781.437 36781.437"/>
+    <position name="act_fram_fot_V_roll" joint="fram_fot_V_roll" kp="173398.203" kv="8735.937" ctrllimited="true" ctrlrange="-0.06981 0.06981" forcelimited="true" forcerange="-60689.371 60689.371"/>
     
     
     <position name="act_hals_bas_pitch" joint="hals_bas_pitch" kp="91953.594" kv="5095.963" ctrllimited="true" ctrlrange="-0.34907 0.34907" forcelimited="true" forcerange="-32183.758 32183.758"/>
