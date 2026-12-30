@@ -1,0 +1,69 @@
+# Deklarativ artprofil för Alt 7216 (Håkans direkta order 2026-12-30 10:05 CET):
+# T. rex 8 500 kg maximal fysisk förmåga i alla situationer och rörelser —
+# från krypstart (0,7 m/s = 2,5 km/h) och lugn skritt (1,28 m/s = 4,6 km/h, van Bijlert 2021)
+# hela vägen till vetenskaplig maxhastighet (4,96 m/s = 17,9 km/h, Sellers m.fl. 2017 PMC5518979)
+# med långa balanserade kliv, 0 % luftfas, skarpa jaktsvängar i alla farter, hård inbromsning utan
+# slutstoppsgungning, kraftiga sidoknuffar och låg, stabil varmstarts-LR från Alt 7187 (dab2fb4c8dde64c6).
+[art]
+namn = "Tyrannosaurus_rex"
+kroppsklass = "tvabent_rovdjur"
+glb = "/home/hakan/sandbox/pi/n10/varelser-ue/Tyrannosaurus/tyrannosaurus.glb"
+xml = "../arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt7141_fix2.xml"
+mappning = "../arter/Tyrannosaurus_rex/Tyrannosaurus_rex_mappning.json"
+ref_ga = "../arter/Tyrannosaurus_rex/Tyrannosaurus_rex_ref_ga_alt6965.npz"
+varmstart = "../varmstart/trex_alt7187_step183_ws.pkl"
+
+[auto_uppmatt_ur_glb]
+glb_sha256 = "81c99e34"
+massa_kg = 8500.0
+hoft_hojd_m = 2.7878
+benlangd_fram_m = 0.90
+benlangd_bak_m = 2.7878
+fot_langd_fram_m = 0.22
+fot_langd_bak_m = 1.350
+svans_langd_m = 5.60
+kropps_langd_m = 12.20
+
+[fartspann]
+# Vetenskapligt förankrat för 8 500 kg T. rex:
+# kryp 0,70 m/s (2,5 km/h) -> skritt 1,28 m/s (4,6 km/h) -> rask 2,77 m/s (10,0 km/h) -> max 4,96 m/s (17,9 km/h)
+fr_kryp = 0.018
+fr_skritt = 0.060
+fr_rask = 0.28
+fr_max = 0.90
+svang_max_rad_s = 0.55
+
+[anatomi_granser]
+bak_metatarsus_min_lut_deg = 38.0
+bak_fot_max_flex_deg = 45.0
+max_sula_kvot_av_fot = 1.05
+krav_contype_sula = 2
+
+[overlinje_liv]
+svans_yaw_deg = [5.0, 10.0]
+svans_pitch_deg = [2.5, 4.5]
+huvud_pitch_deg = [3.0, 6.0]
+blick_fixation_s = [0.35, 0.60]
+
+[traning]
+# ~131M steg (~95 min på Colab L4 GPU) med låg, skonsam varmstarts-LR (4,0e-5) och 21 jämna checkpoints!
+timesteps = 131072000
+num_envs = 1024
+lr = 4.0e-5
+ent = 0.0010
+num_evals = 21
+seed = 7216
+cmd_v_norm = 4.44
+dynamisk_broms = true
+helkroppsbalans = true
+maxformaga_alt7216 = true
+solref_t = 0.0125
+solref_zeta = 1.30
+feet_slip_mult = 2.80
+jnt_lim_mult = 3.80
+glid_frekv_w = 8.0
+glid_kant_w = 1.0
+alt6867_duns_w = 24.0
+knuff_min = 0.45
+knuff_max = 0.95
+knuff_prob = 0.65

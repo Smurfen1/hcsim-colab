@@ -829,6 +829,22 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             wz_max_65 = float(getattr(self._config, "wz_max", 0.30))
             wz_konst_65 = jp.where(jax.random.uniform(k5, ()) < 0.5, jp.float32(min(0.22, wz_max_65)), jp.float32(-min(0.22, wz_max_65)))
             wz_raw_65 = jax.random.uniform(k4, (), minval=-wz_max_65, maxval=wz_max_65)
+            if bool(getattr(self._config, "alt7216_maxformaga", False)):
+                # Alt 7216: full fysisk förmåga — 12 % kryp/vila, 22 % skritt, 36 % rask->maxrusning (2,8..4,96 m/s),
+                # 30 % jaktsvängar i ALLA farter (1,0..4,6 m/s, ±0,55 rad/s)!
+                _v_sv = jax.random.uniform(k1, (), minval=jp.float32(1.0), maxval=jp.maximum(jp.float32(1.5), _vm - jp.float32(0.35)))
+                vx_sel = jp.where(
+                    _u65 < 0.12, _v_kr,
+                    jp.where(
+                        _u65 < 0.34, _vs,
+                        jp.where(
+                            _u65 < 0.70, _v_rk,
+                            _v_sv,
+                        ),
+                    ),
+                )
+                wz_sel = jp.where(_u65 < 0.70, jp.float32(0.0), wz_raw_65)
+                return jp.array([vx_sel, 0.0, wz_sel], dtype=jp.float32)
             wz_sel = jp.where(_u65 < 0.80, jp.float32(0.0), jp.where(_u65 < 0.90, wz_konst_65, jp.where(vx_sel > 0.15, wz_raw_65, jp.float32(0.0))))
             return jp.array([vx_sel, 0.0, wz_sel], dtype=jp.float32)
 
@@ -1232,9 +1248,11 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         else:
             flygfas = (~contact[0] & ~contact[1]).astype(jp.float32)
         strict_b2 = bool(getattr(self._config, "strict_b2", False))
-        # Alt 4584 / Sellers m.fl. 2017 / Alt 7001: 8,5-tons T. rex har 0 % svävfas även i fullt utfall (upp till 3,6 m/s)
-        _flyg_tak = 3.6 if bool(getattr(self._config, "alt6965_universell", False)) else (3.0 if strict_b2 else 2.4)
+        # Alt 4584 / Sellers m.fl. 2017 / Alt 7001 / Alt 7216: 8,5-tons T. rex har 0 % svävfas ända upp till maxrusning (~5,5 m/s)
+        _flyg_tak = 6.0 if bool(getattr(self._config, "alt7216_maxformaga", False)) else (3.6 if bool(getattr(self._config, "alt6965_universell", False)) else (3.0 if strict_b2 else 2.4))
         r_flight = flygfas * (cmd[0] <= _flyg_tak).astype(jp.float32)
+        if bool(getattr(self._config, "alt7216_maxformaga", False)):
+            r_flight = r_flight * jp.where(cmd[0] > 2.2, jp.float32(2.0), jp.float32(1.0))
 
         # K1 Fix #4 / Alt 4532: Dödzonsfri fartbelöning (vid strict_b2: exakt målfart utan +10 %-överslag!)
         sc = self._config.reward_config.scales

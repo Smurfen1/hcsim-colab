@@ -91,7 +91,7 @@ def _bygg_env_fran_profil(profil: dict, mjx_impl: str):
         sim_dt=sim_dt,
         ctrl_dt=ctrl_dt,
         wz_max=wz_max,
-        cmd_v_norm=max(1.0, round(v_max, 2)),
+        cmd_v_norm=float(tr.get("cmd_v_norm", max(1.0, round(v_max, 2)))),
         aktivera_knuff=True,
         knuff_min=float(tr.get("knuff_min", 0.30)),
         knuff_max=float(tr.get("knuff_max", 0.65)),
@@ -136,6 +136,7 @@ def _bygg_env_fran_profil(profil: dict, mjx_impl: str):
         alt6965_z_lyft_bak=float(h["z_lyft_bak_m"]),
         alt7141_dynamisk_broms=bool(tr.get("dynamisk_broms", False)),
         alt7155_helkroppsbalans=bool(tr.get("helkroppsbalans", False)),
+        alt7216_maxformaga=bool(tr.get("maxformaga_alt7216", False)),
     )
     cfg_train = am.make_alt4759_art_config(**cfg_kw)
     cfg_eval_kw = dict(cfg_kw)

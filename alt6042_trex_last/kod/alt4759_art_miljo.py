@@ -82,6 +82,7 @@ def make_alt4759_art_config(
     alt6965_z_lyft_bak: float = 0.18,
     alt7141_dynamisk_broms: bool = False,
     alt7155_helkroppsbalans: bool = False,
+    alt7216_maxformaga: bool = False,
 ) -> config_dict.ConfigDict:
     v_norm_val = float(cmd_v_norm) if cmd_v_norm is not None else max(1.0, round(0.75 * v_max, 2))
     cfg = pp._make_config(
@@ -146,6 +147,7 @@ def make_alt4759_art_config(
     cfg.alt6965_z_lyft_bak = float(alt6965_z_lyft_bak)
     cfg.alt7141_dynamisk_broms = bool(alt7141_dynamisk_broms)
     cfg.alt7155_helkroppsbalans = bool(alt7155_helkroppsbalans)
+    cfg.alt7216_maxformaga = bool(alt7216_maxformaga)
     cfg.aktivera_knuff = bool(aktivera_knuff)
     cfg.positiv_exp_beloning = True
     cfg.ledvis_act_scale = True
@@ -190,6 +192,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
         self._knuff_prob = float(getattr(config, "knuff_prob", 0.45))
         self._alt7141_dynamisk_broms = bool(getattr(config, "alt7141_dynamisk_broms", False))
         self._alt7155_helkroppsbalans = bool(getattr(config, "alt7155_helkroppsbalans", False))
+        self._alt7216_maxformaga = bool(getattr(config, "alt7216_maxformaga", False))
 
         # Kalibrera neutral stående startpose (act=0) så alla fötter startar på z=0 och (för tvåbenta) under CoM!
         import math
@@ -292,16 +295,18 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             self._z_start_ref_tab = jp.asarray(z_tab, dtype=jp.float32)
 
     def reset(self, rng: jax.Array) -> mjx_env.State:
-        rng, k_b1, k_b2, k_h1, k_h2, k_v = jax.random.split(rng, 6)
+        rng, k_b1, k_b2, k_h1, k_h2, k_v, k_u1, k_u2 = jax.random.split(rng, 8)
         state = super().reset(rng)
         info_r = dict(state.info)
         info_r["broms_val"] = (jax.random.uniform(k_b1, ()) < (0.35 if self._alt7155_helkroppsbalans else 0.40)) if self._alt7141_dynamisk_broms else jp.bool_(False)
         info_r["broms_start"] = jax.random.randint(k_b2, (), 220, 440)
         if self._alt7155_helkroppsbalans:
-            # Alt 7187: 15 % stående start + 35 % broms/nystart + 50 % fullfarts-gång & rusning (bevarar toppfart!)
+            # Alt 7187/7216: 15 % stående start + 35 % broms/nystart (eller jaktutfall+tvärbroms+svängomstart) + 50 % fullfarts-gång & rusning
             info_r["hold_start"] = jax.random.uniform(k_h1, ()) < 0.15
             info_r["hold_slut"] = jax.random.randint(k_h2, (), 110, 190)
             info_r["v_orig_bal"] = jp.maximum(jp.float32(0.85), state.info["command"][0])
+            info_r["utfall_val"] = (jax.random.uniform(k_u1, ()) < 0.30) if self._alt7216_maxformaga else jp.bool_(False)
+            info_r["utfall_v"] = jax.random.uniform(k_u2, (), minval=jp.float32(3.6), maxval=jp.float32(float(self._config.v_max)))
             cmd0 = state.info["command"]
             cmd_h = jp.where(info_r["hold_start"], jp.array([0.0, 0.0, 0.0], dtype=jp.float32), cmd0)
             info_r["command"] = cmd_h
@@ -320,15 +325,20 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             # 1) Fritt stående i starten -> mjuk upprampning (0 -> v_orig)
             in_hold0 = h_start & (step_now_b < h_slut)
             in_ramp0 = h_start & (step_now_b >= h_slut) & (step_now_b < h_slut + 75)
-            # 2) Gång/sväng -> mjuk inbromsning -> 2,5 s upprätt stopp -> NY START (0 -> v_orig)!
+            # 2) Alt 7216: explosivt jaktutfall (skritt -> 3,6–4,96 m/s) strax före tvärbroms!
+            u_val = state.info.get("utfall_val", jp.bool_(False))
+            u_v = state.info.get("utfall_v", jp.float32(4.4))
+            in_utfall = (~h_start) & u_val & (step_now_b >= b_start - 110) & (step_now_b < b_start)
+            # 3) Gång/rusning/sväng -> kontrollerad inbromsning -> 2,5 s upprätt stopp -> NY START (0 -> v_orig)!
             in_broms = (~h_start) & b_val & (step_now_b >= b_start) & (step_now_b < b_start + 195)
             in_nystart = (~h_start) & b_val & (step_now_b >= b_start + 195) & (step_now_b < b_start + 275)
 
             v_ny = cmd_old[0]
             v_ny = jp.where(in_hold0, jp.float32(0.0), v_ny)
             v_ny = jp.where(in_ramp0, jp.minimum(v_orig, cmd_old[0] + jp.float32(0.024)), v_ny)
-            v_ny = jp.where(in_broms, jp.maximum(jp.float32(0.0), cmd_old[0] - jp.float32(0.028)), v_ny)
-            v_ny = jp.where(in_nystart, jp.minimum(v_orig, cmd_old[0] + jp.float32(0.022)), v_ny)
+            v_ny = jp.where(in_utfall, jp.minimum(u_v, cmd_old[0] + jp.float32(0.045)), v_ny)
+            v_ny = jp.where(in_broms, jp.maximum(jp.float32(0.0), cmd_old[0] - jp.float32(0.036 if self._alt7216_maxformaga else 0.028)), v_ny)
+            v_ny = jp.where(in_nystart, jp.minimum(v_orig, cmd_old[0] + jp.float32(0.026 if self._alt7216_maxformaga else 0.022)), v_ny)
             wz_ny = jp.where(in_hold0 | in_broms, jp.float32(0.0), cmd_old[2])
             info_b = dict(state.info)
             info_b["command"] = jp.array([v_ny, cmd_old[1], wz_ny], dtype=jp.float32)
@@ -397,10 +407,20 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
                 w_damp = -1.2 * bal_skala * (w_lok[0] ** 2 + w_lok[1] ** 2)
                 vlat_straff = -1.8 * bal_skala * (vy_lok ** 2)
                 uppratt_bonus = 2.5 * bal_skala * jp.exp(-10.0 * (roll_rad ** 2) - 8.0 * (pitch_rad ** 2) - 0.8 * (w_lok[0] ** 2 + w_lok[1] ** 2))
-                # Extra stark belöning för att nå hög kommenderad fart (>2,2 m/s) med båda fötter i markcykel (utan kvävd rusning!)
+                # Extra stark belöning för att nå hög kommenderad fart (>2,0 m/s -> 4,96 m/s) med långa, jämna kliv (utan höftstuds!)
                 ar_rus = (v_cmd_abs > jp.float32(2.0)).astype(jp.float32)
-                rus_bonus = 4.0 * ar_rus * jp.exp(-2.5 * ((vx_lok - v_cmd_abs) ** 2))
-                add_r = add_r + roll_straff + pitch_all_straff + w_damp + vlat_straff + uppratt_bonus + rus_bonus
+                if self._alt7216_maxformaga:
+                    # Skärpt stopp (<=0,12 m/s), stark maxfartsspårning upp till 4,96 m/s och dämpad vertikal höftstuds (långa kliv i stället för trippande/skutt!)
+                    stopp_extra = ar_stopp * (
+                        2.5 * jp.exp(-12.0 * (vx_lok ** 2) - 14.0 * (pitch_rad ** 2) - 14.0 * (roll_rad ** 2))
+                        - 6.0 * jp.maximum(jp.float32(0.0), jp.abs(vx_lok) - jp.float32(0.10))
+                    )
+                    rus_bonus = 6.5 * ar_rus * jp.exp(-1.8 * ((vx_lok - v_cmd_abs) ** 2))
+                    hoft_studs_straff = -2.2 * ar_rus * (v_lok[2] ** 2)
+                    add_r = add_r + roll_straff + pitch_all_straff + w_damp + vlat_straff + uppratt_bonus + rus_bonus + hoft_studs_straff + stopp_extra
+                else:
+                    rus_bonus = 4.0 * ar_rus * jp.exp(-2.5 * ((vx_lok - v_cmd_abs) ** 2))
+                    add_r = add_r + roll_straff + pitch_all_straff + w_damp + vlat_straff + uppratt_bonus + rus_bonus
                 # Skärpt fallspärr: avsluta direkt vid |pitch| > 45° eller |roll| > 45°!
                 tippat = (jp.abs(pitch_rad) > jp.float32(0.785)) | (jp.abs(roll_rad) > jp.float32(0.785))
                 out = out.replace(done=jp.where(tippat, jp.float32(1.0), out.done))
