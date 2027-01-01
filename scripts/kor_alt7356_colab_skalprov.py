@@ -297,7 +297,12 @@ def _worker_mat(x, a, steg: int, mask: int, stegdir: pathlib.Path, las: bool) ->
         if las:
             ref = np.load(fil)
             if ref.shape != arr.shape or ref.dtype != arr.dtype or ref.tobytes() != arr.tobytes():
-                print(f"AVVIKELSE mask={mask} steg={steg} fält={namn}", flush=True)
+                max_diff = float(np.max(np.abs(ref.astype(np.float64) - arr.astype(np.float64)))) if ref.shape == arr.shape else -1.0
+                n_diff = int(np.sum(np.any(ref != arr, axis=tuple(range(1, ref.ndim))))) if (ref.shape == arr.shape and ref.ndim >= 2) else int(np.sum(ref != arr)) if ref.shape == arr.shape else -1
+                print(
+                    f"AVVIKELSE mask={mask} steg={steg} fält={namn} max_abs={max_diff:.3e} varldar={n_diff}",
+                    flush=True,
+                )
                 fel += 1
         else:
             np.save(fil, arr)
