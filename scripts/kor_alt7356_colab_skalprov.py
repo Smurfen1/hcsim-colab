@@ -173,7 +173,7 @@ def _worker_ladda_env_och_policy(profil_path: pathlib.Path, graph_mode_name: str
     import mujoco.mjx.third_party.mujoco_warp as mjw
     import trana_universell_gang as tr
 
-    profil = tomllib.loads(profil_path.read_text(encoding="utf-8"))
+    profil = tr.ug.las_gang_profil(profil_path)
     env_orig, eval_env_orig, _map_doc, xml_path, _ref_ga_path = tr._bygg_env_fran_profil(
         profil, mjx_impl="warp"
     )
@@ -721,11 +721,11 @@ def _kor_huvud(args) -> None:
             "--mjx-impl",
             "warp",
             "--timesteps",
-            "32",
+            "64",
             "--num-envs",
             "4",
             "--num-evals",
-            "3",
+            "5",
             "--num-eval-envs",
             "2",
             "--batch-size",
@@ -753,10 +753,10 @@ def _kor_huvud(args) -> None:
         r_at = None
         if r_ab["rc"] == 130 and ck_bytes > 0:
             r_at = _korsub(
-                tr_base + ["--aterstarta"],
+                tr_base + ["--aterstarta", "--stoppa-efter-epoker", "2"],
                 env,
                 log_fh,
-                "TRANARE_ATERSTART_STEG32",
+                "TRANARE_ATERSTART_EPOK2",
                 timeout_s=600,
             )
         samman["tranare_avbrott_aterstart"] = {
