@@ -107,6 +107,8 @@ def _bygg_versions_fingeravtryck(
     map_path: pathlib.Path,
     ref_ga_path: pathlib.Path,
     env,
+    determinism: str = "standard",
+    warp_graph_mode: str = "original",
 ) -> dict[str, Any]:
     return {
         "format_version": CKPT_FORMAT_VERSION,
@@ -114,6 +116,8 @@ def _bygg_versions_fingeravtryck(
         "kroppsklass": str(profil["art"]["kroppsklass"]),
         "obs_dim": int(env.observation_size),
         "action_dim": int(env.action_size),
+        "determinism": str(determinism),
+        "warp_graph_mode": str(warp_graph_mode),
         "profil_fil": str(profil_path.name),
         "profil_sha256": _sha256_fil(profil_path),
         "xml_fil": str(xml_path.name),
@@ -124,6 +128,8 @@ def _bygg_versions_fingeravtryck(
         "ref_ga_sha256": _sha256_fil(ref_ga_path),
         "kod_sha256": {
             "alt4759_art_miljo.py": _sha256_fil(KOD_DIR / "alt4759_art_miljo.py"),
+            "miljo_gemensam.py": _sha256_fil(KOD_DIR / "miljo_gemensam.py"),
+            "pilot_playground_alt3716.py": _sha256_fil(KOD_DIR / "pilot_playground_alt3716.py"),
             "universell_gang_alt6965.py": _sha256_fil(KOD_DIR / "universell_gang_alt6965.py"),
             "trana_universell_gang.py": _sha256_fil(pathlib.Path(__file__).resolve()),
         },
@@ -361,7 +367,67 @@ def publicera_godkand_vinnare(
     }
 
 
-def _bygg_env_fran_profil(profil: dict, mjx_impl: str):
+def _konfigurera_och_verifiera_warp_lage(
+    envs: list[tuple[str, Any]],
+    mjx_impl: str,
+    determinism: str,
+    warp_graph_mode: str,
+) -> dict[str, Any]:
+    """Håkans beslut 2027-01-01 21:39: tydlig, verifierbar omkopplare före JAX-kompilering.
+
+    - determinism='standard': ordinarie snabbläge (NONE=0) för långträning.
+    - determinism='all': Warp DeterminismType.ALL i både träning och utvärdering (felsökning/exakt kontroll).
+    - warp_graph_mode='staged_ex': Warp WARP_STAGED_EX (minnessparande mellanlagring vid behov).
+    Avbryter (fail-closed) om valt läge saknas eller inte läses tillbaka exakt.
+    """
+    det = str(determinism).strip().lower()
+    gm = str(warp_graph_mode).strip().lower()
+    if det not in ("standard", "all"):
+        raise RuntimeError(f"STOPP: Ogiltig --determinism '{determinism}' (tillåtet: standard, all)")
+    if gm not in ("original", "staged_ex"):
+        raise RuntimeError(f"STOPP: Ogiltig --warp-graph-mode '{warp_graph_mode}' (tillåtet: original, staged_ex)")
+    if mjx_impl != "warp":
+        if det == "all" or gm == "staged_ex":
+            raise RuntimeError(f"STOPP: --determinism={det} / --warp-graph-mode={gm} kräver --mjx-impl warp")
+        return {"determinism": det, "deterministic_mask": None, "warp_graph_mode": gm}
+
+    import mujoco.mjx.third_party.mujoco_warp as _mjw
+    import warp as _wp
+
+    if det == "all":
+        det_val = int(_mjw.DeterminismType.ALL.value)
+        if det_val == 0:
+            raise RuntimeError("STOPP: DeterminismType.ALL gav ogiltigt värde 0")
+    else:
+        det_val = int(_mjw.DeterminismType.NONE.value)
+
+    gm_target = _wp.JaxCallableGraphMode.WARP_STAGED_EX if gm == "staged_ex" else None
+    verifierad = {}
+    for etikett, e in envs:
+        repl: dict[str, Any] = {"opt._impl.deterministic": det_val}
+        if gm_target is not None:
+            repl["opt._impl.graph_mode"] = gm_target
+        e._mjx_model = e._mjx_model.tree_replace(repl)
+        got_det = int(e._mjx_model.opt._impl.deterministic)
+        if got_det != det_val:
+            raise RuntimeError(
+                f"STOPP DETERMINISM-KONTROLL ({etikett}): satte {det_val} ({det}), läste tillbaka {got_det}"
+            )
+        got_gm = e._mjx_model.opt._impl.graph_mode
+        if gm_target is not None and got_gm != gm_target:
+            raise RuntimeError(
+                f"STOPP GRAPH-MODE-KONTROLL ({etikett}): satte {gm_target}, läste tillbaka {got_gm}"
+            )
+        verifierad[etikett] = {"deterministic_mask": got_det, "graph_mode": str(got_gm)}
+    return {
+        "determinism": det,
+        "deterministic_mask": det_val,
+        "warp_graph_mode": gm,
+        "miljoer": verifierad,
+    }
+
+
+def _bygg_env_fran_profil(profil: dict, mjx_impl: str, determinism: str = "standard", warp_graph_mode: str = "original"):
     p_dir = pathlib.Path(profil["_profil_dir"])
     art = profil["art"]
     m_auto = profil["auto_uppmatt_ur_glb"]
@@ -476,6 +542,13 @@ def _bygg_env_fran_profil(profil: dict, mjx_impl: str):
 
     env = am.Alt4759ArtEnv(map_doc, cfg_train, ref_ga_path=str(ref_ga_path), anvand_ref_residual=True)
     eval_env = am.Alt4759ArtEnv(map_doc, cfg_eval, ref_ga_path=str(ref_ga_path), anvand_ref_residual=True)
+    warp_info = _konfigurera_och_verifiera_warp_lage(
+        [("train", env), ("eval", eval_env)],
+        mjx_impl=mjx_impl,
+        determinism=determinism,
+        warp_graph_mode=warp_graph_mode,
+    )
+    print(f"  [WARP-LÄGE] Verifierat före kompilering: {warp_info}", flush=True)
     return env, eval_env, map_doc, xml_path, ref_ga_path
 
 
@@ -853,6 +926,8 @@ def main():
     ap.add_argument("--endast-grind0", action="store_true", help="Kör enbart förstartsspärrarna (Grind 0 + K1 + fotlast)")
     ap.add_argument("--auto-stopp", action="store_true", default=True, help="Obligatoriskt hårt stopp (exit 2) vid upprepade provfall eller RÖD P0 i Grind 1 (alltid på)")
     ap.add_argument("--mjx-impl", default="", help="warp eller jax (tom = auto: warp på GPU, jax på CPU; ingen tyst fallback)")
+    ap.add_argument("--determinism", choices=["standard", "all"], default="standard", help="Warp-determinismläge: standard (snabbläge för träning) eller all (DeterminismType.ALL för felsökning/exakt kontroll)")
+    ap.add_argument("--warp-graph-mode", choices=["original", "staged_ex"], default="original", help="Warp-grafläge: original eller staged_ex (WARP_STAGED_EX vid stort minnesbehov)")
     ap.add_argument("--timesteps", type=int, default=0, help="Överskriv totala träningssteg")
     ap.add_argument("--num-envs", type=int, default=0, help="Överskriv parallella miljöer")
     ap.add_argument("--batch-size", type=int, default=256, help="PPO batch_size (standard 256)")
@@ -921,11 +996,25 @@ def main():
         flush=True,
     )
 
-    env, eval_env, map_doc, xml_path, ref_ga_path = _bygg_env_fran_profil(profil, mjx_impl=mjx_impl)
+    env, eval_env, map_doc, xml_path, ref_ga_path = _bygg_env_fran_profil(
+        profil,
+        mjx_impl=mjx_impl,
+        determinism=args.determinism,
+        warp_graph_mode=args.warp_graph_mode,
+    )
     p_dir = pathlib.Path(profil["_profil_dir"])
     map_rel = pathlib.Path(profil["art"]["mappning"])
     map_path = map_rel if map_rel.is_absolute() else ((p_dir / map_rel).resolve() if (p_dir / map_rel).exists() else (REPO_ROOT / map_rel).resolve())
-    version_info = _bygg_versions_fingeravtryck(profil, profil_path, xml_path, map_path, ref_ga_path, env)
+    version_info = _bygg_versions_fingeravtryck(
+        profil,
+        profil_path,
+        xml_path,
+        map_path,
+        ref_ga_path,
+        env,
+        determinism=args.determinism,
+        warp_graph_mode=args.warp_graph_mode,
+    )
 
     # ---- OBLIGATORISK FÖRSTARTSSPÄRR (ALDRIG assert — fungerar lika hårt i python3 och python3 -O!) ----
     g0 = ug.kor_grind0_startkontroll(profil, eval_env, repo_root=REPO_ROOT, kor_jax_roktest=True)

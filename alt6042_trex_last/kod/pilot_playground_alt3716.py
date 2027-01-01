@@ -1195,9 +1195,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         # vid ostörd gång (full rörlighet under 40 steg efter knuff och 10 steg mjuk kubisk återgång u*u*(3-2*u))!
         _hals_lyft = float(getattr(self._config, "hals_lyft_rad", -0.040))
         if self._hals_bas_idx >= 0 and self._arm_act_ids is not None:
-            q_base = q_base.at[self._hals_bas_idx].add(
-                jp.where(jp.abs(cmd[0]) > 0.10, jp.float32(_hals_lyft), jp.float32(0.0))
-            )
+            _u_hl = jp.clip((jp.abs(cmd[0]) - jp.float32(0.02)) / jp.float32(0.26), jp.float32(0.0), jp.float32(1.0))
+            _s_hl = _u_hl * _u_hl * (jp.float32(3.0) - jp.float32(2.0) * _u_hl)
+            q_base = q_base.at[self._hals_bas_idx].add(_s_hl * jp.float32(_hals_lyft))
         kk_pre = state.info.get("knuff_kvar", jp.int32(0))
         u_lugn = jp.clip((10.0 - kk_pre.astype(jp.float32)) / 10.0, 0.0, 1.0)
         lugn_arm = u_lugn * u_lugn * (3.0 - 2.0 * u_lugn)
@@ -1898,15 +1898,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     s_roll_s2 = 0.042 if ar_steg2_rak else 0.052
                     r_yaw_vy_2 = (
                         is_straight_2 * (
-                            w_yaw_s2 * (jp.sqrt(1.0 + jp.square(yaw_err / s_yaw_s2)) - 1.0)
-                            + w_yaw_b_s2 * _B(yaw_err / 0.05236)
-                            + 16.0 * _B(linvel[1] / 0.14)
-                            + w_roll_s2 * _B(grav[1] / s_roll_s2)
+                            w_yaw_s2 * (jp.sqrt(1.0 + jp.square(yaw_err / s_yaw_s2)) - 1.0) * move_gate
+                            + w_yaw_b_s2 * _B(yaw_err / 0.05236) * move_gate
+                            + 26.0 * _B(linvel[1] / 0.14)
+                            + 24.0 * _B(grav[1] / s_roll_s2)
                         )
-                        + (1.0 - is_straight_2) * 4.0 * _B(linvel[1] / 0.20)
-                    ) * move_gate
+                        + (1.0 - is_straight_2) * (10.0 * _B(linvel[1] / 0.20) + 14.0 * _B(grav[1] / 0.070))
+                        + (1.0 - move_gate) * (14.0 * _B(linvel[0] / 0.18)) * (1.0 - ar_huk_7268.astype(jp.float32))
+                    )
                     r_mjuk_2 = 5.0 * jp.minimum(3.0, r_rate / 0.10) * move_gate
-                    r_pitch_2 = 12.0 * _B(grav[0] / 0.10) * move_gate * (1.0 - ar_huk_7268.astype(jp.float32))
+                    r_pitch_2 = 16.0 * _B(grav[0] / 0.09) * (1.0 - ar_huk_7268.astype(jp.float32))
                     if self._ar_trex_head_pitch:
                         huv_pitch_now = data.xmat[self._huvud_body_id].reshape(3, 3)[2, 0]
                         r_pitch_2 = r_pitch_2 + 8.0 * _B((huv_pitch_now - self._huvud_pitch_ref) / 0.12) * move_gate * (1.0 - ar_huk_7268.astype(jp.float32))

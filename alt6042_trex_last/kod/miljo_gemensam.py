@@ -251,7 +251,9 @@ def berakna_p0a_styrning(
         return control(p0a_idx["edmo5684"],fas_01,v_mal,wz_mal,
             yaw_err,grav,act_filt,act_scale,lo,hi,xp,q_base,grav_ff)
     q = q_base.copy() if not hasattr(q_base, "at") else q_base
-    move_s = xp.where(xp.abs(v_mal) > 0.10, 1.0, 0.0)
+    # Alt 7408 (Steg 1 forsta avvikelse): mjuk C1-stoppramp (0,02->0,28 m/s) i stallet for binart 0/1-hopp vid 0,10 m/s
+    _u_mv = xp.clip((xp.abs(v_mal) - 0.02) / 0.26, 0.0, 1.0)
+    move_s = _u_mv * _u_mv * (3.0 - 2.0 * _u_mv)
 
     if not ar_fyrbent:
         b = xp.maximum(0.0, 1.0 - xp.abs(wz_mal) / 0.25) * move_s
@@ -413,8 +415,10 @@ def interpolera_q_ref(
         ratio_hi = xp.maximum(1.0, xp.abs(v_mal) / max(0.3, float(v_ref)))
         amp_hi = xp.clip(1.0 + 0.85 * (xp.sqrt(ratio_hi) - 1.0), 1.0, 1.52)
         q_interp = q_ref_mean + amp_hi * (q_interp - q_ref_mean)
-    # Alt 4241: förlagan spelas absolut (q = q_interp vid gång med ramp=1,0; bara stegtakten dfas följer farten!)
-    skala = xp.where(v_mal > 0.10, 1.0, 0.0) * ramp
+    # Alt 4241 + Alt 7408: förlagan spelas absolut (skala=1,0 för v_mal >= 0,28 m/s), med mjuk C1-stoppramp
+    # över 0,02->0,28 m/s så fotledsmålet aldrig hoppar +30° i ett enstaka 0,02 s-steg vid inbromsning!
+    _u_v = xp.clip((v_mal - 0.02) / 0.26, 0.0, 1.0)
+    skala = (_u_v * _u_v * (3.0 - 2.0 * _u_v)) * ramp
     return ctrl_stand + skala * (q_interp - ctrl_stand)
 
 
@@ -432,7 +436,8 @@ def interpolera_root_z_rel(
     i1 = (i0 + 1) % n
     w = (f - xp.floor(f)).astype(xp.float32)
     rz = (1.0 - w) * root_z_rel_tab[i0] + w * root_z_rel_tab[i1]
-    skala = xp.where(v_mal > 0.10, 1.0, 0.0) * ramp
+    _u_rz = xp.clip((v_mal - 0.02) / 0.26, 0.0, 1.0)
+    skala = (_u_rz * _u_rz * (3.0 - 2.0 * _u_rz)) * ramp
     return skala * rz
 
 
