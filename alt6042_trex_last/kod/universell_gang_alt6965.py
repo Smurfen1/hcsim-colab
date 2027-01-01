@@ -273,6 +273,493 @@ def _resolve_path(profil: dict[str, Any], rel_or_abs: str, repo_root: pathlib.Pa
 
 
 # ============================================================================
+# 2B. GEMENSAM FOT- OCH TÅKONTAKTMÄTNING (ALT 7356 / CODEX 4562-4564)
+# ============================================================================
+def validera_andliga_varden(obj: Any, namn: str = "data") -> None:
+    """Kastar RuntimeError omedelbart om något numeriskt värde i pytree/array/float är NaN eller Inf."""
+    if obj is None or isinstance(obj, (str, bytes, bool)):
+        return
+    if isinstance(obj, (int, float, np.floating, np.integer)):
+        if not math.isfinite(float(obj)):
+            raise RuntimeError(f"STOPP ICKE-ÄNDLIGT TAL i {namn}: {obj!r}")
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            validera_andliga_varden(v, f"{namn}[{k!r}]")
+        return
+    if isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            validera_andliga_varden(v, f"{namn}[{i}]")
+        return
+    if hasattr(obj, "__dict__") and not hasattr(obj, "shape"):
+        for k, v in vars(obj).items():
+            validera_andliga_varden(v, f"{namn}.{k}")
+        return
+    try:
+        arr = np.asarray(obj)
+        if np.issubdtype(arr.dtype, np.number):
+            if not bool(np.all(np.isfinite(arr))):
+                n_bad = int(np.sum(~np.isfinite(arr)))
+                raise RuntimeError(f"STOPP ICKE-ÄNDLIGT TAL i {namn}: {n_bad} icke-ändliga värden (shape={arr.shape})")
+    except RuntimeError:
+        raise
+    except Exception:
+        pass
+
+
+def _samla_deltrad_kroppar(mj: mujoco.MjModel, rot_bid: int) -> set[int]:
+    """Returnerar rotkroppen och samtliga dess barnkroppar (t.ex. bak_fot_V + bak_ta_V)."""
+    if rot_bid < 0:
+        return set()
+    res = {int(rot_bid)}
+    for b in range(int(mj.nbody)):
+        cur = b
+        while cur > 0 and cur != rot_bid:
+            cur = int(mj.body_parentid[cur])
+        if cur == rot_bid:
+            res.add(int(b))
+    return res
+
+
+def bygg_fot_mark_karta(
+    mj: mujoco.MjModel,
+    ar_fyrbent: bool,
+    krav_komplett: bool = False,
+) -> dict[str, Any]:
+    """Bygger namnbaserad fot+tå-kontaktkarta (aldrig hårdkodad sensorordning).
+
+    Samlar alla bärande geometrier (contype > 0) i varje fots delträd (fot + tår)
+    och kopplar dem mot <contact>-sensorer mot `mark_plan` med `data="force"`.
+    """
+    mark_gid = int(mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_GEOM, "mark_plan"))
+    fot_namn = ["fram_H", "fram_V", "bak_H", "bak_V"] if ar_fyrbent else ["bak_V", "bak_H"]
+    bw_n = float(np.sum(mj.body_mass)) * G_ACC
+    if not math.isfinite(bw_n) or bw_n <= 0.0:
+        raise RuntimeError(f"STOPP FOTKONTAKT: Ogiltig kroppstyngd bw_n={bw_n}")
+
+    # Indexera alla <contact>-sensorer med force-data och geom-geom-matchning mot mark_plan
+    geom_till_sensor_idx: dict[int, list[int]] = {}
+    geom_till_sensor_namn: dict[int, list[str]] = {}
+    s_contact = int(mujoco.mjtSensor.mjSENS_CONTACT)
+    o_geom = int(mujoco.mjtObj.mjOBJ_GEOM)
+    for sid in range(int(mj.nsensor)):
+        if int(mj.sensor_type[sid]) != s_contact:
+            continue
+        if int(mj.sensor_objtype[sid]) != o_geom or int(mj.sensor_reftype[sid]) != o_geom:
+            continue
+        oid = int(mj.sensor_objid[sid])
+        rid = int(mj.sensor_refid[sid])
+        if oid == mark_gid:
+            other_gid = rid
+        elif rid == mark_gid:
+            other_gid = oid
+        else:
+            continue
+        dataspec = int(mj.sensor_intprm[sid, 0])
+        reduce_mode = int(mj.sensor_intprm[sid, 1])
+        if not (dataspec & (1 << 1)):  # force-bit krävs
+            continue
+        if reduce_mode == 3:  # netforce använder global ram (ej kompatibel med JAX-backend)
+            continue
+        # Räkna exakt slot-storlek och offset för normalkraft (force[0]) inom varje slot
+        slot_sizes = [1, 3, 3, 1, 3, 3, 3, 3, 3]
+        stride = sum(sz for bit, sz in enumerate(slot_sizes) if dataspec & (1 << bit))
+        if stride <= 0:
+            continue
+        force_off = 1 if (dataspec & (1 << 0)) else 0
+        adr = int(mj.sensor_adr[sid])
+        dim = int(mj.sensor_dim[sid])
+        if dim <= 0 or (dim % stride) != 0:
+            continue
+        idxs = [adr + k * stride + force_off for k in range(dim // stride)]
+        geom_till_sensor_idx.setdefault(other_gid, []).extend(idxs)
+        snm = mujoco.mj_id2name(mj, mujoco.mjtObj.mjOBJ_SENSOR, sid) or f"sensor_{sid}"
+        geom_till_sensor_namn.setdefault(other_gid, []).append(snm)
+
+    geom_to_foot: dict[int, int] = {}
+    geom_is_toe: dict[int, bool] = {}
+    foot_body_ids: set[int] = set()
+    per_fot_geoms: list[list[int]] = []
+    per_fot_sensor_idx: list[list[int]] = []
+    per_fot_sensor_namn: list[list[str]] = []
+    saknade_geoms: list[str] = []
+
+    for fi, fnm in enumerate(fot_namn):
+        del_nm, sida = fnm.split("_")
+        body_nm = f"{del_nm}_fot_{sida}"
+        rot_bid = int(mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_BODY, body_nm))
+        deltrad = _samla_deltrad_kroppar(mj, rot_bid)
+        foot_body_ids.update(deltrad)
+        g_list: list[int] = []
+        s_idx_list: list[int] = []
+        s_nm_list: list[str] = []
+        for g in range(int(mj.ngeom)):
+            bid = int(mj.geom_bodyid[g])
+            if bid in deltrad and int(mj.geom_contype[g]) > 0:
+                g_list.append(g)
+                geom_to_foot[g] = fi
+                geom_is_toe[g] = (bid != rot_bid)
+                if g in geom_till_sensor_idx:
+                    s_idx_list.extend(geom_till_sensor_idx[g])
+                    s_nm_list.extend(geom_till_sensor_namn[g])
+                else:
+                    gnm = mujoco.mj_id2name(mj, mujoco.mjtObj.mjOBJ_GEOM, g) or f"geom_{g}"
+                    saknade_geoms.append(f"{fnm}:{gnm}")
+        if not g_list:
+            saknade_geoms.append(f"{fnm}:INGA_BARANDE_GEOMS")
+        per_fot_geoms.append(g_list)
+        per_fot_sensor_idx.append(s_idx_list)
+        per_fot_sensor_namn.append(s_nm_list)
+
+    komplett = (mark_gid >= 0) and (len(saknade_geoms) == 0) and all(len(x) > 0 for x in per_fot_sensor_idx)
+    if krav_komplett and not komplett:
+        raise RuntimeError(
+            f"STOPP FOTKONTAKT-SENSORSPÄRR: Modell saknar kompletta mark-kontaktsensorer för fot+tår "
+            f"(mark_gid={mark_gid}, saknade={saknade_geoms}) — ingen fallback till hårdkodad kanal eller 0,5 tillåten!"
+        )
+
+    # För tvåbenta är fot_namn=["bak_V", "bak_H"]; för fyrbenta samlas V- resp. H-sidan.
+    v_idx: list[int] = []
+    h_idx: list[int] = []
+    for fnm, s_idxs in zip(fot_namn, per_fot_sensor_idx):
+        if fnm.endswith("_V"):
+            v_idx.extend(s_idxs)
+        elif fnm.endswith("_H"):
+            h_idx.extend(s_idxs)
+
+    return {
+        "mark_gid": mark_gid,
+        "bw_n": bw_n,
+        "fot_namn": fot_namn,
+        "geom_to_foot": geom_to_foot,
+        "geom_is_toe": geom_is_toe,
+        "foot_body_ids": foot_body_ids,
+        "per_fot_geoms": per_fot_geoms,
+        "per_fot_sensor_idx": per_fot_sensor_idx,
+        "per_fot_sensor_namn": per_fot_sensor_namn,
+        "sensor_v_idx": np.array(v_idx, dtype=np.int32),
+        "sensor_h_idx": np.array(h_idx, dtype=np.int32),
+        "saknade_geoms": saknade_geoms,
+        "komplett": komplett,
+    }
+
+
+def summera_cpu_mark_fotkrafter_bw(
+    mj: mujoco.MjModel,
+    d: mujoco.MjData,
+    karta: dict[str, Any],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Summerar direkt CPU-MuJoCo normalkraft per fot (hela, dyna, tå) mot mark_plan i BW."""
+    n_feet = len(karta["fot_namn"])
+    mark_gid = int(karta["mark_gid"])
+    geom_to_foot = karta["geom_to_foot"]
+    geom_is_toe = karta["geom_is_toe"]
+    bw_n = float(karta["bw_n"])
+    f_hela = np.zeros(n_feet, dtype=np.float64)
+    f_dyna = np.zeros(n_feet, dtype=np.float64)
+    f_ta = np.zeros(n_feet, dtype=np.float64)
+    c_vec = np.zeros(6, dtype=np.float64)
+    for ci in range(int(d.ncon)):
+        con = d.contact[ci]
+        g1, g2 = int(con.geom1), int(con.geom2)
+        if g1 == mark_gid:
+            other = g2
+        elif g2 == mark_gid:
+            other = g1
+        else:
+            continue
+        fi = geom_to_foot.get(other, -1)
+        if fi < 0:
+            continue
+        mujoco.mj_contactForce(mj, d, ci, c_vec)
+        fn = float(c_vec[0])
+        if not math.isfinite(fn):
+            raise RuntimeError(f"STOPP ICKE-ÄNDLIG KONTAKTKRAFT i CPU-MuJoCo kontakt {ci}: {fn}")
+        fn_bw = max(0.0, fn) / bw_n
+        f_hela[fi] += fn_bw
+        if geom_is_toe.get(other, False):
+            f_ta[fi] += fn_bw
+        else:
+            f_dyna[fi] += fn_bw
+    return f_hela, f_dyna, f_ta
+
+
+def summera_sensor_fotkrafter_bw(sensordata: np.ndarray, karta: dict[str, Any]) -> np.ndarray:
+    """Läser normalkrafter per fot (inkl. tår) ur namnbaserade <contact>-sensorer i BW."""
+    sd = np.asarray(sensordata, dtype=np.float64)
+    bw_n = float(karta["bw_n"])
+    out = np.zeros(len(karta["fot_namn"]), dtype=np.float64)
+    for fi, idxs in enumerate(karta["per_fot_sensor_idx"]):
+        if not idxs:
+            raise RuntimeError(f"STOPP FOTKONTAKT: Saknar sensorindex för fot {karta['fot_namn'][fi]}")
+        vals = sd[np.asarray(idxs, dtype=np.int32)]
+        if not bool(np.all(np.isfinite(vals))):
+            raise RuntimeError(f"STOPP ICKE-ÄNDLIG SENSORKRAFT för fot {karta['fot_namn'][fi]}: {vals}")
+        out[fi] = float(np.sum(np.maximum(0.0, vals))) / bw_n
+    return out
+
+
+def summera_warp_mark_fotkrafter_bw(
+    mj: mujoco.MjModel,
+    mjx_data: Any,
+    karta: dict[str, Any],
+    worldid: int = 0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Summerar direkt ur MuJoCo Warp lösardata för given worldid (dyna + tå) och verifierar mot qfrc_constraint[2]."""
+    w = mjx_data._impl
+    nacon = int(np.asarray(w.nacon)[0])
+    c_geom = np.asarray(w.contact__geom)
+    c_efc = np.asarray(w.contact__efc_address)
+    c_wid = np.asarray(w.contact__worldid)
+    c_dim = np.asarray(w.contact__dim)
+    c_adh = np.asarray(w.contact__adhesion)
+    efc_force = np.asarray(w.efc__force)
+    nefc_arr = np.asarray(w.nefc)
+    if efc_force.ndim == 2:
+        f_vec = efc_force[worldid]
+        nefc = int(nefc_arr[worldid])
+        qz = float(np.asarray(mjx_data.qfrc_constraint)[worldid, 2])
+    else:
+        f_vec = efc_force
+        nefc = int(nefc_arr)
+        qz = float(np.asarray(mjx_data.qfrc_constraint)[2])
+    if nacon >= c_geom.shape[0] or nefc >= f_vec.shape[0]:
+        raise RuntimeError(f"STOPP WARP-ÖVERFLÖDE: nacon={nacon}/{c_geom.shape[0]}, nefc={nefc}/{f_vec.shape[0]}")
+
+    n_feet = len(karta["fot_namn"])
+    mark_gid = int(karta["mark_gid"])
+    geom_to_foot = karta["geom_to_foot"]
+    geom_is_toe = karta["geom_is_toe"]
+    bw_n = float(karta["bw_n"])
+    f_hela = np.zeros(n_feet, dtype=np.float64)
+    f_dyna = np.zeros(n_feet, dtype=np.float64)
+    f_ta = np.zeros(n_feet, dtype=np.float64)
+
+    for ci in range(nacon):
+        if int(c_wid[ci]) != worldid:
+            continue
+        adr = int(c_efc[ci, 0])
+        if adr < 0:
+            continue
+        if int(c_dim[ci]) != 3:
+            raise RuntimeError(f"STOPP WARP-KONTAKT: oväntad contact__dim={int(c_dim[ci])} (förväntade 3)")
+        if adr + 4 > nefc:
+            raise RuntimeError(f"STOPP WARP-KONTAKT: efc_address {adr}+4 > nefc {nefc}")
+        g1, g2 = int(c_geom[ci, 0]), int(c_geom[ci, 1])
+        if g1 == mark_gid:
+            other = g2
+        elif g2 == mark_gid:
+            other = g1
+        else:
+            continue
+        fi = geom_to_foot.get(other, -1)
+        if fi < 0:
+            gnm = mujoco.mj_id2name(mj, mujoco.mjtObj.mjOBJ_GEOM, other) or str(other)
+            raise RuntimeError(f"STOPP WARP-KONTAKT: oväntad markkontakt med {gnm}")
+        fn = float(np.sum(f_vec[adr : adr + 4])) - float(c_adh[ci])
+        if not math.isfinite(fn) or fn < -1e-6:
+            raise RuntimeError(f"STOPP WARP-KONTAKT: ogiltig normalkraft {fn}")
+        fn_bw = max(0.0, fn) / bw_n
+        f_hela[fi] += fn_bw
+        if geom_is_toe.get(other, False):
+            f_ta[fi] += fn_bw
+        else:
+            f_dyna[fi] += fn_bw
+    qz_bw = qz / bw_n
+    return f_hela, f_dyna, f_ta, qz_bw
+
+
+def kor_forstart_fotlast_sparr(
+    env,
+    profil: dict[str, Any],
+    krav_warp: bool = False,
+) -> dict[str, Any]:
+    """Obligatorisk förstartsspärr: verifierar fot+tå-belastning, 0 luftbonus och världsisolering i laddad miljö."""
+    import jax
+    import jax.numpy as jp
+
+    mj = env.mj_model
+    ar_fyr = bool(profil["_harlett"]["ar_fyrbent"])
+    impl = str(getattr(env, "_mjx_impl", "jax")).lower()
+    fel: list[str] = []
+    if krav_warp and impl != "warp":
+        fel.append(f"Förväntade mjx_impl='warp' på GPU, fick '{impl}'")
+    karta = bygg_fot_mark_karta(mj, ar_fyrbent=ar_fyr, krav_komplett=False)
+    if not karta["komplett"]:
+        fel.append(f"Ofullständiga fot+tå-kontaktsensorer: saknade={karta['saknade_geoms']}")
+        return {"godkand": False, "impl": impl, "fel": fel, "fall": [], "parallell": {}}
+
+    # Stödprov gäller tvåbent balansträning (T. rex 7356 m.fl.)
+    if ar_fyr:
+        return {"godkand": len(fel) == 0, "impl": impl, "fel": fel, "fall": [], "parallell": {}}
+
+    tol = 1e-5
+    key = jax.random.PRNGKey(int(profil.get("traning", {}).get("seed", 73570)))
+    st0 = jax.jit(env.reset)(key)
+    step_jit = jax.jit(env.step)
+    act0 = jp.zeros(env.action_size, dtype=jp.float32)
+
+    q_base = np.asarray(env._init_q, dtype=np.float64)
+    i_fv = int(mj.jnt_qposadr[mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_JOINT, "bak_fot_V_pitch")])
+    i_fh = int(mj.jnt_qposadr[mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_JOINT, "bak_fot_H_pitch")])
+
+    def _bygg_start(roll_r: float, lyft_z: float, fot_v: float):
+        q = q_base.copy()
+        q[2] += lyft_z
+        q[3] = math.cos(0.5 * roll_r)
+        q[4] = math.sin(0.5 * roll_r)
+        q[i_fv] += fot_v
+        q[i_fh] += fot_v
+        d_ny = st0.data.replace(
+            qpos=jp.array(q, dtype=jp.float32),
+            qvel=jp.zeros_like(st0.data.qvel),
+            ctrl=env._default_pose,
+        )
+        inf_ny = dict(st0.info)
+        inf_ny["command"] = jp.zeros((3,), dtype=jp.float32)
+        inf_ny["hold_start"] = jp.array(True)
+        return st0.replace(data=d_ny, info=inf_ny)
+
+    fall_spec = [
+        ("neutral", 0.0, 0.0, 0.0),
+        ("enbart_V", -0.06, 0.03, 0.0),
+        ("enbart_H", 0.06, 0.03, 0.0),
+        ("enbart_ta", 0.0, 0.04, 0.08),
+        ("luft", 0.0, 0.20, 0.0),
+    ]
+    sett = [False, False, False, False]  # 0=inget, 1=V, 2=H, 3=båda
+    sett_enbart_ta = False
+    fall_log: list[dict[str, Any]] = []
+
+    for etikett, r_val, z_val, v_val in fall_spec:
+        start_st = _bygg_start(r_val, z_val, v_val)
+        out = step_jit(start_st, act0)
+        rew = float(out.reward)
+        if not math.isfinite(rew) or not bool(np.all(np.isfinite(np.asarray(out.obs)))):
+            fel.append(f"{etikett}: icke-ändlig reward/obs")
+            continue
+        f_sens = summera_sensor_fotkrafter_bw(np.asarray(out.data.sensordata), karta)
+        fv_env, fh_env = env._las_fotlast_bw(out.data)
+        fv_e, fh_e = float(fv_env), float(fh_env)
+        if not (math.isfinite(fv_e) and math.isfinite(fh_e)):
+            fel.append(f"{etikett}: icke-ändlig fotlast från env")
+            continue
+        if abs(fv_e - f_sens[0]) > tol or abs(fh_e - f_sens[1]) > tol:
+            fel.append(f"{etikett}: env fotlast [{fv_e:.6f},{fh_e:.6f}] != sensor [{f_sens[0]:.6f},{f_sens[1]:.6f}]")
+
+        sym_b = float(out.metrics.get("sparr/symmetri_bonus4", jp.float32(0.0)))
+        stilla_v = float(out.metrics.get("sparr/stilla_r4", jp.float32(0.0)))
+        post = {
+            "fall": etikett,
+            "roll": r_val,
+            "lyft": z_val,
+            "fot": v_val,
+            "env_V_bw": round(fv_e, 6),
+            "env_H_bw": round(fh_e, 6),
+            "symmetri_bonus4": round(sym_b, 6),
+            "stilla_r4": round(stilla_v, 6),
+        }
+        if impl == "warp":
+            f_w, f_dyna, f_ta, qz_bw = summera_warp_mark_fotkrafter_bw(mj, out.data, karta, worldid=0)
+            diff_v = abs(fv_e - f_w[0])
+            diff_h = abs(fh_e - f_w[1])
+            diff_qz = abs((f_w[0] + f_w[1]) - qz_bw)
+            post.update({
+                "warp_V_bw": round(float(f_w[0]), 6),
+                "warp_H_bw": round(float(f_w[1]), 6),
+                "warp_dyna": [round(float(f_dyna[0]), 6), round(float(f_dyna[1]), 6)],
+                "warp_ta": [round(float(f_ta[0]), 6), round(float(f_ta[1]), 6)],
+                "qfrc_z_bw": round(float(qz_bw), 6),
+                "max_diff_bw": float(max(diff_v, diff_h, diff_qz)),
+            })
+            if diff_v > tol or diff_h > tol:
+                fel.append(f"{etikett}: env fotlast [{fv_e:.6f},{fh_e:.6f}] != Warp [{f_w[0]:.6f},{f_w[1]:.6f}]")
+            if diff_qz > tol:
+                fel.append(f"{etikett}: Warp fotlastsumma {f_w[0]+f_w[1]:.6f} != qfrc_constraint[2] {qz_bw:.6f}")
+            f_ref = f_w
+            if float(f_ta[0] + f_ta[1]) > 0.02 and float(f_dyna[0] + f_dyna[1]) <= tol:
+                sett_enbart_ta = True
+        else:
+            qz_bw = float(out.data.qfrc_constraint[2]) / float(karta["bw_n"])
+            diff_qz = abs((fv_e + fh_e) - qz_bw)
+            post["qfrc_z_bw"] = round(float(qz_bw), 6)
+            post["max_diff_bw"] = float(diff_qz)
+            if diff_qz > tol:
+                fel.append(f"{etikett}: fotlastsumma {fv_e+fh_e:.6f} != qfrc_constraint[2] {qz_bw:.6f}")
+            f_ref = f_sens
+
+        stod_mask = int(f_ref[0] > 0.02) + 2 * int(f_ref[1] > 0.02)
+        sett[stod_mask] = True
+        if stod_mask == 0:
+            if fv_e > tol or fh_e > tol:
+                fel.append(f"{etikett}: positiv fotlast utan stöd ({fv_e:.6f}, {fh_e:.6f})")
+            if sym_b > tol:
+                fel.append(f"{etikett}: falsk symmetribonus i luften ({sym_b:.6f} > {tol})")
+            if stilla_v > tol:
+                fel.append(f"{etikett}: falsk balansbelöning i luften (stilla_r4={stilla_v:.6f} > {tol})")
+        fall_log.append(post)
+
+    if sett != [True, True, True, True]:
+        fel.append(f"Ofullständig stödprovstäckning [inget,V,H,båda]={sett}")
+    if impl == "warp" and not sett_enbart_ta:
+        fel.append("Enbart-tå-stöd ej bekräftat i Warp-förstartsspärr")
+
+    # Parallellvärldsprov: 2 samtidiga världar med motsatta stöd (värld 0 enbart V, värld 1 enbart H)
+    # Skapa batch-tillstånd via jax.vmap(env.reset) (precis som Brax) så Warp behåller delade kontaktbuffertar!
+    st_par0 = jax.jit(jax.vmap(env.reset))(jax.random.split(key, 2))
+    q_v = q_base.copy()
+    q_v[2] += 0.03
+    q_v[3] = math.cos(-0.03)
+    q_v[4] = math.sin(-0.03)
+    q_h = q_base.copy()
+    q_h[2] += 0.03
+    q_h[3] = math.cos(0.03)
+    q_h[4] = math.sin(0.03)
+    d_par = st_par0.data.replace(
+        qpos=jp.stack([jp.array(q_v, dtype=jp.float32), jp.array(q_h, dtype=jp.float32)], axis=0),
+        qvel=jp.zeros_like(st_par0.data.qvel),
+        ctrl=jp.stack([env._default_pose, env._default_pose], axis=0),
+    )
+    inf_par = dict(st_par0.info)
+    inf_par["command"] = jp.zeros((2, 3), dtype=jp.float32)
+    inf_par["hold_start"] = jp.array([True, True])
+    st_par = st_par0.replace(data=d_par, info=inf_par)
+    act_par = jp.zeros((2, env.action_size), dtype=jp.float32)
+    out_par = jax.jit(jax.vmap(env.step))(st_par, act_par)
+    sd_par = np.asarray(out_par.data.sensordata)
+    f0 = summera_sensor_fotkrafter_bw(sd_par[0], karta)
+    f1 = summera_sensor_fotkrafter_bw(sd_par[1], karta)
+    parallell_log: dict[str, Any] = {
+        "varld0_V_H": [round(float(f0[0]), 6), round(float(f0[1]), 6)],
+        "varld1_V_H": [round(float(f1[0]), 6), round(float(f1[1]), 6)],
+    }
+    if not (f0[0] > 0.02 and f0[1] <= tol and f1[0] <= tol and f1[1] > 0.02):
+        fel.append(f"Parallellvärld ihopblandning: w0={f0.tolist()} w1={f1.tolist()}")
+    if impl == "warp":
+        fw0, _, _, qz0 = summera_warp_mark_fotkrafter_bw(mj, out_par.data, karta, worldid=0)
+        fw1, _, _, qz1 = summera_warp_mark_fotkrafter_bw(mj, out_par.data, karta, worldid=1)
+        parallell_log["warp_w0_V_H"] = [round(float(fw0[0]), 6), round(float(fw0[1]), 6)]
+        parallell_log["warp_w1_V_H"] = [round(float(fw1[0]), 6), round(float(fw1[1]), 6)]
+        parallell_log["warp_w0_qfrc_z"] = round(float(qz0), 6)
+        parallell_log["warp_w1_qfrc_z"] = round(float(qz1), 6)
+        if abs(f0[0] - fw0[0]) > tol or abs(f0[1] - fw0[1]) > tol or abs((fw0[0] + fw0[1]) - qz0) > tol:
+            fel.append(f"Parallell w0 avviker från Warp: sens={f0.tolist()} warp={fw0.tolist()} qz={qz0:.6f}")
+        if abs(f1[0] - fw1[0]) > tol or abs(f1[1] - fw1[1]) > tol or abs((fw1[0] + fw1[1]) - qz1) > tol:
+            fel.append(f"Parallell w1 avviker från Warp: sens={f1.tolist()} warp={fw1.tolist()} qz={qz1:.6f}")
+
+    godkand = len(fel) == 0
+    tag = "GRÖN" if godkand else "RÖD"
+    print(
+        f"  [FÖRSTART FOTLAST- & LUFTBONUSSPÄRR ({impl.upper()})] {tag} | "
+        f"sett={sett} ta={sett_enbart_ta} w0={parallell_log['varld0_V_H']} w1={parallell_log['varld1_V_H']}",
+        flush=True,
+    )
+    for f_txt in fel:
+        print(f"    [FÖRSTART SPÄRRFEL] {f_txt}", flush=True)
+    return {"godkand": godkand, "impl": impl, "fel": fel, "fall": fall_log, "parallell": parallell_log}
+
+
+# ============================================================================
 # 3. GRIND 0 — 5-SEKUNDERS AUTOMATISK STARTKONTROLL FÖRE COLAB
 # ============================================================================
 def kor_grind0_startkontroll(
@@ -434,6 +921,62 @@ def kor_grind0_startkontroll(
         if done_any or not math.isfinite(mean_r) or mean_r <= 0.05:
             fel.append(f"JAX 10-stegs röktest underkänt: mean_rew={mean_r:.4f} (krav > 0.05), done={done_any}")
 
+    # 0.9 Alt 7356 (CODEX 4562-4564): CPU-verifiering av fot+tå-kontaktsensorer mot direkt mj_contactForce och qfrc_constraint[2]
+    tr_sec = profil.get("traning", {})
+    krav_fotkontakt = any(
+        bool(tr_sec.get(k, False))
+        for k in ("alt7220_polering", "alt7247_v3_robust", "alt7251_r4_perfekt", "alt7268_r8_perfekt")
+    )
+    karta_g0 = bygg_fot_mark_karta(mj, ar_fyrbent=harl["ar_fyrbent"], krav_komplett=False)
+    info["fotkontakt_komplett"] = bool(karta_g0["komplett"])
+    if krav_fotkontakt and not karta_g0["komplett"]:
+        fel.append(
+            f"Fot+tå-kontaktsensorer ofullständiga i XML: saknade={karta_g0['saknade_geoms']}"
+        )
+    elif karta_g0["komplett"] and not harl["ar_fyrbent"]:
+        d_c = mujoco.MjData(mj)
+        q_c0 = np.asarray(env._init_q, dtype=np.float64)
+        ctrl_c0 = np.asarray(env._default_pose, dtype=np.float64)
+        i_fv_c = int(mj.jnt_qposadr[mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_JOINT, "bak_fot_V_pitch")])
+        i_fh_c = int(mj.jnt_qposadr[mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_JOINT, "bak_fot_H_pitch")])
+        cpu_max_diff = 0.0
+        cpu_sett = [False, False, False, False]
+        cpu_ta = False
+        for etik, r_c, z_c, v_c in (
+            ("neutral", 0.0, 0.0, 0.0),
+            ("V", -0.04, 0.018, 0.0),
+            ("H", 0.04, 0.018, 0.0),
+            ("ta", 0.0, 0.04, 0.08),
+            ("luft", 0.0, 0.20, 0.0),
+        ):
+            d_c.qpos[:] = q_c0
+            d_c.qpos[2] += z_c
+            d_c.qpos[3] = math.cos(0.5 * r_c)
+            d_c.qpos[4] = math.sin(0.5 * r_c)
+            d_c.qpos[i_fv_c] += v_c
+            d_c.qpos[i_fh_c] += v_c
+            d_c.qvel[:] = 0.0
+            d_c.ctrl[:] = ctrl_c0
+            mujoco.mj_step(mj, d_c)
+            f_dir, f_dy, f_ta_v = summera_cpu_mark_fotkrafter_bw(mj, d_c, karta_g0)
+            f_sns = summera_sensor_fotkrafter_bw(d_c.sensordata, karta_g0)
+            qz_c = float(d_c.qfrc_constraint[2]) / float(karta_g0["bw_n"])
+            d_err = float(max(abs(f_sns[0] - f_dir[0]), abs(f_sns[1] - f_dir[1]), abs((f_sns[0] + f_sns[1]) - qz_c)))
+            cpu_max_diff = max(cpu_max_diff, d_err)
+            if d_err > 1e-5:
+                fel.append(
+                    f"CPU fot+tå-sensor avviker vid {etik}: sens={f_sns.tolist()} dir={f_dir.tolist()} qz={qz_c:.6f} (err={d_err:.2e})"
+                )
+            st_m = int(f_dir[0] > 0.02) + 2 * int(f_dir[1] > 0.02)
+            cpu_sett[st_m] = True
+            if float(f_ta_v[0] + f_ta_v[1]) > 0.02 and float(f_dy[0] + f_dy[1]) <= 1e-5:
+                cpu_ta = True
+        info["cpu_fotkontakt_max_diff_bw"] = cpu_max_diff
+        info["cpu_fotkontakt_sett"] = cpu_sett
+        info["cpu_fotkontakt_enbart_ta"] = cpu_ta
+        if cpu_sett != [True, True, True, True] or not cpu_ta:
+            fel.append(f"CPU fot+tå-sensorprov ofullständig täckning: sett={cpu_sett}, ta={cpu_ta}")
+
     godkand = len(fel) == 0
     res = {"grind": "Grind_0_startkontroll", "godkand": godkand, "info": info, "fel": fel}
     tag = "GRÖN" if godkand else "RÖD"
@@ -478,8 +1021,9 @@ def _kor_cpu_fartstege_sekvens(
     sim_dt = float(mj.opt.timestep)
     mg_n = float(np.sum(mj.body_mass)) * G_ACC
 
-    # Mappa fotkapslar -> kropps-id för exakt 500 Hz kontaktkraft
-    fot_namn = ["fram_H", "fram_V", "bak_H", "bak_V"] if ar_fyr else ["bak_V", "bak_H"]
+    # Mappa samtliga bärande fot- OCH tåkapslar (hela delträdet!) -> fotindex för exakt 500 Hz kontaktkraft
+    karta = bygg_fot_mark_karta(mj, ar_fyrbent=ar_fyr, krav_komplett=False)
+    fot_namn = karta["fot_namn"]
     if getattr(env, "_har_fot_huvud_geom", False):
         fot_gids = list(map(int, env._fot_huvud_ids_np))
         fot_hl = np.asarray(env._fot_huvud_hl_jp, dtype=np.float64)
@@ -488,16 +1032,8 @@ def _kor_cpu_fartstege_sekvens(
         fot_gids = []
         fot_hl = np.zeros(n_feet)
         fot_r = np.zeros(n_feet)
-    geom_to_foot = {}
-    foot_body_ids = set()
-    for fi, fnm in enumerate(fot_namn):
-        body_nm = f"{fnm.split('_')[0]}_fot_{fnm.split('_')[1]}"
-        bid = mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_BODY, body_nm)
-        if bid >= 0:
-            foot_body_ids.add(bid)
-            for g in range(mj.ngeom):
-                if int(mj.geom_bodyid[g]) == bid and int(mj.geom_contype[g]) > 0:
-                    geom_to_foot[g] = fi
+    geom_to_foot = karta["geom_to_foot"]
+    foot_body_ids = karta["foot_body_ids"]
     nonfoot_bids = [bi for bi in range(1, mj.nbody) if bi not in foot_body_ids]
 
     svans_yaw_jids = [
@@ -597,15 +1133,8 @@ def _kor_cpu_fartstege_sekvens(
             for _ in range(substeps):
                 mujoco.mj_step(mj, d)
                 t_tot += sim_dt
-                # 500 Hz kontaktkrafter per fot
-                f_bw = np.zeros(n_feet, dtype=np.float64)
-                c_vec = np.zeros(6, dtype=np.float64)
-                for ci in range(int(d.ncon)):
-                    con = d.contact[ci]
-                    fi = geom_to_foot.get(int(con.geom1), geom_to_foot.get(int(con.geom2), -1))
-                    if fi >= 0:
-                        mujoco.mj_contactForce(mj, d, ci, c_vec)
-                        f_bw[fi] += max(0.0, float(c_vec[0])) / mg_n
+                # 500 Hz mark-kontaktkrafter per fot INKLUSIVE SAMTLIGA TÅR (samma definition som träning)
+                f_bw, _, _ = summera_cpu_mark_fotkrafter_bw(mj, d, karta)
                 fz_per_fot.append(f_bw)
                 c_now = f_bw > 0.02
                 for fi in range(n_feet):
@@ -692,7 +1221,8 @@ def kor_grind1_mittkontroll(
     inference_fn,
     profil: dict[str, Any],
     progress_pct: int,
-    auto_stopp: bool = False,
+    auto_stopp: bool = True,
+    tidigare_fall_antal: int = 0,
 ) -> dict[str, Any]:
     """Inbyggd 5-farts mini-fartstege (0 -> kryp -> skritt -> rask -> stopp) vid 25 / 50 / 75 %."""
     h = profil["_harlett"]
@@ -725,10 +1255,14 @@ def kor_grind1_mittkontroll(
         if s_sk["svans_yaw_deg"] < 0.5 and profil.get("overlinje_liv", {}).get("svans_yaw_deg", [0, 0])[0] >= 4.0:
             p0_fel.append(f"stel svans ({s_sk['svans_yaw_deg']}°)")
 
+    fall_nu = bool(raw["fallen"])
+    fall_i_rad = (int(tidigare_fall_antal) + 1) if fall_nu else 0
     status = "RÖD" if p0_fel else ("GRÖN" if rask_kvot >= 0.78 else "GUL")
-    stoppa_nu = bool(auto_stopp and progress_pct >= 50 and len(p0_fel) >= 2)
+    # Punkt 4 (REALISM realism-1905): obligatoriskt stopp vid upprepade fall (>=2 i rad) även utan något andra fel,
+    # samt vid >=2 P0-fel från 50 % och framåt.
+    stoppa_nu = bool(auto_stopp and ((fall_i_rad >= 2) or (progress_pct >= 50 and len(p0_fel) >= 2)))
     print(
-        f"  [GRIND 1 MITTKONTROLL {progress_pct:2d}%] {status} | fallen={raw['fallen']} "
+        f"  [GRIND 1 MITTKONTROLL {progress_pct:2d}%] {status} | fallen={raw['fallen']} (fall_i_rad={fall_i_rad}) "
         f"skritt(v={s_sk.get('v_uppnadd',0):.2f}/{h['v_skritt']:.2f} duty={s_sk.get('duty_per_fot_pct')} "
         f"4f={s_sk.get('pct_4f',0):.1f}% >=3f={s_sk.get('pct_ge3f',0):.1f}% <=1f={s_sk.get('pct_le1f',0):.1f}% "
         f"0f={s_sk.get('pct_0f',0):.1f}% totBW={s_sk.get('max_tot_bw',0):.2f} fotBW={s_sk.get('max_fot_bw',0):.2f} "
@@ -742,6 +1276,8 @@ def kor_grind1_mittkontroll(
     return {
         "progress_pct": progress_pct,
         "status": status,
+        "fallen": fall_nu,
+        "fall_i_rad": fall_i_rad,
         "p0_fel": p0_fel,
         "stoppa_nu": stoppa_nu,
         "rask_kvot": rask_kvot,

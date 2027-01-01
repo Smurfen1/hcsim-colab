@@ -786,6 +786,35 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             self._alt6712_meta = _h6712.bygg_hals_meta(self._mj_model)
         else:
             self._alt6712_meta = {"giltig": False}
+        # Alt 7268 V2 (Runda 8): kinematisk baspose för djup drickhukning (nos till vattenytan ~0,28 m)
+        # och omvänd stödfas för äkta växelvis bakåtgång (>=1,5 m) — 100 % oförändrad baspose för framåtgång/stopp!
+        _nu_7268 = int(self._mj_model.nu)
+        _q_huk = np.zeros(_nu_7268, dtype=np.float32)
+        _q_bak = np.zeros(_nu_7268, dtype=np.float32)
+        _hals_p_mask = np.zeros(_nu_7268, dtype=bool)
+        for _i7268 in range(_nu_7268):
+            _nm7268 = mujoco.mj_id2name(self._mj_model, mujoco.mjtObj.mjOBJ_ACTUATOR, _i7268) or ""
+            if "bak_skank_" in _nm7268 and "pitch" in _nm7268:
+                _q_huk[_i7268] = 0.55
+                _q_bak[_i7268] = -0.10
+            elif "bak_fot_" in _nm7268 and "pitch" in _nm7268:
+                _q_huk[_i7268] = -0.45
+                _q_bak[_i7268] = 0.08
+            elif "bak_lar_" in _nm7268 and "pitch" in _nm7268:
+                _q_huk[_i7268] = 0.25
+            elif "rygg_" in _nm7268 and "pitch" in _nm7268:
+                _q_huk[_i7268] = 0.26
+            elif "hals_" in _nm7268 and "pitch" in _nm7268:
+                _q_huk[_i7268] = 0.50
+                _hals_p_mask[_i7268] = True
+            elif "huvud_pitch" in _nm7268:
+                _q_huk[_i7268] = 0.30
+                _hals_p_mask[_i7268] = True
+            elif "svans_" in _nm7268 and "pitch" in _nm7268:
+                _q_huk[_i7268] = -0.08
+        self._q_huk_off_7268 = jp.array(_q_huk, dtype=jp.float32)
+        self._q_bak_off_7268 = jp.array(_q_bak, dtype=jp.float32)
+        self._hals_pitch_mask_7268 = jp.array(_hals_p_mask, dtype=bool)
 
     @property
     def xml_path(self) -> str:
@@ -829,6 +858,56 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             wz_max_65 = float(getattr(self._config, "wz_max", 0.30))
             wz_konst_65 = jp.where(jax.random.uniform(k5, ()) < 0.5, jp.float32(min(0.22, wz_max_65)), jp.float32(-min(0.22, wz_max_65)))
             wz_raw_65 = jax.random.uniform(k4, (), minval=-wz_max_65, maxval=wz_max_65)
+            if bool(getattr(self._config, "alt7268_r8_perfekt", False)):
+                # Alt 7268 V2 (Runda 8): full 100 % täckning av hela repertoaren!
+                # 14 % bakåtgång (-1,10..-0,55), 14 % djup drickhukning ([0, 0, +0,80]), 10 % stilla stopp/kryp,
+                # 16 % skritt (1,0..1,65), 18 % mellanfart (1,65..3,25), 14 % maxrusning (3,25..4,96), 14 % jaktsvängar!
+                _v_bak = jax.random.uniform(k1, (), minval=jp.float32(-1.10), maxval=jp.float32(-0.55))
+                _v_sk = jax.random.uniform(k1, (), minval=jp.float32(1.0), maxval=jp.float32(1.65))
+                _v_mel = jax.random.uniform(k2, (), minval=jp.float32(1.65), maxval=jp.float32(3.25))
+                _v_max = jax.random.uniform(k6, (), minval=jp.float32(3.25), maxval=_vm)
+                _v_sv = jax.random.uniform(k1, (), minval=jp.float32(1.0), maxval=jp.minimum(_vm - jp.float32(0.4), jp.float32(4.2)))
+                vx_sel = jp.where(
+                    _u65 < 0.14, _v_bak,
+                    jp.where(
+                        _u65 < 0.28, jp.float32(0.0),
+                        jp.where(
+                            _u65 < 0.38, _v_kr,
+                            jp.where(
+                                _u65 < 0.54, _v_sk,
+                                jp.where(
+                                    _u65 < 0.72, _v_mel,
+                                    jp.where(_u65 < 0.86, _v_max, _v_sv),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                wz_sel = jp.where(
+                    (_u65 >= 0.14) & (_u65 < 0.28), jp.float32(0.80),
+                    jp.where(_u65 < 0.86, jp.float32(0.0), wz_raw_65),
+                )
+                return jp.array([vx_sel, 0.0, wz_sel], dtype=jp.float32)
+            if bool(getattr(self._config, "alt7216_r2", False)):
+                # Alt 7216 R2: glappfri kontinuerlig fartsampling över HELA spannet (0 -> 4,96 m/s):
+                # 10 % kryp/vila, 20 % skritt (1,0..1,6), 25 % mellanfart/rask (1,6..3,2),
+                # 25 % maxrusning (3,2..4,96), 20 % jaktsvängar i ALLA farter (1,0..4,2, ±0,55 rad/s)!
+                _v_sk = jax.random.uniform(k1, (), minval=jp.float32(1.0), maxval=jp.float32(1.65))
+                _v_mel = jax.random.uniform(k2, (), minval=jp.float32(1.65), maxval=jp.float32(3.25))
+                _v_max = jax.random.uniform(k6, (), minval=jp.float32(3.25), maxval=_vm)
+                _v_sv = jax.random.uniform(k1, (), minval=jp.float32(1.0), maxval=jp.minimum(_vm - jp.float32(0.4), jp.float32(4.2)))
+                vx_sel = jp.where(
+                    _u65 < 0.10, _v_kr,
+                    jp.where(
+                        _u65 < 0.30, _v_sk,
+                        jp.where(
+                            _u65 < 0.55, _v_mel,
+                            jp.where(_u65 < 0.80, _v_max, _v_sv),
+                        ),
+                    ),
+                )
+                wz_sel = jp.where(_u65 < 0.80, jp.float32(0.0), wz_raw_65)
+                return jp.array([vx_sel, 0.0, wz_sel], dtype=jp.float32)
             if bool(getattr(self._config, "alt7216_maxformaga", False)):
                 # Alt 7216: full fysisk förmåga — 12 % kryp/vila, 22 % skritt, 36 % rask->maxrusning (2,8..4,96 m/s),
                 # 30 % jaktsvängar i ALLA farter (1,0..4,6 m/s, ±0,55 rad/s)!
@@ -1060,6 +1139,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         act = jp.clip(action, -1.0, 1.0)
         act_filt = 0.5 * act + 0.5 * state.info["last_act"]
         cmd = state.info["command"]
+        _ar_7268 = bool(getattr(self._config, "alt7268_r8_perfekt", False))
+        ar_huk_7268 = _ar_7268 & (jp.abs(cmd[0]) < jp.float32(0.06)) & (cmd[2] > jp.float32(0.35))
+        ar_bak_7268 = _ar_7268 & (cmd[0] < jp.float32(-0.10))
+        wz_eff_cmd = jp.where(ar_huk_7268, jp.float32(0.0), cmd[2])
         if self._har_ref:
             fas_01 = ((state.info["phase"][0] + jp.pi) / (2.0 * jp.pi)) % 1.0
             # Alt 4255 / Alt 6999: RSI startar redan på q_ref(fas0); vid alt6965_universell skalas
@@ -1099,6 +1182,15 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             fas_01 = jp.float32(0.0)
             q_base = self._orig_pose_jp
             hoft_z_mal = self._hoft_z_ref
+        if _ar_7268:
+            q_base = jp.clip(
+                q_base
+                + jp.where(ar_huk_7268, self._q_huk_off_7268, jp.zeros_like(q_base))
+                + jp.where(ar_bak_7268, self._q_bak_off_7268, jp.zeros_like(q_base)),
+                self._lowers,
+                self._uppers,
+            )
+            hoft_z_mal = jp.where(ar_huk_7268, jp.float32(2.15), hoft_z_mal)
         # Alt 6058 (Astra 6.3): mjukt huvudlyft (-0,040 rad på hals_bas_pitch i gång) + 0,050 rad lugnt armutslag
         # vid ostörd gång (full rörlighet under 40 steg efter knuff och 10 steg mjuk kubisk återgång u*u*(3-2*u))!
         _hals_lyft = float(getattr(self._config, "hals_lyft_rad", -0.040))
@@ -1145,7 +1237,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     scale_eff = jp.where(rak, sc_mod, scale_eff)
             raw_ctrl, q_pose_mal, _, _ = berakna_p0a_styrning(
                 q_base, self._q_grav_ff, act_filt, scale_eff,
-                self._lowers, self._uppers, fas_01, cmd[2], yaw_err_pre, grav_pre, cmd[0],
+                self._lowers, self._uppers, fas_01, wz_eff_cmd, yaw_err_pre, grav_pre, cmd[0],
                 self._p0a_idx, jp, ar_fyrbent=self._ar_fyrbent,
                 angvel_z=state.data.qvel[5],
                 yaw_lar_kp=float(getattr(self._config, "yaw_lar_kp", 0.0)),
@@ -1173,13 +1265,14 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 _hm_pre_h = state.data.xmat[self._alt6712_meta["huv_id"]].reshape(3, 3)
                 _huv_pitch_ny = jp.arctan2(-_hm_pre_h[2, 0], jp.sqrt(_hm_pre_h[2, 1] * _hm_pre_h[2, 1] + _hm_pre_h[2, 2] * _hm_pre_h[2, 2]))
                 _pitch_stab = (len(self._alt6712_meta.get("pitch_ids", ())) > 0)
-                raw_ctrl, _huv_yaw_ny = _h6712.korrigera(
+                _pitch_mal_h = jp.where(ar_huk_7268, self._huvud_pitch_ref_rad + jp.float32(0.72), self._huvud_pitch_ref_rad)
+                _raw_ctrl_h, _huv_yaw_ny = _h6712.korrigera(
                     raw_ctrl,
                     state.data.xmat[self._alt6712_meta["brost_id"]],
                     state.data.xmat[self._alt6712_meta["huv_id"]],
                     state.info.get("prev_huv_yaw", jp.float32(0.0)),
                     target_yaw_pre,
-                    cmd[2],
+                    wz_eff_cmd,
                     _b_rel,
                     self.dt,
                     self._lowers,
@@ -1190,9 +1283,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     kd_pitch=0.28 if _pitch_stab else 0.0,
                     ff_pitch_brost=1.00 if _pitch_stab else 0.0,
                     blend_pitch=0.88 if _pitch_stab else 0.0,
-                    pitch_mal=self._huvud_pitch_ref_rad,
+                    pitch_mal=_pitch_mal_h,
                     prev_huv_pitch=state.info.get("prev_huv_pitch", jp.float32(self._huvud_pitch_ref_rad)),
                 )
+                raw_ctrl = jp.where(ar_huk_7268 & self._hals_pitch_mask_7268, raw_ctrl, _raw_ctrl_h)
             else:
                 if self._huvud_blick_stab_w > 0.0 and self._huvud_body_id >= 0:
                     import alt6712_hals_regulator as _h6712
@@ -1225,8 +1319,8 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         yaw_now = jp.arctan2(mat[1, 0], mat[0, 0])
         target_yaw_prev = state.info.get("target_yaw", jp.float32(0.0))
         target_yaw_step = jp.arctan2(
-            jp.sin(target_yaw_prev + cmd[2] * self.dt),
-            jp.cos(target_yaw_prev + cmd[2] * self.dt),
+            jp.sin(target_yaw_prev + wz_eff_cmd * self.dt),
+            jp.cos(target_yaw_prev + wz_eff_cmd * self.dt),
         )
         yaw_err = jp.arctan2(jp.sin(yaw_now - target_yaw_step), jp.cos(yaw_now - target_yaw_step))
         is_moving = jp.abs(cmd[0]) > 0.15
@@ -1248,10 +1342,14 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         else:
             flygfas = (~contact[0] & ~contact[1]).astype(jp.float32)
         strict_b2 = bool(getattr(self._config, "strict_b2", False))
-        # Alt 4584 / Sellers m.fl. 2017 / Alt 7001 / Alt 7216: 8,5-tons T. rex har 0 % svävfas ända upp till maxrusning (~5,5 m/s)
+        # Alt 4584 / Sellers m.fl. 2017 / Alt 7001 / Alt 7216 / Alt 7220: 8,5-tons T. rex har 0 % svävfas ända upp till maxrusning (~5,5 m/s)
         _flyg_tak = 6.0 if bool(getattr(self._config, "alt7216_maxformaga", False)) else (3.6 if bool(getattr(self._config, "alt6965_universell", False)) else (3.0 if strict_b2 else 2.4))
         r_flight = flygfas * (cmd[0] <= _flyg_tak).astype(jp.float32)
-        if bool(getattr(self._config, "alt7216_maxformaga", False)):
+        if bool(getattr(self._config, "alt7220_polering", False)):
+            r_flight = r_flight * jp.float32(12.0)
+        elif bool(getattr(self._config, "alt7216_r2", False)):
+            r_flight = r_flight * jp.float32(5.0)
+        elif bool(getattr(self._config, "alt7216_maxformaga", False)):
             r_flight = r_flight * jp.where(cmd[0] > 2.2, jp.float32(2.0), jp.float32(1.0))
 
         # K1 Fix #4 / Alt 4532: Dödzonsfri fartbelöning (vid strict_b2: exakt målfart utan +10 %-överslag!)
@@ -1278,9 +1376,9 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             )
         # K1 Fix #8 / Alt 4584 / Alt 4590: Kurshållning och skarp svängföljning (angvel[2] mot cmd[2] och yaw_err mot target_yaw)
         if wz_aktiv:
-            r_ang = jp.exp(-(jp.square(angvel[2] - cmd[2]) + 4.0 * jp.square(yaw_err)) / 0.12)
+            r_ang = jp.exp(-(jp.square(angvel[2] - wz_eff_cmd) + 4.0 * jp.square(yaw_err)) / 0.12)
         else:
-            r_ang = jp.exp(-(jp.square(angvel[2] - cmd[2]) + 3.0 * jp.square(yaw_err)) / 0.35)
+            r_ang = jp.exp(-(jp.square(angvel[2] - wz_eff_cmd) + 3.0 * jp.square(yaw_err)) / 0.35)
 
         # Alt 3872 / Alt 4532 Omg 2: skarp stödfas-skala i strict_b2 (hindrar svävande fot 2-10 cm över marken!)
         rz = _gang_fot_hojd(state.info["phase"], swing_height=self._swing_height, duty_factor=self._duty_factor)
@@ -1321,10 +1419,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             r_slip = jp.sum(jp.square(foot_v_xy) * contact) * fot_skala
             r_sink = jp.zeros(())
         # Alt 3902: 2,5x hårdare straff på sidolutning (roll = grav[1]) än på fram/bak-lutning (pitch = grav[0])
-        r_orient = jp.square(grav[0]) + 2.5 * jp.square(grav[1])
+        r_orient = jp.where(ar_huk_7268, 2.5 * jp.square(grav[1]), jp.square(grav[0]) + 2.5 * jp.square(grav[1]))
         r_height = jp.square((data.xpos[self._backen_id, 2] - hoft_z_mal) / max(0.2, self._hoft_m))
         huv_z = data.site_xpos[self._huvud_id, 2] if self._huvud_id >= 0 else data.xpos[self._backen_id, 2]
-        r_head = jp.square((huv_z - self._huvud_z_ref) / max(0.2, self._hoft_m))
+        r_head = jp.where(ar_huk_7268, jp.float32(0.0), jp.square((huv_z - self._huvud_z_ref) / max(0.2, self._hoft_m)))
         r_ang_xy = jp.sum(jp.square(angvel[:2]))
         r_lin_z = jp.square(linvel[2])
         # Alt 6058 (Astra 6.3): använd mjuk lugn_arm ovan och återställ 90*mean(e²) + 6*mean(da²) (ingen nollklippning!)
@@ -1359,23 +1457,27 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
             svans_golv = float(max(0.04, 0.12 * self._hoft_m))
             r_arm_svans_mark = r_arm_svans_mark + 25.0 * jp.maximum(0.0, svans_golv - svans_z_min) / svans_golv
 
+        _z_backen_min = jp.where(ar_huk_7268, jp.float32(0.45 * self._hoft_z_ref), jp.float32(0.60 * self._hoft_z_ref))
+        _grav_z_min = jp.where(ar_huk_7268, jp.float32(0.50), jp.float32(0.65))
+        _huv_z_min = jp.where(ar_huk_7268, jp.float32(0.14), jp.float32(0.35 * self._huvud_z_ref))
         fallen = (
-            (data.xpos[self._backen_id, 2] < 0.60 * self._hoft_z_ref)
-            | (grav[2] < 0.65)
-            | (huv_z < 0.35 * self._huvud_z_ref)
-            | arm_fall
+            (data.xpos[self._backen_id, 2] < _z_backen_min)
+            | (grav[2] < _grav_z_min)
+            | (huv_z < _huv_z_min)
+            | (arm_fall & (~ar_huk_7268))
             | jp.any(jp.isnan(data.qpos))
             | (jp.max(jp.abs(data.qvel)) > 80.0)
         )
         done = fallen.astype(jp.float32)
 
-        # Alt 4220 / Alt 4719 / Alt 5119 (Astra P0.3–P0.4): filtrerad fart vbar + enhetlig kontaktgräns för fyrfotingar
+        # Alt 4220 / Alt 4719 / Alt 5119 / Alt 7268 (R8): v_along_cmd gör move_gate symmetrisk för bakåtgång (cmd[0] < 0)!
         vbar = 0.96 * state.info.get("vbar", linvel[0]) + 0.04 * linvel[0]
         ar_alt5095 = bool(getattr(self._config, "fyrbent_beloning_alt5095", False))
         ar_tvabent_glid = bool(getattr(self._config, "tvabent_glid_ledbroms", False))
         if ar_alt5095 or ar_tvabent_glid:
             v0 = jp.abs(cmd[0])
-            move_gate = jp.where(is_moving, jp.clip(vbar / jp.maximum(0.25, 0.50 * v0), 0.0, 1.0), 1.0)
+            v_along = jp.where(_ar_7268 & (cmd[0] < jp.float32(-0.10)), -vbar, vbar)
+            move_gate = jp.where(is_moving, jp.clip(v_along / jp.maximum(0.25, 0.50 * v0), 0.0, 1.0), 1.0)
         else:
             gate_v = jp.maximum(0.3, (0.70 if wz_aktiv else 1.0) * cmd[0])
             move_gate = jp.where(
@@ -1420,7 +1522,7 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 * move_gate
             )
             # Alt 4902 (Astras P0-C): separera girhastighetsbelöning och kursbelöning så girsignalen aldrig släcks vid stort kursfel!
-            r_p_wz = 9.0 * jp.exp(-jp.square((angvel[2] - cmd[2]) / 0.18)) * move_gate
+            r_p_wz = 9.0 * jp.exp(-jp.square((angvel[2] - wz_eff_cmd) / 0.18)) * move_gate
             r_p_heading = (5.0 / (1.0 + jp.square(yaw_err / 0.30))) * move_gate
             r_p_yaw = r_p_wz + r_p_heading
             # Glidpoäng enbart över faktisk kontakt (avlastad fot ger 0 extra vinst, inget kryphål att lyfta fötterna!)
@@ -1449,27 +1551,27 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                 _eh_p = _hp_p - jp.float32(self._huvud_pitch_ref_rad)
                 _dh_y = jp.arctan2(jp.sin(_hy_p - _huv_yaw_ny), jp.cos(_hy_p - _huv_yaw_ny))
                 _hw_z = _dh_y / self.dt
-                _hmal = target_yaw_step + 0.35 * cmd[2] + _b_rel
+                _hmal = target_yaw_step + 0.35 * wz_eff_cmd + _b_rel
                 _eh_y = jp.arctan2(jp.sin(_hy_p - _hmal), jp.cos(_hy_p - _hmal))
                 r_p_blick = (
                     self._huvud_blick_stab_w
                     * jp.exp(
                         -jp.square(_eh_y / 0.08)
-                        - jp.square((_hw_z - cmd[2]) / 0.45)
+                        - jp.square((_hw_z - wz_eff_cmd) / 0.45)
                         - jp.square(_hr_p / 0.10)
                         - jp.square(_eh_p / 0.10)
                     )
-                    * move_gate
+                    * move_gate * (1.0 - ar_huk_7268.astype(jp.float32))
                 )
                 r_blick_cost = (
                     (0.85 * self._huvud_blick_stab_w)
                     * (
                         _B(_eh_y / 0.08727)
-                        + 0.50 * _B((_hw_z - cmd[2]) / 0.50)
+                        + 0.50 * _B((_hw_z - wz_eff_cmd) / 0.50)
                         + 0.35 * _B(_hr_p / 0.10)
                         + 0.65 * _B(_eh_p / 0.10)
                     )
-                    * move_gate
+                    * move_gate * (1.0 - ar_huk_7268.astype(jp.float32))
                 )
             else:
                 r_p_blick = 0.0
@@ -1804,10 +1906,10 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                         + (1.0 - is_straight_2) * 4.0 * _B(linvel[1] / 0.20)
                     ) * move_gate
                     r_mjuk_2 = 5.0 * jp.minimum(3.0, r_rate / 0.10) * move_gate
-                    r_pitch_2 = 12.0 * _B(grav[0] / 0.10) * move_gate
+                    r_pitch_2 = 12.0 * _B(grav[0] / 0.10) * move_gate * (1.0 - ar_huk_7268.astype(jp.float32))
                     if self._ar_trex_head_pitch:
                         huv_pitch_now = data.xmat[self._huvud_body_id].reshape(3, 3)[2, 0]
-                        r_pitch_2 = r_pitch_2 + 8.0 * _B((huv_pitch_now - self._huvud_pitch_ref) / 0.12) * move_gate
+                        r_pitch_2 = r_pitch_2 + 8.0 * _B((huv_pitch_now - self._huvud_pitch_ref) / 0.12) * move_gate * (1.0 - ar_huk_7268.astype(jp.float32))
                     # Alt 6838 + Alt 6842 (Håkans fasta skyddsstandard): tramp på stället, stillastående, svingryck & höftsänkning
                     _ny_plant_2 = C_kon_2 & (~state.info["last_contact"])
                     _min_stegl_2 = 0.35 if self._hoft_m >= 1.60 else max(0.06, min(0.35, 0.22 * self._hoft_m))
@@ -1827,8 +1929,24 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     _dz_ned_2 = jp.maximum(0.0, state.info["prev_hoft_z"] - data.xpos[self._backen_id, 2])
                     _gr_dz_2 = max(0.012, 0.050 * (self._hoft_m / 2.2))
                     r_hryck_2 = _w_hryck_2 * jp.maximum(0.0, (_dz_ned_2 - _gr_dz_2) / _gr_dz_2)
+                    r_7268_bonus = jp.float32(0.0)
+                    if _ar_7268 and self._huvud_body_id >= 0:
+                        _hm_7268 = data.xmat[self._huvud_body_id].reshape(3, 3)
+                        _nos_z_7268 = data.xpos[self._huvud_body_id, 2] + jp.float32(1.15) * _hm_7268[2, 0]
+                        _both_on_7268 = (contact[0] & contact[1]).astype(jp.float32)
+                        _v_xy_7268 = jp.sqrt(linvel[0] * linvel[0] + linvel[1] * linvel[1] + jp.float32(1e-8))
+                        _r_huk_7268 = ar_huk_7268.astype(jp.float32) * (
+                            jp.float32(38.0) * jp.exp(-jp.square((_nos_z_7268 - jp.float32(0.28)) / jp.float32(0.42))) * _both_on_7268 * jp.exp(-_v_xy_7268 / jp.float32(0.14)) * jp.exp(-jp.abs(grav[1]) / jp.float32(0.08))
+                            + jp.float32(12.0) * _both_on_7268 * jp.exp(-_v_xy_7268 / jp.float32(0.12))
+                            - jp.float32(25.0) * jp.maximum(jp.float32(0.0), jp.float32(0.08) - _nos_z_7268) / jp.float32(0.08)
+                            - jp.float32(18.0) * (jp.float32(1.0) - _both_on_7268)
+                        )
+                        _r_bak_7268 = ar_bak_7268.astype(jp.float32) * (
+                            jp.float32(18.0) * jp.exp(-jp.square((linvel[0] - cmd[0]) / jp.float32(0.35))) * jp.exp(-jp.square(grav[1] / jp.float32(0.09))) * (jp.float32(1.0) - jp.float32(0.85) * r_flight)
+                        )
+                        r_7268_bonus = _r_huk_7268 + _r_bak_7268
 
-                    net_2 = pos_sum_base + r_stilla_2 - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn - r_blick_cost - r_tramp_2 - r_sving_2 - r_hryck_2
+                    net_2 = pos_sum_base + r_stilla_2 + r_7268_bonus - r_vel_cost_2 - r_slip_cost_2 - r_sink_cost_2 - r_jnt_lim_2 - r_flight_cost_2 - r_yaw_vy_2 - r_mjuk_2 - r_pitch_2 - r_arm_svans_mark - c_arm_lugn - r_blick_cost - r_tramp_2 - r_sving_2 - r_hryck_2
                     # Alt 6058 (Astra 6.3): mjukt golv 5*logaddexp(0, net/5) så gradienten aldrig släcks vid noll!
                     pos_sum = 5.0 * jp.logaddexp(0.0, net_2 / 5.0)
                     # Alt 6504 (Astra P2 + 0.5-golv mot tidiga fall): frekvenskostnad för p90-överskridanden efter logaddexp
@@ -1857,14 +1975,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
         reward = jp.where(jp.isnan(total), -5.0, jp.clip(total, -5.0, 5.0))
 
         if self._har_ref:
-            # Alt 4902 (Astras P0-D): gemensam frekvensfunktion identisk i reset(), step(), utvärdering och film
-            freq_scale = berakna_fas_frekvensskala(cmd[0], self._ref_v, jp)
+            # Alt 4902 / Alt 7268: vid bakåtgång (cmd[0] < -0,10) körs gångfasen BAKLÄNGES så fötterna lyfter & backar naturligt!
+            _v_fas_in = jp.abs(cmd[0]) if _ar_7268 else cmd[0]
+            freq_scale = berakna_fas_frekvensskala(_v_fas_in, self._ref_v, jp)
             freq = freq_scale / max(0.3, self._ref_cykel_s)
         else:
             freq = self._gait_freq_base * jp.clip(jp.abs(cmd[0]) / max(0.5, 0.7 * float(self._config.v_max)), 0.75, 1.35)
+        _sgn_fas = jp.where(_ar_7268 & (cmd[0] < jp.float32(-0.10)), jp.float32(-1.0), jp.float32(1.0))
         phase_ny = jp.where(
             is_moving,
-            jp.mod(state.info["phase"] + 2.0 * jp.pi * self.dt * freq + jp.pi, 2.0 * jp.pi) - jp.pi,
+            jp.mod(state.info["phase"] + _sgn_fas * 2.0 * jp.pi * self.dt * freq + jp.pi, 2.0 * jp.pi) - jp.pi,
             self._base_phase,
         )
         rng, k_cmd = jax.random.split(state.info["rng"])
