@@ -1896,14 +1896,16 @@ class DinoPlaygroundEnv(mjx_env.MjxEnv):
                     s_yaw_s2 = 0.05236
                     w_roll_s2 = 22.0 if ar_steg2_rak else 14.0
                     s_roll_s2 = 0.042 if ar_steg2_rak else 0.052
+                    _yaw_k_w = jp.where(kk_pre > 0, jp.float32(0.25), jp.float32(1.0))
+                    _push_bal_w = jp.where(kk_pre > 0, jp.float32(1.50), jp.float32(1.0))
                     r_yaw_vy_2 = (
                         is_straight_2 * (
-                            w_yaw_s2 * (jp.sqrt(1.0 + jp.square(yaw_err / s_yaw_s2)) - 1.0) * move_gate
-                            + w_yaw_b_s2 * _B(yaw_err / 0.05236) * move_gate
-                            + 26.0 * _B(linvel[1] / 0.14)
-                            + 24.0 * _B(grav[1] / s_roll_s2)
+                            _yaw_k_w * w_yaw_s2 * (jp.sqrt(1.0 + jp.square(yaw_err / s_yaw_s2)) - 1.0) * move_gate
+                            + _yaw_k_w * w_yaw_b_s2 * _B(yaw_err / 0.05236) * move_gate
+                            + _push_bal_w * 26.0 * _B(linvel[1] / 0.14)
+                            + _push_bal_w * 24.0 * _B(grav[1] / s_roll_s2)
                         )
-                        + (1.0 - is_straight_2) * (10.0 * _B(linvel[1] / 0.20) + 14.0 * _B(grav[1] / 0.070))
+                        + (1.0 - is_straight_2) * _push_bal_w * (10.0 * _B(linvel[1] / 0.20) + 14.0 * _B(grav[1] / 0.070))
                         + (1.0 - move_gate) * (14.0 * _B(linvel[0] / 0.18)) * (1.0 - ar_huk_7268.astype(jp.float32))
                     )
                     r_mjuk_2 = 5.0 * jp.minimum(3.0, r_rate / 0.10) * move_gate

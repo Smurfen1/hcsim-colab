@@ -1098,12 +1098,22 @@ def _kor_cpu_fartstege_sekvens(
                     fart_steglangd=_f_steg,
                 ),
                 dtype=np.float64,
-            )
-            scale_eff = np.asarray(env._act_scale, dtype=np.float64)
+            ).copy()
+            _hbi_g1 = int(getattr(env, "_hals_bas_idx", -1))
+            _arm_g1 = getattr(env, "_arm_act_ids", None)
+            if _hbi_g1 >= 0 and _arm_g1 is not None:
+                _hl_g1 = float(getattr(env._config, "hals_lyft_rad", -0.040))
+                _u_hl = max(0.0, min(1.0, (abs(v_cmd) - 0.02) / 0.26))
+                q_base[_hbi_g1] += (_u_hl * _u_hl * (3.0 - 2.0 * _u_hl)) * _hl_g1
+            scale_eff = np.asarray(env._act_scale, dtype=np.float64).copy()
             if _f_steg and ar_fyr:
                 _v_span = max(0.5, float(profil["_harlett"]["v_max"]) - float(env._ref_v))
                 _fast_u = max(0.0, min(1.0, (abs(v_cmd) - float(env._ref_v)) / _v_span))
                 scale_eff = scale_eff * (1.0 + 0.45 * _fast_u)
+            if _arm_g1 is not None and not ar_fyr:
+                _arm_np = np.asarray(_arm_g1, dtype=int)
+                _lugn_g1 = 1.0 - max(0.0, min(1.0, (abs(v_cmd) - 1.85) / 0.45))
+                scale_eff[_arm_np] = scale_eff[_arm_np] + _lugn_g1 * (np.minimum(scale_eff[_arm_np], 0.050) - scale_eff[_arm_np])
             raw_ctrl, _, _, _ = pp.berakna_p0a_styrning(
                 q_base, np.asarray(env._q_grav_ff_np, dtype=np.float64), act_filt, scale_eff,
                 np.asarray(env._lowers, dtype=np.float64), np.asarray(env._uppers, dtype=np.float64),

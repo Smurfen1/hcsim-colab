@@ -12,6 +12,7 @@ from typing import Optional
 import jax
 import jax.numpy as jp
 from ml_collections import config_dict
+from mujoco import mjx
 from mujoco_playground._src import mjx_env
 
 import pilot_playground_alt3716 as pp
@@ -362,15 +363,16 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
         rng, k_b1, k_b2, k_h1, k_h2, k_v, k_u1, k_u2, k_br = jax.random.split(rng, 9)
         state = super().reset(rng)
         info_r = dict(state.info)
-        info_r["broms_val"] = (jax.random.uniform(k_b1, ()) < (0.40 if self._alt7220_polering else (0.35 if self._alt7155_helkroppsbalans else 0.40))) if self._alt7141_dynamisk_broms else jp.bool_(False)
-        info_r["broms_start"] = jax.random.randint(k_b2, (), 220, 440)
-        info_r["broms_dv"] = jax.random.uniform(k_br, (), minval=jp.float32(0.020), maxval=jp.float32(0.042)) if self._alt7220_polering else jp.float32(0.036 if self._alt7216_maxformaga else 0.028)
+        info_r["broms_val"] = (jax.random.uniform(k_b1, ()) < (0.55 if self._alt7220_polering else (0.35 if self._alt7155_helkroppsbalans else 0.40))) if self._alt7141_dynamisk_broms else jp.bool_(False)
+        info_r["broms_start"] = jax.random.randint(k_b2, (), 200, 440)
+        info_r["broms_dv"] = jax.random.uniform(k_br, (), minval=jp.float32(0.015), maxval=jp.float32(0.045)) if self._alt7220_polering else jp.float32(0.036 if self._alt7216_maxformaga else 0.028)
         if self._alt7155_helkroppsbalans:
-            # Alt 7187/7216: 15 % stående start + 35 % broms/nystart + 50 % fullfarts-gång & rusning
-            # Alt 7247: skiftar 45 % av gångkommandona till kryp/skritt (0,45–1,55 m/s) så S1 blir 100 % silkeslen!
-            rng, k_lf1, k_lf2 = jax.random.split(rng, 3)
-            info_r["hold_start"] = jax.random.uniform(k_h1, ()) < (0.20 if self._alt7247_kryp_svans else 0.15)
-            info_r["hold_slut"] = jax.random.randint(k_h2, (), 110, 190)
+            # Alt 7187/7216: 25 % äkta stillastående start (qvel=0) + 55 % broms/stopp/nystart + bred fartfördelning
+            # Alt 7247: skiftar 40 % av gångkommandona till kryp/skritt (0,45–1,55 m/s) så S1 blir 100 % silkeslen!
+            rng, k_lf1, k_lf2, k_rdv = jax.random.split(rng, 4)
+            info_r["hold_start"] = jax.random.uniform(k_h1, ()) < (0.25 if self._alt7247_kryp_svans else 0.15)
+            info_r["hold_slut"] = jax.random.randint(k_h2, (), 80, 180)
+            info_r["ramp0_dv"] = jax.random.uniform(k_rdv, (), minval=jp.float32(0.008), maxval=jp.float32(0.028))
             cmd0 = state.info["command"]
             if self._alt7247_kryp_svans:
                 rng, k_bk1, k_bk2 = jax.random.split(rng, 3)
@@ -402,16 +404,37 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             info_r["utfall_v"] = jax.random.uniform(k_u2, (), minval=jp.float32(3.6), maxval=jp.float32(float(self._config.v_max)))
             cmd_h = jp.where(info_r["hold_start"], jp.array([0.0, 0.0, 0.0], dtype=jp.float32), cmd0)
             info_r["command"] = cmd_h
+            # Alt 7408 (v7d): synka fysiskt startläge (qpos/qvel/phase) med det faktiska startkommandot
+            # så stillastående start (hold_start) inte kastas framåt i 2-3 m/s och långsam gång inte överskjuter!
+            _hs = info_r["hold_start"]
+            _qpos_sync = jp.where(_hs, self._init_q, state.data.qpos)
+            _vx_lo = jp.minimum(jp.float32(0.0), cmd_h[0])
+            _vx_hi = jp.maximum(jp.float32(0.0), cmd_h[0])
+            _qvel_clamped = state.data.qvel.at[0].set(jp.clip(state.data.qvel[0], _vx_lo, _vx_hi))
+            _qvel_sync = jp.where(_hs, jp.zeros_like(state.data.qvel), _qvel_clamped)
+            _ctrl_sync = jp.where(_hs, self._default_pose, state.data.ctrl)
+            info_r["phase"] = jp.where(_hs, self._base_phase, info_r["phase"])
+            data_sync = mjx.forward(
+                self._mjx_model,
+                state.data.replace(qpos=_qpos_sync, qvel=_qvel_sync, ctrl=_ctrl_sync),
+            )
+            state = state.replace(data=data_sync)
             if self._alt7247_v3_robust:
                 rng, k_ka1, k_ka2, k_ka3 = jax.random.split(rng, 4)
                 info_r["beh_rand_on"] = jax.random.uniform(k_ka1, ()) < jp.float32(0.60)
                 info_r["beh_phase"] = jax.random.uniform(k_ka2, (self._mj_model.nu,), minval=jp.float32(0.0), maxval=jp.float32(6.283))
                 info_r["beh_freq"] = jax.random.uniform(k_ka3, (), minval=jp.float32(0.45), maxval=jp.float32(1.40))
+        rng, k_koff = jax.random.split(rng)
+        info_r["knuff_offset"] = jax.random.randint(k_koff, (), 40, 120)
+        info_r["knuff_steg_kvar"] = jp.int32(0)
+        info_r["knuff_dv_steg"] = jp.zeros((2,), dtype=jp.float32)
+        info_r["rng"] = rng
         metrics_r = dict(state.metrics)
         metrics_r["sparr/icke_andlig"] = jp.zeros((), dtype=jp.float32)
         metrics_r["sparr/symmetri_bonus4"] = jp.zeros((), dtype=jp.float32)
         metrics_r["sparr/stilla_r4"] = jp.zeros((), dtype=jp.float32)
-        return state.replace(info=info_r, metrics=metrics_r)
+        obs_sync = self._get_obs(state.data, info_r)
+        return state.replace(obs=obs_sync, info=info_r, metrics=metrics_r)
 
     def _las_fotlast_bw(self, data) -> tuple[jax.Array, jax.Array]:
         """Läser fot+tå marknormalkraft per sida (V, H) i BW ur namnbaserade <contact>-sensorer (per värld)."""
@@ -440,9 +463,9 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             v_orig = state.info.get("v_orig_bal", jp.float32(1.5))
             cmd_old = state.info["command"]
 
-            # 1) Fritt stående i starten -> mjuk upprampning (0 -> v_orig)
+            # 1) Fritt stående i starten -> mjuk upprampning (0 -> v_orig) med slumpad acceleration
             in_hold0 = h_start & (step_now_b < h_slut)
-            in_ramp0 = h_start & (step_now_b >= h_slut) & (step_now_b < h_slut + 75)
+            in_ramp0 = h_start & (step_now_b >= h_slut) & (step_now_b < h_slut + 160)
             # 2) Alt 7216: explosivt jaktutfall (skritt -> 3,6–4,96 m/s) strax före tvärbroms!
             u_val = state.info.get("utfall_val", jp.bool_(False))
             u_v = state.info.get("utfall_v", jp.float32(4.4))
@@ -454,7 +477,8 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
 
             v_ny = cmd_old[0]
             v_ny = jp.where(in_hold0, jp.float32(0.0), v_ny)
-            v_ny = jp.where(in_ramp0, jp.minimum(v_orig, cmd_old[0] + jp.float32(0.024)), v_ny)
+            r0_dv = state.info.get("ramp0_dv", jp.float32(0.018))
+            v_ny = jp.where(in_ramp0, jp.minimum(v_orig, cmd_old[0] + r0_dv), v_ny)
             v_ny = jp.where(in_utfall, jp.minimum(u_v, cmd_old[0] + jp.float32(0.045)), v_ny)
             b_dv = state.info.get("broms_dv", jp.float32(0.036 if self._alt7216_maxformaga else 0.028))
             v_ny = jp.where(in_broms, jp.maximum(jp.float32(0.0), cmd_old[0] - b_dv), v_ny)
@@ -477,29 +501,36 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             state = state.replace(info=info_b)
 
         if self._aktivera_knuff:
-            rng, k_p, k_dir, k_mag, k_sgn = jax.random.split(state.info["rng"], 5)
+            rng, k_p, k_dir, k_mag, k_sgn, k_dur = jax.random.split(state.info["rng"], 6)
             step_now = state.info["step"] + 1
-            period = 140 if self._alt7155_helkroppsbalans else 160
-            knuff_nu = ((step_now % period) == 75) & (jax.random.uniform(k_p, ()) < self._knuff_prob)
+            period = 130 if self._alt7155_helkroppsbalans else 160
+            k_off = state.info.get("knuff_offset", jp.int32(75))
+            k_steg_prev = state.info.get("knuff_steg_kvar", jp.int32(0))
+            k_dv_prev = state.info.get("knuff_dv_steg", jp.zeros((2,), dtype=jp.float32))
+            knuff_nu = (k_steg_prev == 0) & ((step_now % period) == k_off) & (jax.random.uniform(k_p, ()) < self._knuff_prob)
             mag = jax.random.uniform(k_mag, (), minval=self._knuff_min, maxval=self._knuff_max)
+            # Alt 7408 (v7d): blanda generella korta och utdragna sidoknuffar (1 steg eller 5-10 steg = 0,10-0,20 s)
+            # vid slumpad fas under både gång, broms och stillastående!
+            dur_long = jax.random.randint(k_dur, (), 5, 11)
+            dur_ny = jp.where(jax.random.uniform(k_dir, ()) < 0.75, dur_long, jp.int32(1))
             if self._alt7155_helkroppsbalans:
-                # Ren symmetrisk sidoknuff (±Y i kroppens lokala ram) i både stående och gång!
                 rmat_k = state.data.xmat[self._backen_id].reshape(3, 3)
                 lat_xy = rmat_k[:2, 1]
                 sgn = jp.where(jax.random.uniform(k_sgn, ()) < 0.5, jp.float32(1.0), jp.float32(-1.0))
-                dv = jp.where(knuff_nu, sgn * mag * lat_xy, jp.zeros((2,), dtype=jp.float32))
+                dv_tot = sgn * mag * lat_xy
             else:
-                ang = jax.random.uniform(k_dir, (), minval=-jp.pi, maxval=jp.pi)
-                dv = jp.where(
-                    knuff_nu,
-                    jp.array([mag * jp.cos(ang), mag * jp.sin(ang)], dtype=jp.float32),
-                    jp.zeros((2,), dtype=jp.float32),
-                )
+                ang = jax.random.uniform(k_sgn, (), minval=-jp.pi, maxval=jp.pi)
+                dv_tot = jp.array([mag * jp.cos(ang), mag * jp.sin(ang)], dtype=jp.float32)
+            dv_ny_steg = dv_tot / dur_ny.astype(jp.float32)
+            k_steg_cur = jp.where(knuff_nu, dur_ny, k_steg_prev)
+            k_dv_cur = jp.where(knuff_nu, dv_ny_steg, k_dv_prev)
+            dv = jp.where(k_steg_cur > 0, k_dv_cur, jp.zeros((2,), dtype=jp.float32))
             data_k = state.data.replace(qvel=state.data.qvel.at[0:2].add(dv))
             info_k = dict(state.info)
             info_k["rng"] = rng
+            info_k["knuff_steg_kvar"] = jp.maximum(jp.int32(0), k_steg_cur - jp.int32(1))
+            info_k["knuff_dv_steg"] = jp.where(k_steg_cur > 1, k_dv_cur, jp.zeros((2,), dtype=jp.float32))
             k_prev = state.info.get("knuff_kvar", jp.int32(0))
-            # Alt 6058 (Astra 6.3): 40 steg full armfrihet (50..11) + 10 steg mjuk återgång (10..1) -> lugn_arm=1 vid 0!
             info_k["knuff_kvar"] = jp.where(knuff_nu, jp.int32(75 if self._alt7155_helkroppsbalans else 50), jp.maximum(jp.int32(0), k_prev - jp.int32(1)))
             state = state.replace(data=data_k, info=info_k)
 
