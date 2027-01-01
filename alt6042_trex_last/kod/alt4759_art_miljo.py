@@ -377,7 +377,7 @@ class Alt4759ArtEnv(pp.DinoPlaygroundEnv):
             if self._alt7247_kryp_svans:
                 rng, k_bk1, k_bk2 = jax.random.split(rng, 3)
                 ar_lf = jax.random.uniform(k_lf1, ()) < 0.40
-                v_lf = jax.random.uniform(k_lf2, (), minval=jp.float32(0.45), maxval=jp.float32(1.55))
+                v_lf = jax.random.uniform(k_lf2, (), minval=jp.float32(0.35), maxval=jp.float32(1.55))
                 cmd0 = jp.where(ar_lf, jp.array([v_lf, cmd0[1], cmd0[2] * jp.float32(0.5)], dtype=jp.float32), cmd0)
                 if self._alt7250_r3_genombrott:
                     # 10 % (R3) / 22 % (R4) / 28 % (R8) äkta växelvis bakåtgång (-1,05..-0,35 m/s) + 22 % djup drickhukning ([0, 0, +0,80])!

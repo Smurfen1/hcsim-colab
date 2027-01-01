@@ -1,0 +1,69 @@
+# Alt 7408 v7h (finpolering på Colab A100, 0 kr, drive-fri):
+# Varmstart från v7f_step_011304960_vanster_ok.pkl (291c223f — klarade 5/6 inkl. 3_knuff3_vanster 4,6°/7,4°,
+# och 2_knuff3_hoger ända till 33,56 s!). Ultralugn lr=7.0e-6, ent=0.00025, 19,66M steg, 10 täta sparpunkter.
+[art]
+namn = "Tyrannosaurus_rex"
+kroppsklass = "tvabent_rovdjur"
+glb = ""
+xml = "alt6965_universell_gang_pkg/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_alt7356.xml"
+mappning = "alt6965_universell_gang_pkg/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_mappning_alt7250.json"
+ref_ga = "alt6965_universell_gang_pkg/arter/Tyrannosaurus_rex/Tyrannosaurus_rex_ref_ga_alt7356.npz"
+varmstart = "alt6965_universell_gang_pkg/varmstart/v7f_step_011304960_vanster_ok.pkl"
+
+[auto_uppmatt_ur_glb]
+glb_sha256 = "a1f2a818"
+massa_kg = 8530.45
+hoft_hojd_m = 2.7878
+benlangd_fram_m = 0.90
+benlangd_bak_m = 2.7878
+fot_langd_fram_m = 0.22
+fot_langd_bak_m = 1.350
+svans_langd_m = 5.60
+kropps_langd_m = 12.20
+
+[anatomi_granser]
+bak_metatarsus_min_lut_deg = 38.0
+bak_fot_max_flex_deg = 45.0
+max_sula_kvot_av_fot = 1.05
+krav_contype_sula = 2
+
+[overlinje_liv]
+svans_yaw_deg = [5.0, 9.5]
+svans_pitch_deg = [2.0, 3.5]
+huvud_pitch_deg = [3.0, 6.0]
+blick_fixation_s = [0.35, 0.60]
+
+[fartspann]
+fr_kryp = 0.018
+fr_skritt = 0.060
+fr_rask = 0.28
+fr_max = 1.28
+svang_max_rad_s = 0.50
+
+[traning]
+timesteps = 19660800
+num_envs = 1024
+lr = 7.0e-6
+ent = 0.00025
+num_evals = 10
+seed = 74088
+cmd_v_norm = 5.92
+dynamisk_broms = true
+helkroppsbalans = true
+maxformaga_alt7216 = true
+alt7216_r2 = true
+alt7220_polering = true
+alt7247_kryp_svans = true
+alt7247_v3_robust = true
+alt7250_r3_genombrott = true
+alt7251_r4_perfekt = true
+solref_t = 0.0225
+solref_zeta = 1.80
+feet_slip_mult = 12.00
+jnt_lim_mult = 14.00
+glid_frekv_w = 11.0
+glid_kant_w = 1.2
+alt6867_duns_w = 180.0
+knuff_min = 0.45
+knuff_max = 1.05
+knuff_prob = 0.72
